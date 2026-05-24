@@ -1,0 +1,7 @@
+# 与 Next.js 本地 OCR 桥接服务（用户已 pip 安装 paddleocr / pillow / opencv-python 时可只装下面三项）
+fastapi>=0.110.0
+uvicorn[standard]>=0.27.0
+python-multipart>=0.0.9
+# PaddleOCR 3.x 需 paddlepaddle>=3.0（2.6 会报 set_optimization_level 错误）
+# 安装：npm run ocr:install
+# 环境变量：PADDLE_OCR_MAX_EDGE=1024（默认长边上限）

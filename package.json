@@ -1,0 +1,37 @@
+{
+  "name": "inventory-system-1",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "lint": "eslint",
+    "db:migrate": "node scripts/migrate.mjs",
+    "release": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/release.ps1",
+    "release:smoke": "node scripts/smoke-test.mjs",
+    "ocr:serve": "python paddle-ocr-server/server.py",
+    "ocr:install": "pip install -r paddle-ocr-server/requirements.txt paddleocr pillow opencv-python \"paddlepaddle>=3.0.0\" -i https://pypi.tuna.tsinghua.edu.cn/simple"
+  },
+  "dependencies": {
+    "element-china-area-data": "^6.1.0",
+    "next": "16.2.4",
+    "pg": "^8.20.0",
+    "react": "19.2.4",
+    "react-dom": "19.2.4",
+    "tesseract.js": "^7.0.0",
+    "xlsx": "^0.18.5",
+    "xlsx-js-style": "^1.2.0"
+  },
+  "devDependencies": {
+    "@tailwindcss/postcss": "^4",
+    "@types/node": "^20",
+    "@types/pg": "^8.20.0",
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "eslint": "^9",
+    "eslint-config-next": "16.2.4",
+    "tailwindcss": "^4",
+    "typescript": "^5"
+  }
+}

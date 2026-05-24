@@ -1,0 +1,10 @@
+{
+  "description": "按顺序执行；已记录在 schema_migrations 的脚本不会重复执行",
+  "migrations": [
+    "phone-login-migration.sql",
+    "inbound-field-dict-migration.sql",
+    "merchant-ai-migration.sql",
+    "tencent-cloud-upgrade.sql",
+    "rbac-admin-split-migration.sql"
+  ]
+}

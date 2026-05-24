@@ -1,0 +1,86 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+文件路径：/map/system-function-map.xml
+版本控制规则：
+1. 每次迭代版本号+1，更新updateTime
+2. changeLogs新增本次迭代记录
+3. functionTree自动增删功能节点
+4. functionExplain同步更新功能说明
+5. 自动生成快照到 /map/snapshots/ 目录
+-->
+<system 
+  name="Voicella进销存系统" 
+  version="V1.0" 
+  updateTime="2026-05-21" 
+  desc="初始版本：工作台首页+基础菜单栏搭建">
+  
+  <!-- 全局版本变更日志（永久累加，不可删除） -->
+  <changeLogs>
+    <log version="V1.0" time="2026-05-21" content="1.完成工作台首页布局；2.实现左侧全功能菜单栏；3.搭建门店切换、经营数据卡片、快捷入口、最近操作模块；4.顶部切换门店、退出登录功能"/>
+  </changeLogs>
+
+  <!-- 核心功能树：层级严格对应页面，Cursor自动维护增删改 -->
+  <functionTree>
+    <root name="Voicella进销存系统">
+      <!-- 顶部全局导航 -->
+      <module name="顶部操作栏">
+        <item name="切换门店">切换当前操作门店</item>
+        <item name="退出登录">安全退出系统账号</item>
+      </module>
+
+      <!-- 左侧全局菜单栏 -->
+      <module name="左侧功能菜单">
+        <item name="工作台"/>
+        <item name="门店管理"/>
+        <item name="销售开单"/>
+        <item name="商品入库"/>
+        <item name="库存管理"/>
+        <item name="会员管理"/>
+        <item name="历史开单"/>
+        <item name="数据统计"/>
+        <item name="一键搬家"/>
+        <item name="系统设置"/>
+      </module>
+
+      <!-- 工作台首页模块 -->
+      <module name="工作台(首页)">
+        <feature name="门店视图控制">
+          <item>展示当前门店名称</item>
+          <item>一键切换门店</item>
+          <item>单店视图/全店汇总视图切换</item>
+        </feature>
+        <feature name="经营数据卡片">
+          <item>总库存件数统计</item>
+          <item>今日开单数+今日销售额统计</item>
+          <item>待入库数量/待盘点数量</item>
+          <item>库存预警商品数量</item>
+        </feature>
+        <feature name="快捷操作入口">
+          <item>快速进入销售开单</item>
+          <item>快速进入商品入库</item>
+          <item>快速进入库存管理</item>
+          <item>快速进入会员管理</item>
+        </feature>
+        <feature name="最近操作记录">
+          <item>展示系统最近操作行为日志</item>
+        </feature>
+      </module>
+    </root>
+  </functionTree>
+
+  <!-- 功能详细解释文档，自动维护 -->
+  <functionExplain>
+    <explain name="工作台">系统首页工作台，用于快速查看门店经营核心数据，直达高频业务操作，展示最近操作记录。</explain>
+    <explain name="门店视图控制">支持多门店隔离管理，可切换单门店独立查看，或查看全门店汇总经营数据。</explain>
+    <explain name="经营数据卡片">实时展示库存、开单销售、待办任务、库存风险四大核心经营指标。</explain>
+    <explain name="左侧功能菜单">系统全量功能导航，覆盖进销存、会员、统计、系统配置全流程功能。</explain>
+  </functionExplain>
+
+  <!-- 预留扩展节点：后续自动补充接口、数据库、权限、页面路由 -->
+  <extend>
+    <api/>
+    <database/>
+    <permission/>
+    <router/>
+  </extend>
+</system>

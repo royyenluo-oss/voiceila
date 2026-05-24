@@ -1,0 +1,606 @@
+"use client";
+
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
+import { createAppDbClient } from "@/lib/app-db/client";
+import { getCurrentStoreCookie } from "@/lib/store-session";
+import { parseInboundExcel } from "@/lib/inbound-excel";
+import {
+  collectLearnValues,
+  emptyDictFieldsFromConfig,
+  sortDictItems,
+  syncLineLegacyFromDict,
+  validateDictValue,
+  type InboundFieldDictItem,
+} from "@/lib/inbound-field-dict";
+import { learnInboundFieldPools, loadInboundFieldDict } from "@/lib/inbound-dict-db";
+import { mergeDraftLines } from "@/lib/inbound-merge";
+import { persistInboundLines } from "@/lib/inbound-persist";
+import { STOCK_SIZES, newInboundLine, type InboundLineDraft, type SizeKey } from "@/lib/inbound-types";
+import {
+  buildInboundLinePatchFromOcrTag,
+  matchProductTypeId,
+} from "@/lib/ocr-tag/apply-ocr-tag-to-line";
+import type { OcrTagPipelineDebug } from "@/lib/ocr-tag/pipeline-debug";
+import type { OcrTagJson } from "@/lib/ocr-tag/tag-json";
+import { flattenLinesForSave } from "@/lib/inbound-merge";
+import { ComboboxField } from "./ComboboxField";
+import { useOcrTagLog } from "./OcrTagLogContext";
+
+type ProductType = { id: string; name: string };
+type Platform = "pc" | "mobile" | "miniprogram";
+
+const OCR_MAX_EDGE = 1024;
+const OCR_JPEG_QUALITY = 0.85;
+const OCR_FETCH_TIMEOUT_MS = 300_000;
+
+function detectPlatform(): Platform {
+  if (typeof window === "undefined") return "pc";
+  const w = window as { __wxjs_environment?: string };
+  if (w.__wxjs_environment === "miniprogram") return "miniprogram";
+  if (window.matchMedia("(max-width: 767px)").matches) return "mobile";
+  return "pc";
+}
+
+async function prepareTagImageForOcr(file: File): Promise<Blob> {
+  const bitmap = await createImageBitmap(file);
+  const longEdge = Math.max(bitmap.width, bitmap.height);
+  const scale = longEdge > OCR_MAX_EDGE ? OCR_MAX_EDGE / longEdge : 1;
+  const w = Math.max(1, Math.round(bitmap.width * scale));
+  const h = Math.max(1, Math.round(bitmap.height * scale));
+  const canvas = document.createElement("canvas");
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) throw new Error("浏览器不支持 Canvas");
+  ctx.fillStyle = "#fff";
+  ctx.fillRect(0, 0, w, h);
+  ctx.drawImage(bitmap, 0, 0, w, h);
+  bitmap.close();
+  let quality = OCR_JPEG_QUALITY;
+  for (let i = 0; i < 8; i++) {
+    const blob: Blob | null = await new Promise((r) => canvas.toBlob((b) => r(b), "image/jpeg", quality));
+    if (blob && blob.size <= 900_000) return blob;
+    quality -= 0.05;
+  }
+  const last: Blob | null = await new Promise((r) => canvas.toBlob((b) => r(b), "image/jpeg", 0.75));
+  if (!last) throw new Error("图片处理失败");
+  return last;
+}
+
+function lineHasContent(line: InboundLineDraft): boolean {
+  if (line.productCode.trim() || line.productName.trim() || line.style.trim()) return true;
+  if (Object.values(line.dictFields).some((v) => String(v).trim())) return true;
+  return STOCK_SIZES.some((sz) => (line.sizeQty[sz] ?? 0) > 0);
+}
+
+function totalQty(line: InboundLineDraft) {
+  return STOCK_SIZES.reduce((s, k) => s + (line.sizeQty[k] ?? 0), 0);
+}
+
+export function InboundAiPage() {
+  const router = useRouter();
+  const supabase = useMemo(() => createAppDbClient(), []);
+  const { pushLog, openPanel } = useOcrTagLog();
+  const [storeId] = useState<string | null>(() => getCurrentStoreCookie());
+  const [storeName, setStoreName] = useState("");
+  const [dictConfig, setDictConfig] = useState<InboundFieldDictItem[]>([]);
+  const [productTypes, setProductTypes] = useState<ProductType[]>([]);
+  const [lines, setLines] = useState<InboundLineDraft[]>([]);
+  const [recognizing, setRecognizing] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [message, setMessage] = useState("");
+  const [platform, setPlatform] = useState<Platform>("pc");
+  const [dragOver, setDragOver] = useState(false);
+
+  const imageInputRef = useRef<HTMLInputElement>(null);
+  const cameraInputRef = useRef<HTMLInputElement>(null);
+  const excelInputRef = useRef<HTMLInputElement>(null);
+
+  const hasData = lines.some(lineHasContent);
+  const sortedDict = useMemo(() => sortDictItems(dictConfig), [dictConfig]);
+  const defaultTypeId = productTypes[0]?.id ?? "";
+
+  const recordLog = useCallback(
+    (log: OcrTagPipelineDebug | undefined, error?: string) => {
+      if (log) pushLog({ ...log, id: crypto.randomUUID(), error });
+      else if (error)
+        pushLog({
+          id: crypto.randomUUID(),
+          at: new Date().toISOString(),
+          step: "upload-ocr-tag",
+          model: "—",
+          paddle: { fullText: "", lines: [] },
+          qwen: { system: "", user: "" },
+          final: { sku: "", name: "", color: "", size: "", price: "", category: "" },
+          error,
+        });
+    },
+    [pushLog]
+  );
+
+  useEffect(() => {
+    setPlatform(detectPlatform());
+  }, []);
+
+  useEffect(() => {
+    if (!storeId) {
+      setMessage("请先在顶部选择门店");
+      return;
+    }
+    void (async () => {
+      const [{ data: store }, types, dict] = await Promise.all([
+        supabase.from("stores").select("name").eq("id", storeId).maybeSingle(),
+        supabase.from("product_types").select("id,name").eq("store_id", storeId).order("created_at"),
+        loadInboundFieldDict(supabase, storeId),
+      ]);
+      setStoreName((store as { name?: string } | null)?.name ?? "");
+      setProductTypes((types.data ?? []) as ProductType[]);
+      setDictConfig(dict);
+    })();
+  }, [storeId, supabase]);
+
+  const resetUpload = useCallback(() => {
+    setLines([]);
+    setMessage("");
+  }, []);
+
+  const handleCancel = useCallback(() => {
+    if (!hasData) {
+      resetUpload();
+      return;
+    }
+    if (window.confirm("是否放弃本次入库数据？")) resetUpload();
+  }, [hasData, resetUpload]);
+
+  const applyOcrJson = useCallback(
+    (json: OcrTagJson) => {
+      const patch = buildInboundLinePatchFromOcrTag(json, productTypes, defaultTypeId, sortedDict);
+      const base = emptyDictFieldsFromConfig(sortedDict);
+      const line = newInboundLine(patch.productTypeId ?? defaultTypeId, undefined, {
+        ...base,
+        ...patch.dictFields,
+      });
+      Object.assign(line, patch);
+      syncLineLegacyFromDict(line);
+      setLines((prev) => mergeDraftLines([...prev, line]));
+    },
+    [defaultTypeId, productTypes, sortedDict]
+  );
+
+  const runOcrOnFile = useCallback(
+    async (file: File) => {
+      const blob = await prepareTagImageForOcr(file);
+      const body = new FormData();
+      body.append("file", blob, "inbound-tag.jpg");
+      const controller = new AbortController();
+      const timer = window.setTimeout(() => controller.abort(), OCR_FETCH_TIMEOUT_MS);
+      const res = await fetch("/api/ocr-tag", { method: "POST", body, signal: controller.signal });
+      window.clearTimeout(timer);
+      const payload = (await res.json().catch(() => null)) as {
+        ok?: boolean;
+        data?: OcrTagJson;
+        log?: OcrTagPipelineDebug;
+        error?: string;
+      } | null;
+      if (!res.ok || !payload?.ok || !payload.data) {
+        recordLog(payload?.log, payload?.error ?? `识别失败 HTTP ${res.status}`);
+        throw new Error(payload?.error ?? `识别失败 HTTP ${res.status}`);
+      }
+      recordLog(payload.log);
+      applyOcrJson(payload.data);
+    },
+    [applyOcrJson, recordLog]
+  );
+
+  const processFiles = useCallback(
+    async (images: File[], excel: File | null) => {
+      if (!storeId) {
+        setMessage("请先选择门店");
+        return;
+      }
+      setRecognizing(true);
+      setMessage("识别中，请稍候…");
+      try {
+        for (const img of images) {
+          await runOcrOnFile(img);
+        }
+        if (excel) {
+          const buf = await excel.arrayBuffer();
+          const parsed = parseInboundExcel(buf, defaultTypeId);
+          const withDict = parsed.lines.map((line) => {
+            const df = emptyDictFieldsFromConfig(sortedDict);
+            df.sku = line.productCode;
+            df.name = line.productName;
+            df.style = line.style;
+            df.color = line.color;
+            const cat = productTypes.find((t) => t.id === line.productTypeId)?.name ?? "";
+            df.category = cat;
+            line.dictFields = df;
+            syncLineLegacyFromDict(line);
+            return line;
+          });
+          setLines((prev) => mergeDraftLines([...prev, ...withDict]));
+          if (parsed.warnings.length) setMessage(parsed.warnings.join("；"));
+        }
+        if (!message || message.startsWith("识别中")) setMessage("识别完成，请核对后入库");
+      } catch (e) {
+        const msg =
+          e instanceof DOMException && e.name === "AbortError"
+            ? "识别超时，请确认 ocr:serve 已启动"
+            : e instanceof Error
+              ? e.message
+              : "识别失败";
+        setMessage(msg);
+      } finally {
+        setRecognizing(false);
+      }
+    },
+    [defaultTypeId, message, runOcrOnFile, sortedDict, storeId, productTypes]
+  );
+
+  const onPickImages = useCallback(
+    async (files: FileList | File[]) => {
+      const list = [...files].filter((f) => f.type.startsWith("image/"));
+      const excel = [...files].find((f) => /\.xlsx?$/i.test(f.name) || f.type.includes("sheet"));
+      if (list.length === 0 && !excel) {
+        setMessage("请选择图片或 Excel");
+        return;
+      }
+      await processFiles(list, excel ?? null);
+    },
+    [processFiles]
+  );
+
+  async function resolveProductTypeId(category: string): Promise<string> {
+    const name = category.trim() || "套装";
+    const hit = productTypes.find((t) => t.name === name);
+    if (hit) return hit.id;
+    const { data, error } = await supabase
+      .from("product_types")
+      .insert({ store_id: storeId, name })
+      .select("id")
+      .single();
+    if (error || !data) return matchProductTypeId(productTypes, name, defaultTypeId);
+    const id = (data as { id: string }).id;
+    setProductTypes((prev) => [...prev, { id, name }]);
+    return id;
+  }
+
+  async function submitInbound(mode: "continue" | "home") {
+    if (!storeId) {
+      setMessage("未选择门店");
+      return;
+    }
+    const prepared = await Promise.all(
+      lines.map(async (line) => {
+        syncLineLegacyFromDict(line);
+        const cat = line.dictFields.category ?? "";
+        const typeId = await resolveProductTypeId(cat);
+        return { ...line, productTypeId: typeId };
+      })
+    );
+
+    for (const cfg of sortedDict) {
+      for (const line of prepared) {
+        const err = validateDictValue(cfg.data_type, String(line.dictFields[cfg.field_key] ?? ""));
+        if (err) {
+          setMessage(`${cfg.field_label}：${err}`);
+          return;
+        }
+      }
+    }
+
+    const expanded = flattenLinesForSave(prepared);
+    if (expanded.length === 0) {
+      setMessage("请至少填写一条有数量的商品");
+      return;
+    }
+    for (const item of expanded) {
+      if (!item.productCode.trim()) {
+        setMessage("请填写商品编号 SKU");
+        return;
+      }
+    }
+
+    setLoading(true);
+    try {
+      await persistInboundLines(supabase, storeId, prepared);
+      const learn = collectLearnValues(sortedDict, prepared);
+      await learnInboundFieldPools(supabase, storeId, dictConfig, learn);
+      const refreshed = await loadInboundFieldDict(supabase, storeId);
+      setDictConfig(refreshed);
+      if (mode === "continue") {
+        setMessage("入库成功，可继续添加下一批");
+        resetUpload();
+      } else {
+        setMessage("入库成功");
+        resetUpload();
+        router.push("/");
+      }
+    } catch (e) {
+      setMessage(e instanceof Error ? e.message : "入库失败");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  function updateLine(rowId: string, patch: Partial<InboundLineDraft>) {
+    setLines((prev) =>
+      prev.map((line) => {
+        if (line.rowId !== rowId) return line;
+        const next = { ...line, ...patch };
+        if (patch.dictFields) {
+          next.dictFields = { ...line.dictFields, ...patch.dictFields };
+          syncLineLegacyFromDict(next);
+        }
+        return next;
+      })
+    );
+  }
+
+  function updateSizeQty(rowId: string, size: SizeKey, value: number) {
+    setLines((prev) =>
+      prev.map((line) => {
+        if (line.rowId !== rowId) return line;
+        const n = Math.max(0, Math.floor(Number.isFinite(value) ? value : 0));
+        return { ...line, sizeQty: { ...line.sizeQty, [size]: n } };
+      })
+    );
+  }
+
+  function addManualLine() {
+    const df = emptyDictFieldsFromConfig(sortedDict);
+    const cat = df.category ?? "套装";
+    const typeId = matchProductTypeId(productTypes, cat, defaultTypeId);
+    setLines((prev) => [...prev, newInboundLine(typeId, undefined, df)]);
+  }
+
+  const uploadButtons = (
+    <div className="flex flex-wrap gap-2">
+      {platform === "pc" ? (
+        <>
+          <button
+            type="button"
+            disabled={recognizing}
+            onClick={() => imageInputRef.current?.click()}
+            className="rounded-lg bg-indigo-600 px-4 py-2 text-sm text-white disabled:opacity-50"
+          >
+            {recognizing ? "识别中…" : "上传吊牌图片"}
+          </button>
+          <button
+            type="button"
+            disabled={recognizing}
+            onClick={() => excelInputRef.current?.click()}
+            className="rounded-lg border border-indigo-300 bg-white px-4 py-2 text-sm text-indigo-800 disabled:opacity-50"
+          >
+            导入 Excel 入库单
+          </button>
+        </>
+      ) : null}
+      {platform === "mobile" || platform === "miniprogram" ? (
+        <>
+          <button
+            type="button"
+            disabled={recognizing}
+            onClick={() => cameraInputRef.current?.click()}
+            className="rounded-lg bg-indigo-600 px-4 py-2 text-sm text-white disabled:opacity-50"
+          >
+            拍照识别
+          </button>
+          <button
+            type="button"
+            disabled={recognizing}
+            onClick={() => imageInputRef.current?.click()}
+            className="rounded-lg border border-indigo-300 px-4 py-2 text-sm disabled:opacity-50"
+          >
+            相册上传
+          </button>
+          <button
+            type="button"
+            disabled={recognizing}
+            onClick={() => excelInputRef.current?.click()}
+            className="rounded-lg border border-indigo-300 px-4 py-2 text-sm disabled:opacity-50"
+          >
+            {platform === "miniprogram" ? "微信文件选 Excel" : "导入 Excel"}
+          </button>
+        </>
+      ) : null}
+    </div>
+  );
+
+  return (
+    <div className={`space-y-6 ${hasData ? "pb-28" : ""}`}>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h2 className="text-2xl font-bold text-gray-800">商品AI入库</h2>
+        <button type="button" onClick={openPanel} className="rounded-lg border border-gray-300 px-3 py-2 text-sm">
+          查看识别日志
+        </button>
+      </div>
+
+      <section
+        className={`rounded-xl border p-4 transition ${
+          dragOver ? "border-indigo-400 bg-indigo-50/60" : "border-indigo-100 bg-indigo-50/30"
+        }`}
+        onDragOver={(e) => {
+          if (platform !== "pc") return;
+          e.preventDefault();
+          setDragOver(true);
+        }}
+        onDragLeave={() => setDragOver(false)}
+        onDrop={(e) => {
+          if (platform !== "pc") return;
+          e.preventDefault();
+          setDragOver(false);
+          const files = e.dataTransfer.files;
+          if (files?.length) void onPickImages(files);
+        }}
+      >
+        {recognizing ? (
+          <p className="mb-3 text-sm font-medium text-indigo-700">正在识别，请勿关闭页面…</p>
+        ) : null}
+        {!hasData && platform === "pc" ? (
+          <p className="mb-3 text-center text-sm text-gray-500">拖拽吊牌图片到此处，或点击下方按钮（图片非必填）</p>
+        ) : null}
+        <div className={!hasData ? "flex flex-wrap justify-center gap-2 py-6" : ""}>{uploadButtons}</div>
+        <input
+          ref={imageInputRef}
+          type="file"
+          accept="image/*"
+          multiple={platform === "pc"}
+          className="hidden"
+          onChange={(e) => void onPickImages(e.target.files ?? [])}
+        />
+        <input
+          ref={cameraInputRef}
+          type="file"
+          accept="image/*"
+          capture="environment"
+          className="hidden"
+          onChange={(e) => void onPickImages(e.target.files ?? [])}
+        />
+        <input
+          ref={excelInputRef}
+          type="file"
+          accept=".xlsx,.xls,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+          className="hidden"
+          onChange={(e) => {
+            const f = e.target.files?.[0];
+            e.target.value = "";
+            if (f) void processFiles([], f);
+          }}
+        />
+      </section>
+
+      {hasData ? (
+        <section className="space-y-4">
+          <div className="flex items-center justify-between">
+            <h3 className="text-lg font-semibold text-gray-800">识别结果</h3>
+            <button
+              type="button"
+              onClick={addManualLine}
+              className="rounded-lg border border-indigo-300 px-3 py-1.5 text-sm text-indigo-800"
+            >
+              + 添加一行
+            </button>
+          </div>
+          {lines.map((line, idx) => (
+            <div key={line.rowId} className="rounded-xl border border-gray-200 p-4">
+              <div className="mb-3 flex items-center justify-between">
+                <span className="text-sm font-medium text-gray-700">商品 {idx + 1}</span>
+                <button
+                  type="button"
+                  onClick={() => setLines((prev) => prev.filter((l) => l.rowId !== line.rowId))}
+                  className="text-sm text-red-600"
+                >
+                  删除
+                </button>
+              </div>
+              <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-3">
+                {sortedDict.map((cfg) => (
+                  <ComboboxField
+                    key={cfg.field_key}
+                    id={`${line.rowId}-${cfg.field_key}`}
+                    label={cfg.field_label}
+                    value={String(line.dictFields[cfg.field_key] ?? "")}
+                    optionPool={cfg.option_pool}
+                    dataType={cfg.data_type}
+                    onChange={(v) =>
+                      updateLine(line.rowId, { dictFields: { ...line.dictFields, [cfg.field_key]: v } })
+                    }
+                  />
+                ))}
+              </div>
+              <div className="mt-3 grid grid-cols-3 gap-2 sm:grid-cols-6">
+                {STOCK_SIZES.map((sz) => (
+                  <label key={sz} className="text-xs text-gray-600">
+                    {sz}
+                    <input
+                      type="number"
+                      min={0}
+                      value={line.sizeQty[sz] ?? 0}
+                      onChange={(e) => updateSizeQty(line.rowId, sz, Number(e.target.value))}
+                      className="mt-0.5 w-full rounded border border-gray-300 px-2 py-1 text-sm"
+                    />
+                  </label>
+                ))}
+              </div>
+              <div className="mt-3 grid gap-3 sm:grid-cols-3">
+                <label className="text-xs text-gray-600">
+                  成本价
+                  <input
+                    type="number"
+                    min={0}
+                    step="0.01"
+                    value={line.costPrice || ""}
+                    onChange={(e) => updateLine(line.rowId, { costPrice: Number(e.target.value) })}
+                    className="mt-0.5 w-full rounded border px-2 py-1 text-sm"
+                  />
+                </label>
+                <label className="text-xs text-gray-600">
+                  售价
+                  <input
+                    type="number"
+                    min={0}
+                    step="0.01"
+                    value={line.salePrice || ""}
+                    onChange={(e) => updateLine(line.rowId, { salePrice: Number(e.target.value) })}
+                    className="mt-0.5 w-full rounded border px-2 py-1 text-sm"
+                  />
+                </label>
+                <label className="text-xs text-gray-600">
+                  会员价
+                  <input
+                    type="number"
+                    min={0}
+                    step="0.01"
+                    value={line.memberSalePrice || ""}
+                    onChange={(e) => updateLine(line.rowId, { memberSalePrice: Number(e.target.value) })}
+                    className="mt-0.5 w-full rounded border px-2 py-1 text-sm"
+                  />
+                </label>
+              </div>
+              <p className="mt-2 text-xs text-gray-500">本行合计 {totalQty(line)} 件</p>
+            </div>
+          ))}
+        </section>
+      ) : null}
+
+      {message ? (
+        <p
+          className={`rounded-lg px-3 py-2 text-sm ${
+            message.includes("成功") ? "bg-emerald-50 text-emerald-900" : "bg-amber-50 text-amber-900"
+          }`}
+        >
+          {message}
+        </p>
+      ) : null}
+
+      {hasData ? (
+        <footer className="fixed bottom-0 left-0 right-0 z-20 border-t border-gray-200 bg-white/95 px-4 py-3 md:static md:border-0 md:bg-transparent md:p-0">
+          <div className="mx-auto flex max-w-3xl gap-2">
+            <button type="button" onClick={handleCancel} className="flex-1 rounded-xl border border-gray-300 py-2.5 text-sm">
+              取消
+            </button>
+            <button
+              type="button"
+              disabled={loading}
+              onClick={() => void submitInbound("continue")}
+              className="flex-1 rounded-xl border border-indigo-300 bg-indigo-50 py-2.5 text-sm font-medium text-indigo-800 disabled:opacity-50"
+            >
+              {loading ? "处理中…" : "入库并继续添加"}
+            </button>
+            <button
+              type="button"
+              disabled={loading}
+              onClick={() => void submitInbound("home")}
+              className="flex-1 rounded-xl bg-indigo-600 py-2.5 text-sm font-semibold text-white disabled:opacity-50"
+            >
+              完成入库
+            </button>
+          </div>
+        </footer>
+      ) : null}
+    </div>
+  );
+}

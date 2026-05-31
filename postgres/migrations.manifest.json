@@ -5,6 +5,11 @@
     "inbound-field-dict-migration.sql",
     "merchant-ai-migration.sql",
     "tencent-cloud-upgrade.sql",
-    "rbac-admin-split-migration.sql"
+    "rbac-admin-split-migration.sql",
+    "wechat-sms-system-config-migration.sql",
+    "product-barcode-images-migration.sql",
+    "platform-admin-audit-migration.sql",
+    "user-bound-phone-migration.sql",
+    "legal-content-migration.sql"
   ]
 }

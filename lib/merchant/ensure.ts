@@ -10,10 +10,24 @@ export type MerchantRow = {
   address: string;
   status: string;
   login_count: number;
+  wechat_openid?: string | null;
 };
 
 export function isMerchantProfileComplete(m: Pick<MerchantRow, "shop_name" | "contact_name" | "contact_phone" | "address">) {
   return Boolean(m.shop_name?.trim() && m.contact_name?.trim() && m.contact_phone?.trim() && m.address?.trim());
+}
+
+export type MerchantProfileField = "shop_name" | "contact_name" | "contact_phone" | "address";
+
+export function getMerchantProfileMissing(
+  m: Pick<MerchantRow, "shop_name" | "contact_name" | "contact_phone" | "address">
+): MerchantProfileField[] {
+  const missing: MerchantProfileField[] = [];
+  if (!m.shop_name?.trim()) missing.push("shop_name");
+  if (!m.contact_name?.trim()) missing.push("contact_name");
+  if (!m.contact_phone?.trim()) missing.push("contact_phone");
+  if (!m.address?.trim()) missing.push("address");
+  return missing;
 }
 
 export async function getMerchantByOwner(pool: Pool, ownerUserId: string): Promise<MerchantRow | null> {

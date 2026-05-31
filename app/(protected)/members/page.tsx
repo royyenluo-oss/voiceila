@@ -2,11 +2,10 @@
 
 import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import { createAppDbClient } from "@/lib/app-db/client";
-import { getCurrentStoreCookie, setCurrentStoreCookie } from "@/lib/store-session";
+import { useCurrentStore } from "@/hooks/useCurrentStore";
 import { exportWorkbook } from "@/lib/excel-export";
 import { useVoiceilaToast } from "@/components/VoiceilaToast";
 
-type Store = { id: string; name: string };
 type Member = {
   id: string;
   store_id: string;
@@ -26,8 +25,7 @@ type Member = {
 export default function MembersPage() {
   const supabase = useMemo(() => createAppDbClient(), []);
   const { toast } = useVoiceilaToast();
-  const [stores, setStores] = useState<Store[]>([]);
-  const [storeId, setStoreId] = useState<string | null>(() => getCurrentStoreCookie());
+  const { storeId } = useCurrentStore();
   const [rows, setRows] = useState<Member[]>([]);
   const [inviterNames, setInviterNames] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(false);
@@ -130,18 +128,6 @@ export default function MembersPage() {
     const { data } = await supabase.from("coupons").select("id,code,name").eq("store_id", storeId).eq("active", true);
     setCoupons((data as { id: string; code: string; name: string | null }[]) ?? []);
   }, [storeId, supabase]);
-
-  useEffect(() => {
-    (async () => {
-      const { data } = await supabase.from("stores").select("id,name").order("created_at");
-      const list = (data as Store[]) ?? [];
-      setStores(list);
-      if (!storeId && list[0]) {
-        setStoreId(list[0].id);
-        setCurrentStoreCookie(list[0].id);
-      }
-    })();
-  }, [supabase, storeId]);
 
   useEffect(() => {
     queueMicrotask(() => {
@@ -426,32 +412,8 @@ export default function MembersPage() {
   return (
     <div className="space-y-4">
       <header className="flex flex-col gap-2 md:flex-row md:items-center md:justify-between">
-        <div>
-          <h2 className="text-2xl font-bold text-gray-800">会员管理</h2>
-          <p className="text-sm text-gray-500">
-            自助注册链接：
-            <span className="font-mono text-xs text-indigo-700">
-              {typeof window !== "undefined" && storeId
-                ? `${window.location.origin}/register?store_id=${storeId}`
-                : ""}
-            </span>
-          </p>
-        </div>
+        <h2 className="text-2xl font-bold text-gray-800">会员管理</h2>
         <div className="flex flex-wrap items-center gap-2">
-          <select
-            value={storeId ?? ""}
-            onChange={(e) => {
-              setStoreId(e.target.value);
-              setCurrentStoreCookie(e.target.value);
-            }}
-            className="rounded-lg border border-gray-300 px-3 py-2 text-sm"
-          >
-            {stores.map((s) => (
-              <option key={s.id} value={s.id}>
-                {s.name}
-              </option>
-            ))}
-          </select>
           <select
             value={tagFilterId}
             onChange={(e) => setTagFilterId(e.target.value)}

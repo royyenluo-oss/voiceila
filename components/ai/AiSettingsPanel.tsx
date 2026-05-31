@@ -2,6 +2,7 @@
 
 import { FormEvent, useCallback, useEffect, useState } from "react";
 import { AI_TEMPLATES, DEFAULT_OCR_PROMPT, DEFAULT_STRUCT_PROMPT } from "@/lib/ai/templates";
+import { INBOUND_OCR_USER_PROMPT_TEMPLATE } from "@/lib/inbound-ocr-prompt";
 import { getTemplateUi, validateCredentials } from "@/lib/ai/credential-schema";
 import { useVoiceilaToast } from "@/components/VoiceilaToast";
 
@@ -417,7 +418,31 @@ export function AiSettingsPanel({ portal = "merchant" }: { portal?: "admin" | "m
                 <input type="number" step="0.01" value={form.temperature} onChange={(e) => setForm({ ...form, temperature: Number(e.target.value) })} placeholder="温度值" className="rounded-lg border px-3 py-2 text-sm" />
               ) : null}
               <textarea value={form.ocr_prompt} onChange={(e) => setForm({ ...form, ocr_prompt: e.target.value })} rows={2} className="rounded-lg border px-3 py-2 text-sm" placeholder="OCR 提示词" />
-              <textarea value={form.struct_prompt} onChange={(e) => setForm({ ...form, struct_prompt: e.target.value })} rows={2} className="rounded-lg border px-3 py-2 text-sm" placeholder="结构化提示词" />
+              {form.provider_type === "llm" ? (
+                <>
+                  <textarea
+                    value={form.struct_prompt}
+                    onChange={(e) => setForm({ ...form, struct_prompt: e.target.value })}
+                    rows={4}
+                    className="rounded-lg border px-3 py-2 text-sm font-mono"
+                    placeholder="System 系统提示词（入库吊牌结构化）"
+                  />
+                  <textarea
+                    value={String(form.extra_config.inbound_user_prompt ?? INBOUND_OCR_USER_PROMPT_TEMPLATE)}
+                    onChange={(e) =>
+                      setForm({
+                        ...form,
+                        extra_config: { ...form.extra_config, inbound_user_prompt: e.target.value },
+                      })
+                    }
+                    rows={4}
+                    className="rounded-lg border px-3 py-2 text-sm font-mono"
+                    placeholder="User 用户提示词（含 {ocr} 占位符）"
+                  />
+                </>
+              ) : (
+                <textarea value={form.struct_prompt} onChange={(e) => setForm({ ...form, struct_prompt: e.target.value })} rows={2} className="rounded-lg border px-3 py-2 text-sm" placeholder="结构化提示词" />
+              )}
               <label className="flex items-center gap-2 text-sm">
                 <input type="checkbox" checked={form.is_enabled} onChange={(e) => setForm({ ...form, is_enabled: e.target.checked })} />
                 启用

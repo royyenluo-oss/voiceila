@@ -1,3 +1,4 @@
+import { sanitizeColorField } from "./color-sanitize";
 import { parseTagFieldsFromOcrText } from "./parse-tag-from-ocr-text";
 import type { OcrTagJson } from "./tag-json";
 import { emptyOcrTagJson } from "./tag-json";
@@ -42,6 +43,14 @@ function fixSku(llmSku: string, ruleSku: string): string {
   return "";
 }
 
+function fixBarcode(llm: string, rule: string): string {
+  const l = llm.replace(/\D/g, "").trim();
+  const r = rule.replace(/\D/g, "").trim();
+  if (l.length >= 8) return l;
+  if (r.length >= 8) return r;
+  return l || r;
+}
+
 /** 合并大模型结果 + 规则解析，纠正吊牌常见误识别 */
 export function mergeOcrTagResult(llm: OcrTagJson, ocrText: string): OcrTagJson {
   const rules = parseTagFieldsFromOcrText(ocrText);
@@ -49,10 +58,11 @@ export function mergeOcrTagResult(llm: OcrTagJson, ocrText: string): OcrTagJson 
 
   out.sku = fixSku(llm.sku, rules.sku ?? "");
   out.name = preferNonEmpty(llm.name, rules.name ?? "");
-  out.color = preferNonEmpty(llm.color, rules.color ?? "");
+  out.color = sanitizeColorField(preferNonEmpty(llm.color, rules.color ?? ""));
   out.size = fixSize(llm.size, rules.size ?? "", ocrText);
   out.price = preferNonEmpty(llm.price, rules.price ?? "");
-  out.category = preferNonEmpty(llm.category, rules.category ?? "") || "服饰百货";
+  out.category = preferNonEmpty(llm.category, rules.category ?? "") || "服饰";
+  out.barcode = fixBarcode(llm.barcode, rules.barcode ?? "");
 
   if (BAD_SKU.test(out.name) && rules.name) out.name = rules.name;
   if (out.name && /^检验/.test(out.name) && rules.name) out.name = rules.name;

@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { createAppDbClient } from "@/lib/app-db/client";
-import { getCurrentStoreCookie, setCurrentStoreCookie } from "@/lib/store-session";
+import { useCurrentStore } from "@/hooks/useCurrentStore";
 import { exportWorkbook } from "@/lib/excel-export";
 import { useVoiceilaToast } from "@/components/VoiceilaToast";
 
@@ -44,9 +44,7 @@ function Bar({ label, value, max }: { label: string; value: number; max: number 
 export default function AnalyticsPage() {
   const supabase = useMemo(() => createAppDbClient(), []);
   const { toast } = useVoiceilaToast();
-  const [stores, setStores] = useState<Store[]>([]);
-  const [storeId, setStoreId] = useState<string | null>(() => getCurrentStoreCookie());
-  const [allStores, setAllStores] = useState(false);
+  const { storeId, storeName } = useCurrentStore();
   const [range, setRange] = useState<"7" | "30" | "90">("30");
   const [loading, setLoading] = useState(false);
   const [memberNew, setMemberNew] = useState(0);
@@ -55,7 +53,7 @@ export default function AnalyticsPage() {
   const [salesCount, setSalesCount] = useState(0);
   const [invQty, setInvQty] = useState(0);
   const [invCost, setInvCost] = useState(0);
-  const [topProducts, setTopProducts] = useState<{ name: string; qty: number }[]>([]);
+  const [topProducts, setTopProducts] = useState<{ name: string; qty: number; code: string }[]>([]);
   const [storeRank, setStoreRank] = useState<{ name: string; amt: number }[]>([]);
   const [aiText, setAiText] = useState("");
   const [marginRows, setMarginRows] = useState<MarginRow[]>([]);
@@ -68,76 +66,63 @@ export default function AnalyticsPage() {
   }, [range]);
 
   const load = useCallback(async () => {
+    if (!storeId) return;
     setLoading(true);
-    const sid = allStores ? null : storeId;
+    const sid = storeId;
 
-    const { data: storeList } = await supabase.from("stores").select("id,name");
-    setStores((storeList as Store[]) ?? []);
-
-    let mNewQ = supabase.from("members").select("id", { count: "exact", head: true }).gte("created_at", since);
-    let mTotQ = supabase.from("members").select("id", { count: "exact", head: true });
-    if (sid) {
-      mNewQ = mNewQ.eq("store_id", sid);
-      mTotQ = mTotQ.eq("store_id", sid);
-    }
+    let mNewQ = supabase.from("members").select("id", { count: "exact", head: true }).gte("created_at", since).eq("store_id", sid);
+    let mTotQ = supabase.from("members").select("id", { count: "exact", head: true }).eq("store_id", sid);
     const [{ count: cNew }, { count: cTot }] = await Promise.all([mNewQ, mTotQ]);
     setMemberNew(cNew ?? 0);
     setMemberTotal(cTot ?? 0);
 
-    let sQ = supabase
+    const { data: salesRows } = await supabase
       .from("sales_orders")
-      .select("total_amount,store_id")
+      .select("total_amount")
       .eq("order_kind", "sale")
+      .eq("store_id", sid)
       .gte("created_at", since);
-    if (sid) sQ = sQ.eq("store_id", sid);
-    const { data: salesRows } = await sQ;
-    const sr = (salesRows as { total_amount: number; store_id: string }[]) ?? [];
-    setSalesSum(sr.reduce((a, r) => a + Number(r.total_amount), 0));
+    const sr = (salesRows as { total_amount: number }[]) ?? [];
+    const sSum = sr.reduce((a, r) => a + Number(r.total_amount), 0);
+    setSalesSum(sSum);
     setSalesCount(sr.length);
+    setStoreRank(storeName ? [{ name: storeName, amt: sSum }] : []);
 
-    const rankMap: Record<string, number> = {};
-    sr.forEach((r) => {
-      rankMap[r.store_id] = (rankMap[r.store_id] ?? 0) + Number(r.total_amount);
-    });
-    const rankArr = Object.entries(rankMap)
-      .map(([id, amt]) => ({
-        name: (storeList as Store[])?.find((s) => s.id === id)?.name ?? id.slice(0, 6),
-        amt,
-      }))
-      .sort((a, b) => b.amt - a.amt);
-    setStoreRank(rankArr.slice(0, 8));
-
-    let invQ = supabase.from("inventory_items").select("current_stock,cost_price,style,product_code");
-    if (sid) invQ = invQ.eq("store_id", sid);
-    const { data: invs } = await invQ;
+    const { data: invs } = await supabase
+      .from("inventory_items")
+      .select("current_stock,cost_price,style,product_code")
+      .eq("store_id", sid);
     const invList = (invs as { current_stock: number; cost_price: number; style: string; product_code: string }[]) ?? [];
     const tQty = invList.reduce((a, i) => a + i.current_stock, 0);
     const tCost = invList.reduce((a, i) => a + i.current_stock * Number(i.cost_price), 0);
     setInvQty(tQty);
     setInvCost(Math.round(tCost * 100) / 100);
 
-    let itemsQ = supabase
+    const { data: itemRows } = await supabase
       .from("sales_order_items")
-      .select("style,quantity,store_id")
+      .select("style,quantity,product_code")
+      .eq("store_id", sid)
       .gte("created_at", since);
-    if (sid) itemsQ = itemsQ.eq("store_id", sid);
-    const { data: itemRows } = await itemsQ;
-    const agg: Record<string, number> = {};
-    ((itemRows as { style: string; quantity: number }[]) ?? []).forEach((r) => {
-      agg[r.style] = (agg[r.style] ?? 0) + r.quantity;
+    const agg: Record<string, { name: string; qty: number; code: string }> = {};
+    ((itemRows as { style: string; quantity: number; product_code: string }[]) ?? []).forEach((r) => {
+      const code = (r.product_code || "").trim() || r.style;
+      if (!agg[code]) agg[code] = { name: r.style, qty: 0, code: r.product_code || code };
+      agg[code].qty += r.quantity;
     });
-    const top = Object.entries(agg)
-      .map(([name, qty]) => ({ name, qty }))
+    const top = Object.values(agg)
       .sort((a, b) => b.qty - a.qty)
       .slice(0, 10);
     setTopProducts(top);
 
     const rangeDays = Number(range);
-    let ordQ = supabase.from("sales_orders").select("id").eq("order_kind", "sale").gte("created_at", since);
-    if (sid) ordQ = ordQ.eq("store_id", sid);
-    const { data: ordList } = await ordQ;
+    const { data: ordList } = await supabase
+      .from("sales_orders")
+      .select("id")
+      .eq("order_kind", "sale")
+      .eq("store_id", sid)
+      .gte("created_at", since);
     const orderIds = ((ordList as { id: string }[]) ?? []).map((o) => o.id);
-    type LineAgg = { inventory_item_id: string | null; quantity: number; line_total: number };
+    type LineAgg = { inventory_item_id: string | null; quantity: number; line_total: number; product_code?: string };
     const saleLines: LineAgg[] = [];
     const BATCH = 400;
     for (let i = 0; i < orderIds.length; i += BATCH) {
@@ -145,51 +130,78 @@ export default function AnalyticsPage() {
       if (!chunk.length) break;
       const { data: lines } = await supabase
         .from("sales_order_items")
-        .select("inventory_item_id, quantity, line_total")
+        .select("inventory_item_id, quantity, line_total, product_code")
         .in("order_id", chunk);
       ((lines as LineAgg[]) ?? []).forEach((l) => saleLines.push(l));
     }
-    const byItem: Record<string, { qty: number; revenue: number }> = {};
-    saleLines.forEach((l) => {
-      if (!l.inventory_item_id) return;
-      const k = l.inventory_item_id;
-      if (!byItem[k]) byItem[k] = { qty: 0, revenue: 0 };
-      byItem[k].qty += l.quantity;
-      byItem[k].revenue += Number(l.line_total);
-    });
 
-    let invDetailQ = supabase
+    const { data: invDetail } = await supabase
       .from("inventory_items")
-      .select("id,style,product_code,cost_price,current_stock");
-    if (sid) invDetailQ = invDetailQ.eq("store_id", sid);
-    const { data: invDetail } = await invDetailQ;
+      .select("id,style,product_code,cost_price,current_stock")
+      .eq("store_id", sid);
     const invDetailList =
       (invDetail as { id: string; style: string; product_code: string; cost_price: number; current_stock: number }[]) ?? [];
 
-    const margins: MarginRow[] = Object.entries(byItem)
-      .map(([itemId, v]) => {
-        const inv = invDetailList.find((i) => i.id === itemId);
-        const name = inv ? `${inv.style}（${inv.product_code}）` : itemId.slice(0, 8);
-        const cogs = v.qty * Number(inv?.cost_price ?? 0);
+    const byCode: Record<string, { qty: number; revenue: number; style: string; code: string }> = {};
+    saleLines.forEach((l) => {
+      const inv = l.inventory_item_id ? invDetailList.find((i) => i.id === l.inventory_item_id) : undefined;
+      const code = (l.product_code || inv?.product_code || "").trim() || inv?.style || "unknown";
+      if (!byCode[code]) {
+        byCode[code] = { qty: 0, revenue: 0, style: inv?.style ?? code, code: inv?.product_code ?? code };
+      }
+      byCode[code].qty += l.quantity;
+      byCode[code].revenue += Number(l.line_total);
+    });
+
+    const codeCostMap = new Map<string, number>();
+    invDetailList.forEach((i) => {
+      const code = (i.product_code || "").trim() || i.style;
+      const prev = codeCostMap.get(code) ?? 0;
+      codeCostMap.set(code, prev + Number(i.cost_price));
+    });
+    const codeCostAvg = (code: string) => {
+      const items = invDetailList.filter((i) => ((i.product_code || "").trim() || i.style) === code);
+      if (!items.length) return codeCostMap.get(code) ?? 0;
+      return items.reduce((s, i) => s + Number(i.cost_price), 0) / items.length;
+    };
+
+    const margins: MarginRow[] = Object.entries(byCode)
+      .map(([code, v]) => {
+        const cogs = v.qty * codeCostAvg(code);
         const gross = v.revenue - cogs;
         const marginPct = v.revenue > 0 ? (gross / v.revenue) * 100 : 0;
-        return { itemId, name, qtySold: v.qty, revenue: v.revenue, cogs, gross, marginPct };
+        return {
+          itemId: code,
+          name: `${v.style}（${v.code}）`,
+          qtySold: v.qty,
+          revenue: v.revenue,
+          cogs,
+          gross,
+          marginPct,
+        };
       })
       .sort((a, b) => b.revenue - a.revenue)
       .slice(0, 50);
     setMarginRows(margins);
 
-    const turns: TurnoverRow[] = invDetailList
-      .filter((i) => i.current_stock > 0)
-      .map((i) => {
-        const sold = byItem[i.id]?.qty ?? 0;
+    const stockByCode: Record<string, { stock: number; style: string; code: string }> = {};
+    invDetailList.forEach((i) => {
+      const code = (i.product_code || "").trim() || i.style;
+      if (!stockByCode[code]) stockByCode[code] = { stock: 0, style: i.style, code: i.product_code || code };
+      stockByCode[code].stock += i.current_stock;
+    });
+
+    const turns: TurnoverRow[] = Object.entries(stockByCode)
+      .filter(([, v]) => v.stock > 0)
+      .map(([code, v]) => {
+        const sold = byCode[code]?.qty ?? 0;
         const dailyAvg = sold / rangeDays;
         let turnoverDays: number | null = null;
-        if (dailyAvg > 0) turnoverDays = Math.round(i.current_stock / dailyAvg);
+        if (dailyAvg > 0) turnoverDays = Math.round(v.stock / dailyAvg);
         return {
-          itemId: i.id,
-          name: `${i.style}（${i.product_code}）`,
-          stock: i.current_stock,
+          itemId: code,
+          name: `${v.style}（${v.code}）`,
+          stock: v.stock,
           sold,
           turnoverDays,
         };
@@ -202,24 +214,20 @@ export default function AnalyticsPage() {
       .slice(0, 50);
     setTurnoverRows(turns);
 
-    const sl = (storeList as Store[]) ?? [];
-    const storeName = sid ? sl.find((s) => s.id === sid)?.name ?? "本店" : "全部门店";
-    const sSum = sr.reduce((a, r) => a + Number(r.total_amount), 0);
-    const sCnt = sr.length;
     const nm = cNew ?? 0;
     const mt = cTot ?? 0;
     setAiText(
-      `【${storeName}】经营小结（规则生成）：\n` +
-        `近${range}天销售额约 ¥${sSum.toFixed(2)}，订单量 ${sCnt}。\n` +
+      `【${storeName || "本店"}】经营小结（规则生成）：\n` +
+        `近${range}天销售额约 ¥${sSum.toFixed(2)}，订单量 ${sr.length}。\n` +
         `会员新增 ${nm}，会员总量 ${mt}。\n` +
         `当前库存总件数约 ${tQty}，库存成本约 ¥${tCost.toFixed(2)}。\n` +
         `补货建议：关注销量 TOP 商品「${top[0]?.name ?? "-"}」保持安全库存。\n` +
-        `促销建议：可对滞销 SKU（如库存高周转低）做捆绑折扣。\n` +
+        `促销建议：可对滞销款号（库存高周转低）做捆绑折扣。\n` +
         `会员复购：对近${range}天有消费会员推送积分翻倍日，提高复购。`
     );
 
     setLoading(false);
-  }, [allStores, storeId, since, supabase, range]);
+  }, [storeId, storeName, since, supabase, range]);
 
   useEffect(() => {
     queueMicrotask(() => {
@@ -227,22 +235,10 @@ export default function AnalyticsPage() {
     });
   }, [load]);
 
-  useEffect(() => {
-    (async () => {
-      const { data } = await supabase.from("stores").select("id,name").order("created_at");
-      const list = (data as Store[]) ?? [];
-      setStores(list);
-      if (!storeId && list[0]) {
-        setStoreId(list[0].id);
-        setCurrentStoreCookie(list[0].id);
-      }
-    })();
-  }, [supabase, storeId]);
-
   function exportAll() {
     exportWorkbook(`数据统计_${Date.now()}`, [
       { name: "门店排行", rows: storeRank.map((r, i) => ({ 排名: i + 1, 门店: r.name, 销售额: r.amt })) },
-      { name: "商品TOP", rows: topProducts.map((r, i) => ({ 排名: i + 1, 商品: r.name, 销量: r.qty })) },
+      { name: "商品TOP", rows: topProducts.map((r, i) => ({ 排名: i + 1, 款号: r.code, 商品: r.name, 销量: r.qty })) },
       {
         name: "单品毛利",
         rows: marginRows.map((r, i) => ({
@@ -290,26 +286,6 @@ export default function AnalyticsPage() {
       <header className="flex flex-col gap-2 md:flex-row md:items-center md:justify-between">
         <h2 className="text-2xl font-bold text-gray-800">数据统计</h2>
         <div className="flex flex-wrap gap-2">
-          <label className="flex items-center gap-1 text-sm">
-            <input type="checkbox" checked={allStores} onChange={(e) => setAllStores(e.target.checked)} />
-            全店汇总
-          </label>
-          {!allStores ? (
-            <select
-              value={storeId ?? ""}
-              onChange={(e) => {
-                setStoreId(e.target.value);
-                setCurrentStoreCookie(e.target.value);
-              }}
-              className="rounded-lg border px-2 py-1 text-sm"
-            >
-              {stores.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.name}
-                </option>
-              ))}
-            </select>
-          ) : null}
           <select value={range} onChange={(e) => setRange(e.target.value as "7" | "30" | "90")} className="rounded-lg border px-2 py-1 text-sm">
             <option value="7">近7天</option>
             <option value="30">近30天</option>
@@ -328,7 +304,6 @@ export default function AnalyticsPage() {
           <h3 className="font-semibold text-gray-800">会员概览</h3>
           <p className="mt-2 text-sm">周期内新增：{memberNew}</p>
           <p className="text-sm">会员总量：{memberTotal}</p>
-          <p className="mt-2 text-xs text-gray-500">注销/日活/月活需埋点日志表，已预留 member_activity_logs 可扩展。</p>
         </section>
         <section className="rounded-xl border border-gray-200 p-4">
           <h3 className="font-semibold text-gray-800">销售概览</h3>
@@ -341,7 +316,7 @@ export default function AnalyticsPage() {
           <p className="text-sm">库存总成本：¥{invCost.toFixed(2)}</p>
         </section>
         <section className="rounded-xl border border-gray-200 p-4">
-          <h3 className="font-semibold text-gray-800">门店销售排行</h3>
+          <h3 className="font-semibold text-gray-800">门店销售</h3>
           {storeRank.map((s) => (
             <Bar key={s.name} label={s.name} value={s.amt} max={maxRank} />
           ))}
@@ -349,15 +324,14 @@ export default function AnalyticsPage() {
       </div>
 
       <section className="rounded-xl border border-gray-200 p-4">
-        <h3 className="font-semibold text-gray-800">商品销售 TOP10</h3>
+        <h3 className="font-semibold text-gray-800">商品销售 TOP10（按款号）</h3>
         {topProducts.map((t) => (
-          <Bar key={t.name} label={t.name} value={t.qty} max={maxTop} />
+          <Bar key={t.code} label={`${t.name} (${t.code})`} value={t.qty} max={maxTop} />
         ))}
       </section>
 
       <section className="rounded-xl border border-gray-200 p-4">
-        <h3 className="mb-2 font-semibold text-gray-800">单品毛利分析（按 SKU，成本=周期内销量×当前成本价）</h3>
-        <p className="mb-3 text-xs text-gray-500">毛利率 =（销售额 − 估算销售成本）/ 销售额；成本价以当前库存成本近似，仅供参考。</p>
+        <h3 className="mb-2 font-semibold text-gray-800">单品毛利分析（按款号）</h3>
         <div className="max-h-72 overflow-auto">
           <table className="w-full min-w-[640px] text-left text-xs">
             <thead className="sticky top-0 border-b bg-gray-50 text-gray-600">
@@ -395,10 +369,7 @@ export default function AnalyticsPage() {
       </section>
 
       <section className="rounded-xl border border-gray-200 p-4">
-        <h3 className="mb-2 font-semibold text-gray-800">库存周转天数（有库存 SKU）</h3>
-        <p className="mb-3 text-xs text-gray-500">
-          周转天数 ≈ 当前库存 ÷（周期内日均销量）；周期内无销量显示「—」。数值越大表示按当前动销需更长时间卖完。
-        </p>
+        <h3 className="mb-2 font-semibold text-gray-800">库存周转天数（按款号）</h3>
         <div className="max-h-72 overflow-auto">
           <table className="w-full min-w-[560px] text-left text-xs">
             <thead className="sticky top-0 border-b bg-gray-50 text-gray-600">

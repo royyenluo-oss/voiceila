@@ -1,7 +1,12 @@
 import { NextResponse } from "next/server";
-import { isMagicPhoneLoginEnabled, isMagicPhoneNumber } from "@/lib/auth/magic-login";
+import { isMagicPhoneNumber } from "@/lib/auth/magic-login";
 import { isValidCnMobile, normalizePhone } from "@/lib/auth/phone-utils";
 import { canSendSms, smsDebugEnabled, storeSmsCode } from "@/lib/auth/sms-memory";
+import { getPool } from "@/lib/db/pool";
+import { getSystemConfig, isSmsServiceActive } from "@/lib/system-config";
+import { sendTencentSms } from "@/lib/sms/tencent-sms";
+import { writeAuditLog } from "@/lib/platform/audit-log";
+import { writeApiUsageLog } from "@/lib/platform/api-usage-log";
 
 function randomSixDigit(): string {
   return String(Math.floor(100000 + Math.random() * 900000));
@@ -35,13 +40,58 @@ export async function POST(req: Request) {
   }
 
   const code = randomSixDigit();
+  let sentViaTencent = false;
+
+  try {
+    const pool = getPool();
+    const sysCfg = await getSystemConfig(pool);
+    if (isSmsServiceActive(sysCfg)) {
+      const sent = await sendTencentSms(sysCfg, phone, code);
+      if (!sent.ok) {
+        await writeAuditLog(pool, {
+          category: "sms",
+          action: "merchant_send_fail",
+          level: "error",
+          message: sent.message,
+          actorPhone: phone,
+        });
+        await writeApiUsageLog(pool, {
+          serviceType: "sms",
+          providerName: "tencent",
+          actorPhone: phone,
+          requestSummary: `商户验证码 → ${phone}`,
+          status: "error",
+          errorMessage: sent.message,
+        });
+        return NextResponse.json({ message: sent.message }, { status: 502 });
+      }
+      sentViaTencent = true;
+      await writeAuditLog(pool, {
+        category: "sms",
+        action: "merchant_send",
+        message: "商户验证码已发送",
+        actorPhone: phone,
+      });
+      await writeApiUsageLog(pool, {
+        serviceType: "sms",
+        providerName: "tencent",
+        actorPhone: phone,
+        requestSummary: `商户验证码 → ${phone}`,
+        status: "ok",
+      });
+    }
+  } catch {
+    /* fall back to memory-only dev mode */
+  }
+
   storeSmsCode(phone, code);
 
-  const payload: { ok: boolean; expiresIn: number; debugCode?: string } = {
+  const payload: { ok: boolean; expiresIn: number; debugCode?: string; channel?: string } = {
     ok: true,
-    expiresIn: 300,
+    expiresIn: 360,
+    channel: sentViaTencent ? "tencent" : "memory",
   };
-  if (smsDebugEnabled()) {
+  if (smsDebugEnabled() && !sentViaTencent) {
     payload.debugCode = code;
   }
 

@@ -23,7 +23,9 @@ import {
 } from "@/lib/ocr-tag/apply-ocr-tag-to-line";
 import type { OcrTagPipelineDebug } from "@/lib/ocr-tag/pipeline-debug";
 import type { OcrTagJson } from "@/lib/ocr-tag/tag-json";
+import { sanitizeColorField } from "@/lib/ocr-tag/color-sanitize";
 import { flattenLinesForSave } from "@/lib/inbound-merge";
+import { normalizeImageFileForUpload, pickImageDisplayUrl } from "@/lib/product-images/client-normalize";
 import { ComboboxField } from "./ComboboxField";
 import { useOcrTagLog } from "./OcrTagLogContext";
 
@@ -112,7 +114,7 @@ export function InboundAiPage() {
           model: "—",
           paddle: { fullText: "", lines: [] },
           qwen: { system: "", user: "" },
-          final: { sku: "", name: "", color: "", size: "", price: "", category: "" },
+          final: { sku: "", name: "", color: "", size: "", price: "", category: "", barcode: "" },
           error,
         });
     },
@@ -173,6 +175,8 @@ export function InboundAiPage() {
       const blob = await prepareTagImageForOcr(file);
       const body = new FormData();
       body.append("file", blob, "inbound-tag.jpg");
+      if (storeId) body.append("storeId", storeId);
+      body.append("source", "inbound");
       const controller = new AbortController();
       const timer = window.setTimeout(() => controller.abort(), OCR_FETCH_TIMEOUT_MS);
       const res = await fetch("/api/ocr-tag", { method: "POST", body, signal: controller.signal });
@@ -267,6 +271,27 @@ export function InboundAiPage() {
     return id;
   }
 
+  async function uploadPendingImages(storeId: string, draftLines: InboundLineDraft[]) {
+    for (const line of draftLines) {
+      const code = line.productCode.trim();
+      if (!code) continue;
+      for (const img of line.pendingImages) {
+        if (!img.file || img.savedPath) continue;
+        const blob = await normalizeImageFileForUpload(img.file);
+        const body = new FormData();
+        body.append("storeId", storeId);
+        body.append("productCode", code);
+        body.append("barcode", line.barcode);
+        body.append("file", blob, "product.jpg");
+        const res = await fetch("/api/product-images", { method: "POST", body, credentials: "include" });
+        const j = (await res.json()) as { ok?: boolean; error?: string; image?: { image_path: string; image_url?: string } };
+        if (!res.ok || !j.ok) {
+          throw new Error(j.error || "商品图片上传失败");
+        }
+      }
+    }
+  }
+
   async function submitInbound(mode: "continue" | "home") {
     if (!storeId) {
       setMessage("未选择门店");
@@ -305,6 +330,7 @@ export function InboundAiPage() {
 
     setLoading(true);
     try {
+      await uploadPendingImages(storeId, prepared);
       await persistInboundLines(supabase, storeId, prepared);
       const learn = collectLearnValues(sortedDict, prepared);
       await learnInboundFieldPools(supabase, storeId, dictConfig, learn);
@@ -332,9 +358,49 @@ export function InboundAiPage() {
         const next = { ...line, ...patch };
         if (patch.dictFields) {
           next.dictFields = { ...line.dictFields, ...patch.dictFields };
+          if (patch.dictFields.color !== undefined) {
+            next.dictFields.color = sanitizeColorField(String(patch.dictFields.color));
+          }
           syncLineLegacyFromDict(next);
         }
+        if (patch.color !== undefined) next.color = sanitizeColorField(patch.color);
         return next;
+      })
+    );
+  }
+
+  async function addLineImages(rowId: string, files: FileList | File[]) {
+    const list = [...files].filter((f) => f.type.startsWith("image/"));
+    const normalized: { file: File; previewUrl: string }[] = [];
+    for (const file of list) {
+      try {
+        const blob = await normalizeImageFileForUpload(file);
+        const previewUrl = URL.createObjectURL(blob);
+        const uploadFile = blob instanceof File ? blob : new File([blob], file.name.replace(/\.\w+$/, ".jpg"), { type: "image/jpeg" });
+        normalized.push({ file: uploadFile, previewUrl });
+      } catch (e) {
+        setMessage(e instanceof Error ? e.message : "图片无法读取");
+      }
+    }
+    if (normalized.length === 0) return;
+    setLines((prev) =>
+      prev.map((line) => {
+        if (line.rowId !== rowId) return line;
+        const remain = 9 - line.pendingImages.length;
+        const slice = normalized.slice(0, remain);
+        return { ...line, pendingImages: [...line.pendingImages, ...slice] };
+      })
+    );
+  }
+
+  function removeLineImage(rowId: string, index: number) {
+    setLines((prev) =>
+      prev.map((line) => {
+        if (line.rowId !== rowId) return line;
+        const next = [...line.pendingImages];
+        const removed = next.splice(index, 1)[0];
+        if (removed?.previewUrl.startsWith("blob:")) URL.revokeObjectURL(removed.previewUrl);
+        return { ...line, pendingImages: next };
       })
     );
   }
@@ -510,6 +576,54 @@ export function InboundAiPage() {
                     }
                   />
                 ))}
+              </div>
+              <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                <label className="text-xs text-gray-600">
+                  条码
+                  <input
+                    value={line.barcode || String(line.dictFields.barcode ?? "")}
+                    onChange={(e) => {
+                      const v = e.target.value.trim();
+                      updateLine(line.rowId, { barcode: v, dictFields: { ...line.dictFields, barcode: v } });
+                    }}
+                    className="mt-0.5 w-full rounded border px-2 py-1 text-sm font-mono"
+                    placeholder="吊牌条形码"
+                  />
+                </label>
+              </div>
+              <div className="mt-3">
+                <p className="text-xs font-medium text-gray-600">商品图片（最多 9 张，可选）</p>
+                <div className="mt-2 flex flex-wrap gap-2">
+                  {line.pendingImages.map((img, imgIdx) => (
+                    <div key={imgIdx} className="relative h-16 w-16 overflow-hidden rounded border">
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img src={pickImageDisplayUrl(img)} alt="" className="h-full w-full object-cover" />
+                      <button
+                        type="button"
+                        onClick={() => removeLineImage(line.rowId, imgIdx)}
+                        className="absolute right-0 top-0 bg-black/50 px-1 text-xs text-white"
+                      >
+                        ×
+                      </button>
+                    </div>
+                  ))}
+                  {line.pendingImages.length < 9 ? (
+                    <label className="flex h-16 w-16 cursor-pointer items-center justify-center rounded border border-dashed border-gray-300 text-xs text-gray-500">
+                      +
+                      <input
+                        type="file"
+                        accept="image/*"
+                        capture={platform !== "pc" ? "environment" : undefined}
+                        multiple={platform === "pc"}
+                        className="hidden"
+                        onChange={(e) => {
+                          if (e.target.files?.length) void addLineImages(line.rowId, e.target.files);
+                          e.target.value = "";
+                        }}
+                      />
+                    </label>
+                  ) : null}
+                </div>
               </div>
               <div className="mt-3 grid grid-cols-3 gap-2 sm:grid-cols-6">
                 {STOCK_SIZES.map((sz) => (

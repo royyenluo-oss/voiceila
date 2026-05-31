@@ -11,7 +11,9 @@ export function smsDebugEnabled(): boolean {
   return process.env.VOICEILA_SMS_DEBUG === "1" || process.env.NODE_ENV !== "production";
 }
 
-export function storeSmsCode(phone: string, code: string, ttlMs = 300_000) {
+export const SMS_CODE_TTL_MS = 360_000; // 6 分钟有效
+
+export function storeSmsCode(phone: string, code: string, ttlMs = SMS_CODE_TTL_MS) {
   map().set(phone, { code, exp: Date.now() + ttlMs });
 }
 

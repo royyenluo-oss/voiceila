@@ -6,15 +6,15 @@ export type SizeQtyMap = Record<SizeKey, number>;
 
 export type InboundLineDraft = {
   rowId: string;
-  /** 字典配置驱动字段（field_key → 值） */
   dictFields: Record<string, string>;
-  /** SKU / 货号 */
   productCode: string;
-  /** 商品名称（可与款式合并展示） */
   productName: string;
-  /** 款式 */
   style: string;
   color: string;
+  barcode: string;
+  barcodes: string[];
+  /** 待上传/已关联的商品图（本地预览 URL 或已保存 path） */
+  pendingImages: { file?: File; previewUrl: string; savedPath?: string; id?: string }[];
   sizeQty: SizeQtyMap;
   costPrice: number;
   salePrice: number;
@@ -47,6 +47,9 @@ export function newInboundLine(
     productName: String(df.name ?? "").trim(),
     style: String(df.style ?? "").trim(),
     color: String(df.color ?? "").trim() || String(df.color ?? ""),
+    barcode: String(df.barcode ?? "").trim(),
+    barcodes: [],
+    pendingImages: [],
     sizeQty: emptySizeQty(),
     costPrice: 0,
     salePrice: 0,

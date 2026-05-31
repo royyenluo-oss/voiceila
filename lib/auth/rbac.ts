@@ -52,11 +52,13 @@ export async function getUserRoleContext(pool: Pool, userId: string): Promise<Us
     return getUserRoleContext(pool, userId);
   }
   const row = r.rows[0] as { merchant_id: string; role_id: string; role_name: string; role_key: string | null; permissions: string[] };
+  const raw = row.permissions ?? [];
+  const permissions = Array.isArray(raw) && raw.length > 0 ? raw.filter(Boolean) : [...OWNER_DEFAULT_PERMISSIONS];
   return {
     merchantId: row.merchant_id,
     roleId: row.role_id,
     roleName: row.role_name,
     roleKey: row.role_key,
-    permissions: row.permissions ?? [],
+    permissions,
   };
 }

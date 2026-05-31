@@ -9,15 +9,15 @@ import {
   useState,
 } from "react";
 import { createAppDbClient } from "@/lib/app-db/client";
-import { getCurrentStoreCookie, setCurrentStoreCookie } from "@/lib/store-session";
+import { useCurrentStore } from "@/hooks/useCurrentStore";
+import { groupSearchResultsByProductCode } from "@/lib/product-code-aggregate";
 import { consumeFifoBatches, addReturnBatch } from "@/lib/fifo-batches";
 import { printProductBarcodes } from "@/lib/barcode-print";
 import { ProductThumb } from "@/components/sales/ProductThumb";
+import { SalesSizePickerModal, type SizePickerItem } from "@/components/sales/SalesSizePickerModal";
 
 const STAFF_STORAGE_KEY = "voiceila_sales_staff_name";
 const POINTS_PER_YUAN = 1;
-
-type Store = { id: string; name: string };
 
 type InventoryRow = {
   id: string;
@@ -92,8 +92,7 @@ function generateOrderNo(prefix: string) {
 
 export default function SalesPage() {
   const supabase = useMemo(() => createAppDbClient(), []);
-  const [stores, setStores] = useState<Store[]>([]);
-  const [storeId, setStoreId] = useState<string | null>(() => getCurrentStoreCookie());
+  const { storeId, storeName } = useCurrentStore();
   const [message, setMessage] = useState("");
   const [loading, setLoading] = useState(false);
 
@@ -159,6 +158,15 @@ export default function SalesPage() {
     total: number;
     memberName?: string | null;
   }>(null);
+
+  const [sizePickerOpen, setSizePickerOpen] = useState(false);
+  const [sizePickerCode, setSizePickerCode] = useState("");
+
+  const openSizePicker = useCallback((productCode: string) => {
+    if (!productCode.trim()) return;
+    setSizePickerCode(productCode.trim());
+    setSizePickerOpen(true);
+  }, []);
 
   const linesRef = useRef(lines);
   linesRef.current = lines;
@@ -250,19 +258,12 @@ export default function SalesPage() {
     }
     searchDebounceRef.current = window.setTimeout(() => {
       void (async () => {
-        const pattern = `%${q}%`;
-        const sel =
-          "id,product_code,style,color,size,sale_price,member_sale_price,current_stock";
-        const [byCode, byStyle, byColor] = await Promise.all([
-          supabase.from("inventory_items").select(sel).eq("store_id", storeId).ilike("product_code", pattern).gt("current_stock", 0).limit(12),
-          supabase.from("inventory_items").select(sel).eq("store_id", storeId).ilike("style", pattern).gt("current_stock", 0).limit(12),
-          supabase.from("inventory_items").select(sel).eq("store_id", storeId).ilike("color", pattern).gt("current_stock", 0).limit(8),
-        ]);
-        const merged = new Map<string, InventoryRow>();
-        for (const row of [...(byCode.data ?? []), ...(byStyle.data ?? []), ...(byColor.data ?? [])]) {
-          merged.set((row as InventoryRow).id, row as InventoryRow);
-        }
-        setSearchResults([...merged.values()].slice(0, 20));
+        const res = await fetch(
+          `/api/inventory/search?storeId=${encodeURIComponent(storeId)}&q=${encodeURIComponent(q)}&inStock=1`,
+          { credentials: "include" }
+        );
+        const j = (await res.json()) as { ok?: boolean; items?: InventoryRow[] };
+        setSearchResults((j.items ?? []) as InventoryRow[]);
         setSearchOpen(true);
       })();
     }, 220);
@@ -271,22 +272,7 @@ export default function SalesPage() {
     };
   }, [searchInput, storeId, supabase]);
 
-  useEffect(() => {
-    async function loadStores() {
-      const { data, error } = await supabase.from("stores").select("id,name").order("created_at");
-      if (error) {
-        setMessage(`读取门店失败：${error.message}`);
-        return;
-      }
-      const list = (data ?? []) as Store[];
-      setStores(list);
-      if (!storeId && list[0]) {
-        setStoreId(list[0].id);
-        setCurrentStoreCookie(list[0].id);
-      }
-    }
-    loadStores();
-  }, [supabase, storeId]);
+  const groupedSearchResults = useMemo(() => groupSearchResultsByProductCode(searchResults), [searchResults]);
 
   useEffect(() => {
     queueMicrotask(() => {
@@ -316,31 +302,22 @@ export default function SalesPage() {
       setMessage("");
       setSearchOpen(false);
 
-      const { data, error } = await supabase
-        .from("inventory_items")
-        .select("id,product_code,style,color,size,sale_price,member_sale_price,current_stock")
-        .eq("store_id", storeId)
-        .eq("product_code", trimmed);
+      const res = await fetch(
+        `/api/inventory/search?storeId=${encodeURIComponent(storeId)}&q=${encodeURIComponent(trimmed)}&inStock=1`,
+        { credentials: "include" }
+      );
+      const j = (await res.json()) as { ok?: boolean; items?: InventoryRow[] };
+      const rows = j.items ?? [];
 
-      if (error) {
-        setMessage(`查询商品失败：${error.message}`);
-        return;
-      }
-      const rows = (data ?? []) as InventoryRow[];
       if (rows.length === 0) {
-        setMessage(`未找到条码「${trimmed}」对应商品`);
+        setMessage(`未找到条码/货号「${trimmed}」对应商品`);
         return;
       }
-      if (rows.length === 1) {
-        await addProductRowRef.current(rows[0]);
-        setSearchInput("");
-        return;
-      }
-      const pick = rows.find((r) => r.current_stock > 0) ?? rows[0];
-      await addProductRowRef.current(pick);
+      const productCode = rows[0].product_code;
+      openSizePicker(productCode);
       setSearchInput("");
     },
-    [storeId, supabase]
+    [storeId, openSizePicker]
   );
 
   async function addProductRow(row: InventoryRow) {
@@ -413,6 +390,23 @@ export default function SalesPage() {
   }
   addProductRowRef.current = addProductRow;
 
+  async function addLinesFromPicker(selections: { item: SizePickerItem; quantity: number }[]) {
+    for (const { item, quantity } of selections) {
+      for (let i = 0; i < quantity; i++) {
+        await addProductRow({
+          id: item.id,
+          product_code: item.product_code,
+          style: item.style,
+          color: item.color,
+          size: item.size,
+          sale_price: item.sale_price,
+          member_sale_price: item.member_sale_price,
+          current_stock: item.current_stock,
+        });
+      }
+    }
+  }
+
   function handleSearchKeyDown(e: React.KeyboardEvent<HTMLInputElement>) {
     if (e.key === "Enter") {
       e.preventDefault();
@@ -429,30 +423,35 @@ export default function SalesPage() {
     try {
       const body = new FormData();
       body.append("file", file);
+      body.append("storeId", storeId);
+      body.append("source", "sales");
       const res = await fetch("/api/ocr-tag", { method: "POST", body });
-      const j = (await res.json()) as { ok?: boolean; data?: { sku?: string; name?: string }; error?: string };
+      const j = (await res.json()) as {
+        ok?: boolean;
+        data?: { sku?: string; name?: string; barcode?: string };
+        error?: string;
+      };
       if (!res.ok || !j.ok || !j.data) {
         setMessage(j.error ?? "识图失败");
         return;
       }
       const sku = String(j.data.sku ?? "").trim();
-      const name = String(j.data.name ?? "").trim();
-      if (sku) {
-        const { data } = await supabase
-          .from("inventory_items")
-          .select("id,product_code,style,color,size,sale_price,member_sale_price,current_stock")
-          .eq("store_id", storeId)
-          .eq("product_code", sku)
-          .gt("current_stock", 0)
-          .limit(1);
-        const hit = (data ?? [])[0] as InventoryRow | undefined;
-        if (hit) {
-          await addProductRowRef.current(hit);
-          setMessage(`识图匹配：${hit.style}`);
+      const barcode = String(j.data.barcode ?? "").trim();
+      const lookup = barcode || sku;
+      if (lookup) {
+        const searchRes = await fetch(
+          `/api/inventory/search?storeId=${encodeURIComponent(storeId)}&q=${encodeURIComponent(lookup)}&inStock=1`,
+          { credentials: "include" }
+        );
+        const sj = (await searchRes.json()) as { items?: InventoryRow[] };
+        if ((sj.items ?? []).length > 0) {
+          openSizePicker(sj.items![0].product_code);
+          setMessage(`识图匹配货号 ${sj.items![0].product_code}`);
           return;
         }
       }
-      const term = name || sku;
+      const name = String(j.data.name ?? "").trim();
+      const term = name || sku || barcode;
       if (!term) {
         setMessage("未识别到可匹配的商品信息");
         return;
@@ -760,7 +759,7 @@ export default function SalesPage() {
 
     setLoading(true);
     const orderNo = generateOrderNo("S");
-    const storeName = stores.find((s) => s.id === storeId)?.name ?? "";
+    const orderStoreName = storeName || "";
     const { data: orderRow, error: orderErr } = await supabase
       .from("sales_orders")
       .insert({
@@ -1340,7 +1339,7 @@ export default function SalesPage() {
         title: `${l.style} ${l.color}/${l.size}`,
       });
     });
-    printProductBarcodes([...uniq.values()], currentStoreName);
+    printProductBarcodes([...uniq.values()], storeName);
   }
 
   async function startCameraScan() {
@@ -1403,12 +1402,13 @@ export default function SalesPage() {
     setCameraOn(false);
   }
 
-  const currentStoreName = stores.find((s) => s.id === storeId)?.name ?? "未选择";
-
   return (
     <div className="flex min-h-[calc(100vh-10rem)] flex-col gap-4">
+      <header>
+        <h2 className="text-2xl font-bold text-gray-800">销售开单</h2>
+        <p className="mt-1 text-sm text-gray-500">扫码或搜索添加商品</p>
+      </header>
       <div className="flex flex-wrap items-center gap-3">
-        <span className="shrink-0 text-sm font-medium text-gray-800">{currentStoreName}</span>
         <div className="relative min-w-[240px] flex-1">
           <input
             ref={searchRef}
@@ -1420,28 +1420,28 @@ export default function SalesPage() {
             className="w-full rounded-xl border border-gray-200 bg-white px-4 py-3 text-sm shadow-sm outline-none focus:border-indigo-400 focus:ring-2 focus:ring-indigo-100"
             autoComplete="off"
           />
-          {searchOpen && searchResults.length > 0 ? (
+          {searchOpen && groupedSearchResults.length > 0 ? (
             <ul className="absolute z-40 mt-1 max-h-80 w-full overflow-y-auto rounded-xl border border-gray-200 bg-white py-1 shadow-lg">
-              {searchResults.map((r) => (
-                <li key={r.id}>
+              {groupedSearchResults.map((g) => (
+                <li key={g.productCode || g.style}>
                   <button
                     type="button"
                     className="flex w-full items-center gap-3 px-3 py-2 text-left hover:bg-indigo-50"
                     onClick={() => {
-                      void addProductRowRef.current(r);
+                      openSizePicker(g.productCode);
                       setSearchOpen(false);
                       setSearchInput("");
                     }}
                   >
-                    <ProductThumb title={r.style} subtitle={`${r.color}/${r.size}`} />
+                    <ProductThumb title={g.style} storeId={storeId} productCode={g.productCode} />
                     <div className="min-w-0 flex-1">
-                      <p className="truncate text-sm font-medium text-gray-900">{r.style}</p>
+                      <p className="truncate text-sm font-medium text-gray-900">{g.style}</p>
                       <p className="truncate text-xs text-gray-500">
-                        {r.product_code} · {r.color}/{r.size} · 库存 {r.current_stock}
+                        {g.productCode} · {g.variantCount} 个规格 · 总库存 {g.totalStock}
                       </p>
                     </div>
                     <span className="shrink-0 text-sm font-semibold text-indigo-700">
-                      ¥{Number(r.sale_price).toFixed(2)}
+                      ¥{g.samplePrice.toFixed(2)}
                     </span>
                   </button>
                 </li>
@@ -1681,7 +1681,7 @@ export default function SalesPage() {
                   {lines.map((l) => (
                     <tr key={l.rowId} className="border-b border-gray-50">
                       <td className="py-2 pl-1">
-                        <ProductThumb title={l.style} subtitle={`${l.color}/${l.size}`} />
+                        <ProductThumb title={l.style} subtitle={`${l.color}/${l.size}`} storeId={storeId} productCode={l.product_code} />
                       </td>
                       <td className="py-2 pr-2">
                         <p className="font-medium text-gray-900">{l.style}</p>
@@ -1943,6 +1943,16 @@ export default function SalesPage() {
         >
           {message}
         </p>
+      ) : null}
+
+      {storeId ? (
+        <SalesSizePickerModal
+          open={sizePickerOpen}
+          storeId={storeId}
+          productCode={sizePickerCode}
+          onClose={() => setSizePickerOpen(false)}
+          onConfirm={(selections) => void addLinesFromPicker(selections)}
+        />
       ) : null}
     </div>
   );

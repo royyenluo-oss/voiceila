@@ -2,6 +2,7 @@ import type { AppDbClient } from "@/lib/app-db/client";
 import { flattenLinesForSave } from "@/lib/inbound-merge";
 import type { InboundLineDraft } from "@/lib/inbound-types";
 import { syncLineLegacyFromDict } from "@/lib/inbound-field-dict";
+import { mergeBarcodes, primaryBarcode } from "@/lib/product-images/storage-utils";
 
 export async function persistInboundLines(
   supabase: AppDbClient,
@@ -32,10 +33,15 @@ export async function persistInboundLines(
   if (error) throw new Error(error.message);
 
   const nowIso = new Date().toISOString();
+
   for (const item of rows) {
+    const sourceLine = synced.find((l) => l.productCode === item.productCode) ?? synced[0];
+    const newBarcodes = mergeBarcodes([], sourceLine?.barcode ?? "", ...(sourceLine?.barcodes ?? []));
+    const barcode = primaryBarcode(newBarcodes);
+
     const { data: existing, error: findError } = await supabase
       .from("inventory_items")
-      .select("id,current_stock")
+      .select("id,current_stock,barcodes")
       .eq("store_id", storeId)
       .eq("product_code", item.productCode)
       .eq("color", item.color)
@@ -43,6 +49,11 @@ export async function persistInboundLines(
       .maybeSingle();
 
     if (findError) throw new Error(findError.message);
+
+    const mergedBarcodes = mergeBarcodes(
+      ((existing as { barcodes?: string[] } | null)?.barcodes as string[]) ?? [],
+      ...newBarcodes
+    );
 
     if (existing?.id) {
       const currentStock = Number((existing as { current_stock?: number }).current_stock ?? 0);
@@ -54,6 +65,8 @@ export async function persistInboundLines(
           sale_price: item.salePrice,
           product_type_id: item.productTypeId,
           style: item.style,
+          barcode: primaryBarcode(mergedBarcodes),
+          barcodes: mergedBarcodes,
           member_sale_price: item.memberSalePrice > 0 ? item.memberSalePrice : null,
           last_inbound_at: nowIso,
           updated_at: nowIso,
@@ -83,6 +96,8 @@ export async function persistInboundLines(
           safe_stock: 0,
           cost_price: item.costPrice,
           sale_price: item.salePrice,
+          barcode,
+          barcodes: mergedBarcodes,
           member_sale_price: item.memberSalePrice > 0 ? item.memberSalePrice : null,
           last_inbound_at: nowIso,
           updated_at: nowIso,

@@ -6,10 +6,11 @@ import { invokeOcr, invokeLlm } from "@/lib/ai/unified-client";
 import { mergeOcrTagResult } from "@/lib/ocr-tag/merge-tag-json";
 import { parseTagFieldsFromOcrText } from "@/lib/ocr-tag/parse-tag-from-ocr-text";
 import { buildOcrTagDebug } from "@/lib/ocr-tag/pipeline-debug";
-import { INBOUND_OCR_SYSTEM_PROMPT } from "@/lib/inbound-ocr-prompt";
+import { buildInboundUserPrompt, resolveInboundLlmPrompts } from "@/lib/inbound-ocr-prompt";
 import { printOcrTagPipeline } from "@/lib/ocr-tag/debug-print";
 import { parseOcrTagJsonFromModelText } from "@/lib/ocr-tag/tag-json";
 import { getMerchantByOwner } from "@/lib/merchant/ensure";
+import { logOcrRecognition } from "@/lib/product-images/ocr-log";
 
 export const maxDuration = 300;
 
@@ -30,6 +31,8 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ ok: false, error: "缺少图片字段 file" }, { status: 400 });
   }
   const upload = file as File;
+  const storeId = String(form.get("storeId") ?? "").trim() || null;
+  const source = String(form.get("source") ?? "inbound").trim() as "inbound" | "sales" | "inventory";
 
   try {
     const pool = getPool();
@@ -43,8 +46,9 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ ok: false, error: "OCR 未识别到文字，可在系统设置中切换 OCR 引擎后重试" }, { status: 422 });
     }
 
-    const systemPrompt = engines.llm.struct_prompt?.trim() || INBOUND_OCR_SYSTEM_PROMPT;
-    const qwenUser = `以下为服装吊牌 OCR 纯文本。请提取品名、货号(SKU)、颜色、尺码、吊牌价/零售价、类目。禁止把「检验/质检/执行标准」当作货号。尺码「100」不要写成「16」。\n\n${ocrText}`;
+    const { systemPrompt, userPromptTemplate } = resolveInboundLlmPrompts(engines.llm);
+    const qwenUser = buildInboundUserPrompt(ocrText, userPromptTemplate);
+
     let data;
     let modelRaw: string | undefined;
     let llmParsed: ReturnType<typeof parseOcrTagJsonFromModelText> | undefined;
@@ -67,11 +71,26 @@ export async function POST(req: NextRequest) {
           color: rules.color ?? "",
           size: rules.size ?? "",
           price: rules.price ?? "",
-          category: "服饰百货",
+          category: "服饰",
+          barcode: rules.barcode ?? "",
         },
         ocrText
       );
     }
+
+    if (storeId && userId) {
+      void logOcrRecognition(pool, {
+        storeId,
+        userId,
+        productCode: data.sku,
+        barcode: data.barcode,
+        ocrText,
+        structuredJson: data,
+        imagePath: "",
+        source,
+      }).catch(() => undefined);
+    }
+
     const log = buildOcrTagDebug({
       step: "upload-ocr-tag",
       model: engines.llm.model_name,
@@ -101,6 +120,7 @@ export async function POST(req: NextRequest) {
       data,
       ocrText,
       log,
+      prompts: { system: systemPrompt, user: qwenUser },
       engines: { ocr: engines.ocr.name, llm: engines.llm.name },
     });
   } catch (e) {

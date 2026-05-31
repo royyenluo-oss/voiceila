@@ -5,7 +5,7 @@ import { isPlatformAdminFromRequest } from "@/lib/auth/is-admin";
 import { jsonErr, jsonOk } from "@/lib/api/json-error";
 
 export async function GET(req: NextRequest) {
-  if (!isPlatformAdminFromRequest(req)) return jsonErr("仅超级管理员可访问商户列表", 403);
+  if (!isPlatformAdminFromRequest(req)) return jsonErr("仅管理员可访问商户列表", 403);
   const pool = getPool();
 
   const r = await pool.query(

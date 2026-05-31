@@ -137,6 +137,20 @@ function extractPriceFromText(full: string): string {
   return "";
 }
 
+function extractBarcodeFromText(full: string): string {
+  const lines = full.split(/\r?\n/).map(normLine).filter(Boolean);
+  for (const line of lines) {
+    const v = pickLineValue(line, ["条形码", "条码", "EAN", "ean", "UPC", "barcode", "BARCODE"]);
+    if (v) {
+      const digits = v.replace(/\D/g, "");
+      if (digits.length >= 8) return digits;
+    }
+  }
+  const ean = full.match(/\b(69\d{11}|\d{13}|\d{12}|\d{8})\b/);
+  if (ean?.[1]) return ean[1];
+  return "";
+}
+
 /** 从 OCR 纯文本用规则提取吊牌字段（大模型失败或填错时的兜底） */
 export function parseTagFieldsFromOcrText(rawText: string): Partial<OcrTagJson> {
   const full = rawText.trim();
@@ -148,5 +162,6 @@ export function parseTagFieldsFromOcrText(rawText: string): Partial<OcrTagJson> 
     size: extractSizeFromText(full),
     price: extractPriceFromText(full),
     category: "",
+    barcode: extractBarcodeFromText(full),
   };
 }

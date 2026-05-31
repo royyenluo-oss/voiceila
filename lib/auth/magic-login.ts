@@ -1,8 +1,8 @@
 import { normalizePhone } from "./phone-utils";
 
-/** Magic phone login for dev/QA; disable in prod with NEXT_PUBLIC_ENABLE_MAGIC_LOGIN=0 */
+/** 开发免短信登录（默认关闭；仅显式 NEXT_PUBLIC_ENABLE_MAGIC_LOGIN=1 时启用） */
 export function isMagicPhoneLoginEnabled(): boolean {
-  return process.env.NEXT_PUBLIC_ENABLE_MAGIC_LOGIN !== "0";
+  return process.env.NEXT_PUBLIC_ENABLE_MAGIC_LOGIN === "1";
 }
 
 export function getMagicPhoneCredentials(): { phone: string; code: string } {

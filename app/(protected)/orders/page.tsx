@@ -2,11 +2,11 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { createAppDbClient } from "@/lib/app-db/client";
-import { getCurrentStoreCookie, setCurrentStoreCookie } from "@/lib/store-session";
+import { useCurrentStore } from "@/hooks/useCurrentStore";
+import { groupOrderLinesByProductCode } from "@/lib/product-code-aggregate";
 import { exportWorkbook } from "@/lib/excel-export";
 import { useVoiceilaToast } from "@/components/VoiceilaToast";
 
-type Store = { id: string; name: string };
 type OrderRow = {
   id: string;
   order_no: string;
@@ -54,8 +54,7 @@ function statusBadge(row: OrderRow, refundTotal: number) {
 export default function OrdersPage() {
   const supabase = useMemo(() => createAppDbClient(), []);
   const { toast } = useVoiceilaToast();
-  const [stores, setStores] = useState<Store[]>([]);
-  const [storeId, setStoreId] = useState<string | null>(() => getCurrentStoreCookie());
+  const { storeId } = useCurrentStore();
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
   const [memberFilter, setMemberFilter] = useState("");
@@ -122,18 +121,6 @@ export default function OrdersPage() {
     setRefundMap(map);
     setLoading(false);
   }, [storeId, supabase, dateFrom, dateTo, memberFilter, staffFilter, toast]);
-
-  useEffect(() => {
-    (async () => {
-      const { data } = await supabase.from("stores").select("id,name").order("created_at");
-      const list = (data as Store[]) ?? [];
-      setStores(list);
-      if (!storeId && list[0]) {
-        setStoreId(list[0].id);
-        setCurrentStoreCookie(list[0].id);
-      }
-    })();
-  }, [supabase, storeId]);
 
   useEffect(() => {
     queueMicrotask(() => {
@@ -312,22 +299,8 @@ export default function OrdersPage() {
 
   return (
     <div className="space-y-4">
-      <header className="flex flex-col gap-2 md:flex-row md:items-center md:justify-between">
+      <header>
         <h2 className="text-2xl font-bold text-gray-800">历史开单</h2>
-        <select
-          value={storeId ?? ""}
-          onChange={(e) => {
-            setStoreId(e.target.value);
-            setCurrentStoreCookie(e.target.value);
-          }}
-          className="rounded-lg border border-gray-300 px-3 py-2 text-sm"
-        >
-          {stores.map((s) => (
-            <option key={s.id} value={s.id}>
-              {s.name}
-            </option>
-          ))}
-        </select>
       </header>
 
       <section className="flex flex-col gap-2 rounded-xl border border-gray-200 p-4 md:flex-row md:flex-wrap md:items-end">
@@ -434,11 +407,26 @@ export default function OrdersPage() {
                 优惠：积分抵扣¥{detail.order.points_deduct_amount} 券¥{detail.order.coupon_discount}
               </p>
               <p className="text-sm">销售员：{detail.order.sales_staff ?? "-"}</p>
-              <ul className="mt-3 space-y-1 border-t pt-2 text-sm">
-                {detail.lines.map((l) => (
-                  <li key={l.id}>
-                    {l.style} {l.color}/{l.size} ×{l.quantity} @¥{l.unit_price} 折{l.discount_percent}% → ¥
-                    {l.line_total}
+              <ul className="mt-3 space-y-2 border-t pt-2 text-sm">
+                {groupOrderLinesByProductCode(detail.lines).map((g) => (
+                  <li key={g.productCode || g.style}>
+                    <p className="font-medium">
+                      {g.style} <span className="font-mono text-xs text-gray-500">{g.productCode}</span> ×{g.totalQty} → ¥
+                      {g.totalAmount.toFixed(2)}
+                    </p>
+                    {g.lines.length > 1 ? (
+                      <ul className="mt-1 space-y-0.5 pl-3 text-xs text-gray-600">
+                        {g.lines.map((l) => (
+                          <li key={l.id}>
+                            {l.color}/{l.size} ×{l.quantity} @¥{l.unit_price} 折{l.discount_percent}%
+                          </li>
+                        ))}
+                      </ul>
+                    ) : g.lines[0] ? (
+                      <p className="text-xs text-gray-500">
+                        {g.lines[0].color}/{g.lines[0].size} @¥{g.lines[0].unit_price}
+                      </p>
+                    ) : null}
                   </li>
                 ))}
               </ul>

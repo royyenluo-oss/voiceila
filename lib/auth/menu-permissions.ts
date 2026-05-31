@@ -22,11 +22,14 @@ export const STAFF_PERMISSIONS: MerchantMenuKey[] = ["sales", "inbound", "invent
 export const OWNER_DEFAULT_PERMISSIONS: MerchantMenuKey[] = MERCHANT_MENU_ITEMS.map((m) => m.key);
 
 export function filterNavByPermissions(permissions: string[]) {
-  const set = new Set(permissions);
-  return MERCHANT_MENU_ITEMS.filter((m) => {
+  const effective =
+    permissions.length > 0 ? permissions : [...OWNER_DEFAULT_PERMISSIONS];
+  const set = new Set(effective);
+  const items = MERCHANT_MENU_ITEMS.filter((m) => {
     if (m.key === "roles") return set.has("roles") || set.has("settings");
     return set.has(m.key);
   }).filter((m) => m.key !== "roles");
+  return items.length > 0 ? items : MERCHANT_MENU_ITEMS.filter((m) => m.key !== "roles");
 }
 
 export function canAccessPath(pathname: string, permissions: string[]): boolean {

@@ -1,8 +1,10 @@
-import { randomUUID } from "crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { exchangeWechatCode, getWechatOpenConfig } from "@/lib/auth/wechat-open";
+import { resolveWechatUserId } from "@/lib/auth/wechat-user";
 import { wechatStateComplete, wechatStateFail, wechatStatePoll } from "@/lib/auth/wechat-login-state";
 import { getPool } from "@/lib/db/pool";
+import { ensureDefaultStore, ensureMerchantForUser, incrementMerchantLogin } from "@/lib/merchant/ensure";
+import { MERCHANT_COOKIE_MAX_AGE, touchMerchantActivity } from "@/lib/auth/session-activity";
 
 /**
  * 微信回调：只返回 HTML + 关闭窗口脚本，不做任何 302 跳转（避免 0.0.0.0/localhost）。
@@ -33,18 +35,20 @@ export async function GET(req: NextRequest) {
 
   try {
     const wx = await exchangeWechatCode(cfg, code);
-    const userId = randomUUID();
     const nickname = wx.nickname?.trim() || "微信用户";
     const pool = getPool();
-    await pool.query(
-      `INSERT INTO wechat_users (user_id, nickname, login_type, last_login_at)
-       VALUES ($1::uuid, $2, 'wechat_scan', now())
-       ON CONFLICT (user_id) DO UPDATE SET
-         nickname = EXCLUDED.nickname,
-         login_type = EXCLUDED.login_type,
-         last_login_at = EXCLUDED.last_login_at`,
-      [userId, nickname]
-    );
+    const { userId, isReturningMerchant } = await resolveWechatUserId(pool, wx.openid, nickname);
+
+    if (isReturningMerchant) {
+      try {
+        await ensureMerchantForUser(pool, userId);
+        await ensureDefaultStore(pool, userId);
+        await incrementMerchantLogin(pool, userId);
+      } catch {
+        /* tables may be missing in dev */
+      }
+    }
+
     wechatStateComplete(state, userId);
     return withLoginCookie(closeTabHtml("登录成功，正在关闭窗口…", true), userId, req);
   } catch (e) {
@@ -67,11 +71,12 @@ function withLoginCookie(res: NextResponse, userId: string, req: NextRequest) {
     req.nextUrl.protocol === "https:";
   res.cookies.set("voiceila_user_id", userId, {
     path: "/",
-    maxAge: 60 * 60 * 24 * 30,
+    maxAge: MERCHANT_COOKIE_MAX_AGE,
     httpOnly: true,
     sameSite: "lax",
     secure: https,
   });
+  touchMerchantActivity(res);
   return res;
 }
 

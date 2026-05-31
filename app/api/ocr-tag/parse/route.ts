@@ -5,7 +5,7 @@ import { resolveEffectiveEngines } from "@/lib/ai/resolve-config";
 import { invokeLlm } from "@/lib/ai/unified-client";
 import { mergeOcrTagResult } from "@/lib/ocr-tag/merge-tag-json";
 import { buildOcrTagDebug } from "@/lib/ocr-tag/pipeline-debug";
-import { INBOUND_OCR_SYSTEM_PROMPT } from "@/lib/inbound-ocr-prompt";
+import { buildInboundUserPrompt, resolveInboundLlmPrompts } from "@/lib/inbound-ocr-prompt";
 import { printOcrTagPipeline } from "@/lib/ocr-tag/debug-print";
 import { parseOcrTagJsonFromModelText } from "@/lib/ocr-tag/tag-json";
 import { getMerchantByOwner } from "@/lib/merchant/ensure";
@@ -30,7 +30,6 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ ok: false, error: "text 不能为空" }, { status: 400 });
   }
 
-  const qwenUser = `以下为服装吊牌 OCR 纯文本。请提取品名、货号(SKU)、颜色、尺码、吊牌价/零售价、类目。禁止把「检验/质检/执行标准」当作货号。尺码「100」不要写成「16」。\n\n${ocrText}`;
   const lines = ocrText
     .split(/\r?\n/)
     .map((t) => t.trim())
@@ -42,7 +41,8 @@ export async function POST(req: NextRequest) {
     const userId = getSessionUserId(req);
     const merchant = userId ? await getMerchantByOwner(pool, userId) : null;
     const engines = await resolveEffectiveEngines(pool, merchant?.id ?? null);
-    const systemPrompt = engines.llm.struct_prompt?.trim() || INBOUND_OCR_SYSTEM_PROMPT;
+    const { systemPrompt, userPromptTemplate } = resolveInboundLlmPrompts(engines.llm);
+    const qwenUser = buildInboundUserPrompt(ocrText, userPromptTemplate);
 
     const modelRaw = await invokeLlm(engines.llm, {
       system: systemPrompt,
@@ -69,7 +69,7 @@ export async function POST(req: NextRequest) {
       qwenParsed: llm,
       finalResult: data,
     });
-    return NextResponse.json({ ok: true, data, ocrText, log });
+    return NextResponse.json({ ok: true, data, ocrText, log, prompts: { system: systemPrompt, user: qwenUser } });
   } catch (e) {
     const message = e instanceof Error ? e.message : "解析失败";
     return NextResponse.json(

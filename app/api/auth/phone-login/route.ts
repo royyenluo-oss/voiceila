@@ -1,8 +1,6 @@
 import { NextResponse } from "next/server";
-import { isMagicPhoneMatch } from "@/lib/auth/magic-login";
 import { isValidCnMobile, normalizePhone } from "@/lib/auth/phone-utils";
 import { verifySmsCode } from "@/lib/auth/sms-memory";
-import { verifySuperAdminLogin } from "@/lib/auth/super-admin";
 import { getPool } from "@/lib/db/pool";
 import {
   ensureDefaultStore,
@@ -10,8 +8,8 @@ import {
   getMerchantByOwner,
   incrementMerchantLogin,
 } from "@/lib/merchant/ensure";
-
-const COOKIE_MAX_AGE = 60 * 60 * 24 * 30;
+import { MERCHANT_COOKIE_MAX_AGE, touchMerchantActivity } from "@/lib/auth/session-activity";
+import { writeAuditLog } from "@/lib/platform/audit-log";
 
 async function upsertPhoneUser(pool: ReturnType<typeof getPool>, phone: string): Promise<string> {
   const r = await pool.query<{ id: string }>(
@@ -44,18 +42,13 @@ export async function POST(req: Request) {
     return NextResponse.json({ message: "请输入验证码" }, { status: 400 });
   }
 
-  // 超级管理员手机号请走 /admin/login，此处一律按商户身份登录
-  if (verifySuperAdminLogin(phone, code)) {
-    /* 允许 888888 作为商户登录验证码（与管理员后台独立会话） */
-  } else if (isMagicPhoneMatch(phone, code)) {
-    /* 开发魔法号 */
-  } else if (!verifySmsCode(phone, code)) {
+  if (!verifySmsCode(phone, code)) {
     return NextResponse.json({ message: "验证码错误，请重新输入" }, { status: 400 });
   }
 
   let userId: string;
+  const pool = getPool();
   try {
-    const pool = getPool();
     userId = await upsertPhoneUser(pool, phone);
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e);
@@ -68,11 +61,17 @@ export async function POST(req: Request) {
         { status: 503 }
       );
     }
+    await writeAuditLog(pool, {
+      category: "auth",
+      action: "merchant_login_fail",
+      level: "error",
+      message: msg,
+      actorPhone: phone,
+    });
     return NextResponse.json({ message: `登录失败：${msg}` }, { status: 500 });
   }
 
   try {
-    const pool = getPool();
     const merchant = await getMerchantByOwner(pool, userId);
     if (merchant?.status === "disabled") {
       return NextResponse.json({ message: "商户账号已停用，请联系管理员" }, { status: 403 });
@@ -84,6 +83,15 @@ export async function POST(req: Request) {
     /* ignore if tables missing */
   }
 
+  await writeAuditLog(pool, {
+    category: "auth",
+    action: "merchant_login",
+    message: `商户手机号登录成功`,
+    actorPhone: phone,
+    targetType: "user",
+    targetId: userId,
+  });
+
   const res = NextResponse.json({
     user: { id: userId, phone },
     token: "cookie-session",
@@ -91,9 +99,10 @@ export async function POST(req: Request) {
   });
   res.cookies.set("voiceila_user_id", userId, {
     path: "/",
-    maxAge: COOKIE_MAX_AGE,
+    maxAge: MERCHANT_COOKIE_MAX_AGE,
     httpOnly: true,
     sameSite: "lax",
   });
+  touchMerchantActivity(res);
   return res;
 }

@@ -6,8 +6,9 @@ import { useEffect, useMemo, useState } from "react";
 import { createAppDbClient } from "@/lib/app-db/client";
 import { VoiceilaToastProvider } from "@/components/VoiceilaToast";
 import { StoreSwitcher } from "@/components/layout/StoreSwitcher";
+import { PhoneBindGate } from "@/components/login/PhoneBindGate";
 import { MerchantProfileGate } from "@/components/merchant/MerchantProfileGate";
-import { filterNavByPermissions } from "@/lib/auth/menu-permissions";
+import { filterNavByPermissions, OWNER_DEFAULT_PERMISSIONS } from "@/lib/auth/menu-permissions";
 
 export default function ProtectedLayout({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
@@ -23,7 +24,8 @@ export default function ProtectedLayout({ children }: { children: React.ReactNod
       .then((j: { roleName?: string; permissions?: string[]; portal?: string }) => {
         if (j.portal === "admin") return;
         setRoleName(j.roleName ?? "商户用户");
-        setPermissions(j.permissions ?? []);
+        const perms = j.permissions ?? [];
+        setPermissions(perms.length > 0 ? perms : [...OWNER_DEFAULT_PERMISSIONS]);
       })
       .catch(() => undefined);
   }, []);
@@ -41,6 +43,7 @@ export default function ProtectedLayout({ children }: { children: React.ReactNod
 
   return (
     <VoiceilaToastProvider>
+      <PhoneBindGate>
       <MerchantProfileGate>
         <main className="min-h-screen bg-gradient-to-br from-pink-50 to-indigo-50">
           <header className="sticky top-0 z-10 border-b border-white/60 bg-white/90 backdrop-blur">
@@ -86,6 +89,7 @@ export default function ProtectedLayout({ children }: { children: React.ReactNod
           </div>
         </main>
       </MerchantProfileGate>
+      </PhoneBindGate>
     </VoiceilaToastProvider>
   );
 }

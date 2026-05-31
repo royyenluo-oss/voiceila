@@ -22,6 +22,17 @@ export default function StoreSelectPage() {
 
   useEffect(() => {
     async function init() {
+      try {
+        const bindRes = await fetch("/api/auth/bind-phone/status", { credentials: "include" });
+        const bindJ = (await bindRes.json()) as { requireBind?: boolean };
+        if (bindRes.ok && bindJ.requireBind) {
+          router.replace("/bind-phone");
+          return;
+        }
+      } catch {
+        /* ignore */
+      }
+
       const ownerUserId = await getOwnerUserId(supabase);
       if (!ownerUserId) {
         setMessage("未登录，请先登录后再选择门店。");

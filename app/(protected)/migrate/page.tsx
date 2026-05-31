@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { createAppDbClient } from "@/lib/app-db/client";
-import { getCurrentStoreCookie, setCurrentStoreCookie } from "@/lib/store-session";
+import { useCurrentStore } from "@/hooks/useCurrentStore";
 import { useVoiceilaToast } from "@/components/VoiceilaToast";
 import {
   parseInventoryFromOcrText,
@@ -36,7 +36,6 @@ import {
   precheckOrderDuplicates,
 } from "@/lib/migrate-precheck";
 
-type Store = { id: string; name: string };
 type MainTab = "ocr" | "excel";
 type DataKind = "inventory" | "order" | "member";
 
@@ -49,8 +48,7 @@ const CONFLICT_OPTIONS: { id: ConflictMode; label: string }[] = [
 export default function MigratePage() {
   const supabase = useMemo(() => createAppDbClient(), []);
   const { toast } = useVoiceilaToast();
-  const [stores, setStores] = useState<Store[]>([]);
-  const [storeId, setStoreId] = useState<string | null>(() => getCurrentStoreCookie());
+  const { storeId } = useCurrentStore();
   const [mainTab, setMainTab] = useState<MainTab>("ocr");
   const [dataKind, setDataKind] = useState<DataKind>("inventory");
   const [conflictMode, setConflictMode] = useState<ConflictMode>("skip");
@@ -73,8 +71,6 @@ export default function MigratePage() {
   const [lastReport, setLastReport] = useState<string>("");
   const [lastFailures, setLastFailures] = useState<ImportFailure[]>([]);
 
-  const storeName = stores.find((s) => s.id === storeId)?.name ?? "";
-
   const invIssueSet = useMemo(() => issuesToRowSet(invIssues), [invIssues]);
   const memIssueSet = useMemo(() => issuesToRowSet(memIssues), [memIssues]);
   const ordIssueSet = useMemo(() => issuesToRowSet(ordIssues), [ordIssues]);
@@ -89,18 +85,6 @@ export default function MigratePage() {
     setLastReport("");
     setLastFailures([]);
   }, [dataKind]);
-
-  useEffect(() => {
-    (async () => {
-      const { data } = await supabase.from("stores").select("id,name").order("created_at");
-      const list = (data as Store[]) ?? [];
-      setStores(list);
-      if (!storeId && list[0]) {
-        setStoreId(list[0].id);
-        setCurrentStoreCookie(list[0].id);
-      }
-    })();
-  }, [supabase, storeId]);
 
   useEffect(() => {
     let cancelled = false;
@@ -295,31 +279,11 @@ export default function MigratePage() {
 
   return (
     <div className="space-y-5" onPaste={mainTab === "ocr" ? onPasteImages : undefined}>
-      <header className="space-y-1">
+      <header>
         <h2 className="text-2xl font-bold text-gray-800">一键搬家</h2>
-        <p className="text-sm text-gray-500">
-          当前门店：<span className="font-medium text-indigo-700">{storeName || "未选择"}</span>
-        </p>
       </header>
 
       <div className="flex flex-col gap-3 rounded-xl border border-gray-200 bg-gray-50/50 p-3 sm:flex-row sm:flex-wrap sm:items-end">
-        <label className="text-xs text-gray-600">
-          目标门店
-          <select
-            value={storeId ?? ""}
-            onChange={(e) => {
-              setStoreId(e.target.value);
-              setCurrentStoreCookie(e.target.value);
-            }}
-            className="mt-1 block w-full min-w-[10rem] rounded-lg border border-gray-300 bg-white px-2 py-2 text-sm"
-          >
-            {stores.map((s) => (
-              <option key={s.id} value={s.id}>
-                {s.name}
-              </option>
-            ))}
-          </select>
-        </label>
         <label className="text-xs text-gray-600">
           数据类型
           <select

@@ -11,9 +11,8 @@ import {
 } from "@/lib/auth/wechat-login-bridge";
 import { isWechatLoginMessage } from "@/lib/auth/wechat-login-message";
 import { isValidCnMobile, normalizePhone } from "@/lib/auth/phone-utils";
-
-const AGREEMENT_WARN =
-  "请先勾选「已阅读并同意《用户协议》和《隐私政策》」";
+import { fetchWechatMpConfig, wechatMpBindPhone, wechatMpLogin } from "@/lib/auth/wechat-mp-client";
+import { AGREEMENT_WARN_TEXT } from "@/lib/legal-config";
 
 function detectMiniProgram(): boolean {
   if (typeof window === "undefined") return false;
@@ -35,9 +34,11 @@ export function LoginScreen() {
   const [statusNote, setStatusNote] = useState("");
   const [wechatPolling, setWechatPolling] = useState(false);
   const [wechatPollState, setWechatPollState] = useState<string | null>(null);
+  const [mpConfigured, setMpConfigured] = useState(false);
+  const [mpLoading, setMpLoading] = useState(false);
 
   const finishWechatLogin = useCallback(
-    (userId: string) => {
+    async (userId: string) => {
       try {
         localStorage.setItem(
           "voiceila_session",
@@ -51,7 +52,16 @@ export function LoginScreen() {
       setWechatPollState(null);
       setStatusNote("");
       setAgreementWarn("");
-      router.replace("/store-select");
+
+      let next = "/store-select";
+      try {
+        const r = await fetch("/api/auth/bind-phone/status", { credentials: "include" });
+        const j = (await r.json()) as { requireBind?: boolean };
+        if (r.ok && j.requireBind) next = "/bind-phone";
+      } catch {
+        /* ignore */
+      }
+      router.replace(next);
       router.refresh();
     },
     [router]
@@ -61,7 +71,7 @@ export function LoginScreen() {
     (data: unknown) => {
       if (!isWechatLoginMessage(data)) return;
       if (data.status === "ok") {
-        finishWechatLogin(data.userId);
+        void finishWechatLogin(data.userId);
       } else {
         setStatusNote(data.message);
         setWechatPolling(false);
@@ -73,10 +83,76 @@ export function LoginScreen() {
   );
 
   useEffect(() => {
-    setIsMiniProgram(detectMiniProgram());
+    const inMp = detectMiniProgram();
+    setIsMiniProgram(inMp);
     const err = new URLSearchParams(window.location.search).get("wechat_error");
     if (err) setStatusNote(decodeURIComponent(err));
+    if (inMp) {
+      void fetchWechatMpConfig().then((j) => setMpConfigured(Boolean(j.mpConfigured)));
+    }
   }, []);
+
+  async function handleMiniProgramLogin() {
+    setStatusNote("");
+    if (!requireAgreement()) return;
+    const w = window as unknown as {
+      wx?: {
+        login: (o: { success: (r: { code: string }) => void; fail: (e: { errMsg: string }) => void }) => void;
+      };
+    };
+    if (!w.wx?.login) {
+      setStatusNote("未检测到 wx.login，请在微信小程序 WebView 或原生小程序中打开");
+      return;
+    }
+    setMpLoading(true);
+    try {
+      const jsCode = await new Promise<string>((resolve, reject) => {
+        w.wx!.login({
+          success: (r) => resolve(r.code),
+          fail: (e) => reject(new Error(e.errMsg)),
+        });
+      });
+      const loginRes = await wechatMpLogin(jsCode);
+      if (loginRes.user?.id) {
+        try {
+          localStorage.setItem(
+            "voiceila_session",
+            JSON.stringify({ userId: loginRes.user.id, phone: "", at: Date.now(), channel: "miniprogram" })
+          );
+        } catch {
+          /* ignore */
+        }
+      }
+      if (loginRes.requirePhoneBind) {
+        setStatusNote("请使用下方「微信授权手机号」按钮完成绑定");
+        return;
+      }
+      router.replace("/store-select");
+      router.refresh();
+    } catch (e) {
+      setStatusNote(e instanceof Error ? e.message : "小程序登录失败");
+    } finally {
+      setMpLoading(false);
+    }
+  }
+
+  async function handleMiniProgramGetPhone(ev: { detail?: { code?: string; errMsg?: string } }) {
+    const phoneCode = ev.detail?.code;
+    if (!phoneCode) {
+      setStatusNote(ev.detail?.errMsg ?? "未获取到手机号授权");
+      return;
+    }
+    setMpLoading(true);
+    try {
+      await wechatMpBindPhone(phoneCode);
+      router.replace("/store-select");
+      router.refresh();
+    } catch (e) {
+      setStatusNote(e instanceof Error ? e.message : "绑定失败");
+    } finally {
+      setMpLoading(false);
+    }
+  }
 
   useEffect(() => {
     let cancelled = false;
@@ -150,7 +226,7 @@ export function LoginScreen() {
         });
         const sessionJ = (await sessionRes.json()) as { user?: { id: string } | null };
         if (sessionJ.user?.id) {
-          finishWechatLogin(sessionJ.user.id);
+          void finishWechatLogin(sessionJ.user.id);
           return;
         }
       } catch {
@@ -165,8 +241,18 @@ export function LoginScreen() {
           userId?: string;
           message?: string;
         };
-        if (j.status === "ok" && j.userId) {
-          finishWechatLogin(j.userId);
+        if (j.status === "ok" && j.userId && wechatPollState) {
+          try {
+            await fetch("/api/auth/wechat/sync-session", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              credentials: "include",
+              body: JSON.stringify({ state: wechatPollState }),
+            });
+          } catch {
+            /* ignore */
+          }
+          void finishWechatLogin(j.userId);
         } else if (j.status === "error") {
           setStatusNote(j.message ?? "微信登录失败");
           setWechatPolling(false);
@@ -184,15 +270,17 @@ export function LoginScreen() {
 
   const phoneOk = isValidCnMobile(phone);
   const codeOk = code.trim().length >= 4;
-  const canSendCode = agreed && phoneOk && countdown === 0 && !loading;
-  const canSubmitPhone = agreed && phoneOk && codeOk && !loading;
+  /** 手机号填好即可点亮「获取验证码」，点击时再校验是否勾选协议 */
+  const canSendCode = phoneOk && countdown === 0 && !loading;
+  const canSubmitPhone = phoneOk && codeOk && !loading;
 
   function requireAgreement(): boolean {
     if (agreed) {
       setAgreementWarn("");
       return true;
     }
-    setAgreementWarn(AGREEMENT_WARN);
+    setAgreementWarn(AGREEMENT_WARN_TEXT);
+    setStatusNote("");
     return false;
   }
 
@@ -213,8 +301,8 @@ export function LoginScreen() {
   }, []);
 
   async function handleSendCode() {
-    setStatusNote("");
     if (!requireAgreement()) return;
+    setStatusNote("");
     if (!phoneOk) {
       setStatusNote("请输入正确的 11 位中国大陆手机号");
       return;
@@ -372,14 +460,56 @@ export function LoginScreen() {
 
             <button
               type="button"
-              disabled={!canSubmitPhone}
+              disabled={!phoneOk || !codeOk || loading}
               onClick={handlePhoneLogin}
               className="mt-6 w-full rounded-xl bg-indigo-600 py-3.5 text-base font-semibold text-white shadow-md transition hover:bg-indigo-700 disabled:cursor-not-allowed disabled:bg-gray-300 disabled:shadow-none"
             >
               {loading && !wechatPolling ? "登录中…" : "登录 / 注册"}
             </button>
 
-            {!isMiniProgram ? (
+            {isMiniProgram ? (
+              <div className="mt-5 space-y-3 border-t border-gray-100 pt-5">
+                <p className="text-center text-sm text-gray-500">微信小程序登录</p>
+                {mpConfigured ? (
+                  <>
+                    <button
+                      type="button"
+                      disabled={mpLoading}
+                      onClick={handleMiniProgramLogin}
+                      className="w-full rounded-xl border border-green-200 bg-green-50 py-3 text-sm font-medium text-green-800 disabled:opacity-40"
+                    >
+                      {mpLoading ? "处理中…" : "微信一键登录"}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={mpLoading}
+                      onClick={() =>
+                        void handleMiniProgramGetPhone({
+                          detail: {
+                            code: (
+                              window as unknown as { __voiceilaMpPhoneCode?: string }
+                            ).__voiceilaMpPhoneCode,
+                          },
+                        })
+                      }
+                      className="hidden"
+                      id="voiceila-mp-phone-proxy"
+                    />
+                    <p className="text-center text-xs text-gray-400">
+                      绑定手机号：在小程序原生页使用
+                      <code className="mx-1 rounded bg-gray-100 px-1">open-type=&quot;getPhoneNumber&quot;</code>
+                      ，将 code 提交至 <code className="rounded bg-gray-100 px-1">/api/auth/wechat/mp-phone</code>
+                      。环境变量：<code className="rounded bg-gray-100 px-1">WECHAT_MP_APP_ID</code>、
+                      <code className="rounded bg-gray-100 px-1">WECHAT_MP_APP_SECRET</code>
+                    </p>
+                  </>
+                ) : (
+                  <p className="text-center text-xs text-amber-700">
+                    请在服务器 .env.local 配置 WECHAT_MP_APP_ID、WECHAT_MP_APP_SECRET 后使用小程序登录与 getPhoneNumber。
+                  </p>
+                )}
+              </div>
+            ) : (
               <div className="mt-5 flex flex-col items-center gap-3">
                 <span className="text-sm text-gray-500">其他登录方式</span>
                 <button
@@ -387,19 +517,19 @@ export function LoginScreen() {
                   title="微信扫码登录"
                   aria-label="微信扫码登录"
                   onClick={handleOpenWechatScan}
-                  disabled={loading}
+                  disabled={loading && !wechatPolling}
                   className="flex h-11 w-11 items-center justify-center rounded-full border border-gray-200 bg-white shadow-sm transition hover:border-green-200 hover:bg-green-50 disabled:opacity-50"
                 >
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img src="/wechat-login.svg" alt="" width={28} height={28} className="h-7 w-7 object-contain" />
                 </button>
-                {agreementWarn ? (
-                  <p className="text-center text-sm leading-relaxed text-red-600">{agreementWarn}</p>
-                ) : null}
-                {!agreementWarn && statusNote ? (
-                  <p className="text-center text-sm leading-relaxed text-gray-600">{statusNote}</p>
-                ) : null}
               </div>
+            )}
+            {agreementWarn ? (
+              <p className="mt-3 text-center text-sm leading-relaxed text-red-600">{agreementWarn}</p>
+            ) : null}
+            {!agreementWarn && statusNote ? (
+              <p className="mt-3 text-center text-sm leading-relaxed text-gray-600">{statusNote}</p>
             ) : null}
           </div>
         </section>

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { createAppDbClient } from "@/lib/app-db/client";
 import { getCurrentStoreCookie, setCurrentStoreCookie } from "@/lib/store-session";
+import { fetchOwnedStores, notifyStoreChanged, pickValidStoreId, syncStoreCookie } from "@/lib/store-scope";
 import { getOwnerUserId } from "@/lib/owner-session";
 
 type Store = { id: string; name: string };
@@ -17,15 +18,13 @@ export function StoreSwitcher() {
     const supabase = createAppDbClient();
     const oid = await getOwnerUserId(supabase);
     if (!oid) return;
-    const { data } = await supabase.from("stores").select("id,name").eq("owner_user_id", oid).order("created_at");
-    const list = (data as Store[]) ?? [];
+    const list = await fetchOwnedStores(supabase);
     setStores(list);
     const cookie = getCurrentStoreCookie();
-    if (cookie && list.some((s) => s.id === cookie)) {
-      setCurrentId(cookie);
-    } else if (list.length === 1) {
-      setCurrentStoreCookie(list[0].id);
-      setCurrentId(list[0].id);
+    const valid = pickValidStoreId(list, cookie);
+    if (valid) {
+      syncStoreCookie(valid);
+      setCurrentId(valid);
     } else if (list.length > 1 && !cookie) {
       router.push("/store-select");
     }
@@ -38,6 +37,7 @@ export function StoreSwitcher() {
   function onChange(storeId: string) {
     setCurrentStoreCookie(storeId);
     setCurrentId(storeId);
+    notifyStoreChanged(storeId);
     router.refresh();
   }
 

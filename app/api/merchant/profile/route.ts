@@ -3,6 +3,11 @@ import { getPool } from "@/lib/db/pool";
 import { getSessionUserId } from "@/lib/auth/session-user";
 import { jsonErr, jsonOk } from "@/lib/api/json-error";
 import {
+  bindMerchantWechatOpenid,
+  getWechatOpenidForUser,
+} from "@/lib/auth/wechat-user";
+import {
+  ensureDefaultStore,
   ensureMerchantForUser,
   getMerchantByOwner,
   isMerchantProfileComplete,
@@ -30,17 +35,19 @@ export async function PUT(req: NextRequest) {
     return jsonErr("无效 JSON");
   }
 
-  const shopName = String(body.shop_name ?? "").trim();
-  const contactName = String(body.contact_name ?? "").trim();
-  const contactPhone = String(body.contact_phone ?? "").trim();
-  const address = String(body.address ?? "").trim();
+  const pool = getPool();
+  const cur = (await getMerchantByOwner(pool, userId)) ?? (await ensureMerchantForUser(pool, userId));
+
+  const shopName = body.shop_name !== undefined ? String(body.shop_name).trim() : cur.shop_name?.trim() ?? "";
+  const contactName =
+    body.contact_name !== undefined ? String(body.contact_name).trim() : cur.contact_name?.trim() ?? "";
+  const contactPhone =
+    body.contact_phone !== undefined ? String(body.contact_phone).trim() : cur.contact_phone?.trim() ?? "";
+  const address = body.address !== undefined ? String(body.address).trim() : cur.address?.trim() ?? "";
 
   if (!shopName || !contactName || !contactPhone || !address) {
-    return jsonErr("店铺名称、负责人姓名、联系手机、地址均为必填");
+    return jsonErr("请补全店铺名称、负责人姓名、联系手机、地址");
   }
-
-  const pool = getPool();
-  await ensureMerchantForUser(pool, userId);
 
   const r = await pool.query(
     `UPDATE merchants SET shop_name = $2, contact_name = $3, contact_phone = $4, address = $5, updated_at = now()
@@ -72,6 +79,21 @@ export async function PUT(req: NextRequest) {
     ]);
   }
 
-  const merchant = r.rows[0];
+  const openid = await getWechatOpenidForUser(pool, userId);
+  if (openid) {
+    try {
+      await bindMerchantWechatOpenid(pool, userId, openid);
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : String(e);
+      if (/unique|duplicate|23505/i.test(msg)) {
+        return jsonErr("该微信账号已绑定其他商户", 409);
+      }
+    }
+  }
+
+  await ensureDefaultStore(pool, userId, shopName);
+
+  const refreshed = await pool.query(`SELECT * FROM merchants WHERE owner_user_id = $1::uuid LIMIT 1`, [userId]);
+  const merchant = refreshed.rows[0] ?? r.rows[0];
   return jsonOk({ merchant, profileComplete: isMerchantProfileComplete(merchant as Parameters<typeof isMerchantProfileComplete>[0]) });
 }

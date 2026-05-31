@@ -1,12 +1,13 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createAppDbClient } from "@/lib/app-db/client";
-import { getCurrentStoreCookie, setCurrentStoreCookie } from "@/lib/store-session";
+import { useCurrentStore } from "@/hooks/useCurrentStore";
+import { groupInventoryByProductCode } from "@/lib/product-code-aggregate";
 import { exportWorkbook } from "@/lib/excel-export";
 import { useVoiceilaToast } from "@/components/VoiceilaToast";
+import { ProductImageViewer } from "@/components/product/ProductImageViewer";
 
-type Store = { id: string; name: string };
 type ProductType = { id: string; name: string };
 
 type InvRow = {
@@ -25,6 +26,7 @@ type InvRow = {
   updated_at: string | null;
   last_inbound_at: string | null;
   last_sale_at: string | null;
+  barcode?: string;
 };
 
 type InvBatchRow = {
@@ -74,8 +76,7 @@ type TakeLineRow = {
 export default function InventoryPage() {
   const supabase = useMemo(() => createAppDbClient(), []);
   const { toast } = useVoiceilaToast();
-  const [stores, setStores] = useState<Store[]>([]);
-  const [storeId, setStoreId] = useState<string | null>(() => getCurrentStoreCookie());
+  const { storeId } = useCurrentStore();
   const [types, setTypes] = useState<ProductType[]>([]);
   const [typeFilter, setTypeFilter] = useState("");
   const [nameSearch, setNameSearch] = useState("");
@@ -102,6 +103,11 @@ export default function InventoryPage() {
   const [batchModal, setBatchModal] = useState<null | InvRow>(null);
   const [batchRows, setBatchRows] = useState<InvBatchRow[]>([]);
   const [batchLoading, setBatchLoading] = useState(false);
+  const [invOcrLoading, setInvOcrLoading] = useState(false);
+  const [expandedCodes, setExpandedCodes] = useState<Set<string>>(new Set());
+  const invOcrRef = useRef<HTMLInputElement>(null);
+
+  const groupedRows = useMemo(() => groupInventoryByProductCode(rows), [rows]);
 
   const typeNameById = useMemo(() => {
     const m = new Map<string, string>();
@@ -132,7 +138,7 @@ export default function InventoryPage() {
     let q = supabase
       .from("inventory_items")
       .select(
-        "id,store_id,product_code,style,color,size,current_stock,safe_stock,cost_price,sale_price,member_sale_price,product_type_id,updated_at,last_inbound_at,last_sale_at"
+        "id,store_id,product_code,style,color,size,current_stock,safe_stock,cost_price,sale_price,member_sale_price,product_type_id,updated_at,last_inbound_at,last_sale_at,barcode,barcodes"
       )
       .eq("store_id", storeId)
       .order("updated_at", { ascending: false });
@@ -148,7 +154,9 @@ export default function InventoryPage() {
       const low = nameSearch.trim().toLowerCase();
       list = list.filter(
         (r) =>
-          r.style.toLowerCase().includes(low) || r.product_code.toLowerCase().includes(low)
+          r.style.toLowerCase().includes(low) ||
+          r.product_code.toLowerCase().includes(low) ||
+          String(r.barcode ?? "").includes(low)
       );
     }
     if (dateFrom) {
@@ -167,6 +175,32 @@ export default function InventoryPage() {
     setRows(list);
   }, [storeId, supabase, typeFilter, nameSearch, dateFrom, dateTo, listFilterMode, toast]);
 
+  async function searchByInventoryOcr(file: File) {
+    if (!storeId) return;
+    setInvOcrLoading(true);
+    try {
+      const body = new FormData();
+      body.append("file", file);
+      body.append("storeId", storeId);
+      body.append("source", "inventory");
+      const res = await fetch("/api/ocr-tag", { method: "POST", body });
+      const j = (await res.json()) as { ok?: boolean; data?: { sku?: string; barcode?: string }; error?: string };
+      if (!j.ok || !j.data) {
+        toast(j.error ?? "识图失败", "error");
+        return;
+      }
+      const term = String(j.data.barcode ?? j.data.sku ?? "").trim();
+      if (!term) {
+        toast("未识别到条码或货号", "error");
+        return;
+      }
+      setNameSearch(term);
+      toast(`已填入检索：${term}`, "success");
+    } finally {
+      setInvOcrLoading(false);
+    }
+  }
+
   async function openBatches(row: InvRow) {
     setBatchModal(row);
     setBatchLoading(true);
@@ -183,18 +217,6 @@ export default function InventoryPage() {
     }
     setBatchRows((data as InvBatchRow[]) ?? []);
   }
-
-  useEffect(() => {
-    (async () => {
-      const { data } = await supabase.from("stores").select("id,name").order("created_at");
-      const list = (data as Store[]) ?? [];
-      setStores(list);
-      if (!storeId && list[0]) {
-        setStoreId(list[0].id);
-        setCurrentStoreCookie(list[0].id);
-      }
-    })();
-  }, [supabase, storeId]);
 
   useEffect(() => {
     queueMicrotask(() => {
@@ -526,7 +548,6 @@ export default function InventoryPage() {
       <header className="flex flex-col gap-2 md:flex-row md:items-center md:justify-between">
         <div>
           <h2 className="text-2xl font-bold text-gray-800">库存管理</h2>
-          <p className="text-sm text-gray-500">当前门店数据；低于安全库存标红预警。</p>
           <div className="mt-2 flex gap-2">
             <button
               type="button"
@@ -544,20 +565,6 @@ export default function InventoryPage() {
             </button>
           </div>
         </div>
-        <select
-          value={storeId ?? ""}
-          onChange={(e) => {
-            setStoreId(e.target.value);
-            setCurrentStoreCookie(e.target.value);
-          }}
-          className="rounded-lg border border-gray-300 px-3 py-2 text-sm"
-        >
-          {stores.map((s) => (
-            <option key={s.id} value={s.id}>
-              {s.name}
-            </option>
-          ))}
-        </select>
       </header>
 
       {invTab === "take" ? (
@@ -744,6 +751,26 @@ export default function InventoryPage() {
         <button type="button" onClick={exportExcel} className="rounded-lg border border-gray-300 px-4 py-2 text-sm">
           导出 Excel
         </button>
+        <button
+          type="button"
+          disabled={invOcrLoading}
+          onClick={() => invOcrRef.current?.click()}
+          className="rounded-lg border border-indigo-200 bg-indigo-50 px-4 py-2 text-sm text-indigo-800 disabled:opacity-50"
+        >
+          {invOcrLoading ? "识图中…" : "吊牌识图检索"}
+        </button>
+        <input
+          ref={invOcrRef}
+          type="file"
+          accept="image/*"
+          capture="environment"
+          className="hidden"
+          onChange={(e) => {
+            const f = e.target.files?.[0];
+            e.target.value = "";
+            if (f) void searchByInventoryOcr(f);
+          }}
+        />
       </section>
       ) : null}
 
@@ -753,8 +780,10 @@ export default function InventoryPage() {
           <thead className="border-b bg-gray-50 text-xs text-gray-600">
             <tr>
               <th className="p-2">类型</th>
+              <th className="p-2">图</th>
               <th className="p-2">商品名称</th>
               <th className="p-2">编号</th>
+              <th className="p-2">条码</th>
               <th className="p-2">颜色</th>
               <th className="p-2">尺码</th>
               <th className="p-2">当前库存</th>
@@ -770,102 +799,132 @@ export default function InventoryPage() {
           <tbody>
             {loading ? (
               <tr>
-                <td colSpan={13} className="p-4 text-center text-gray-500">
+                <td colSpan={15} className="p-4 text-center text-gray-500">
                   加载中…
                 </td>
               </tr>
             ) : rows.length === 0 ? (
               <tr>
-                <td colSpan={13} className="p-4 text-center text-gray-500">
+                <td colSpan={15} className="p-4 text-center text-gray-500">
                   暂无数据
                 </td>
               </tr>
             ) : (
-              rows.map((r) => {
-                const warn = r.current_stock < r.safe_stock;
-                const slow = isSlowMover(r);
-                const totalCost = Math.round(r.current_stock * Number(r.cost_price) * 100) / 100;
-                return (
-                  <tr
-                    key={r.id}
-                    className={
-                      warn ? "bg-red-50 text-red-900" : slow ? "border-b border-amber-100 bg-amber-50/40" : "border-b border-gray-100"
-                    }
-                  >
-                    <td className="p-2">{productTypeName(r)}</td>
-                    <td className="p-2 font-medium">{r.style}</td>
-                    <td className="p-2 font-mono text-xs">{r.product_code}</td>
-                    <td className="p-2">{r.color}</td>
-                    <td className="p-2">{r.size}</td>
-                    <td className="p-2">{r.current_stock}</td>
-                    <td className="p-2 text-xs">
-                      {r.member_sale_price != null && Number(r.member_sale_price) > 0
-                        ? `¥${Number(r.member_sale_price).toFixed(2)}`
-                        : "-"}
+              groupedRows.flatMap((g) => {
+                const expanded = expandedCodes.has(g.key);
+                const variantCount = g.variants.length;
+                const summaryRow = (
+                  <tr key={`g-${g.key}`} className="border-b border-gray-200 bg-slate-50/80">
+                    <td className="p-2" colSpan={2}>
+                      <ProductImageViewer storeId={storeId} productCode={g.productCode} title={g.style} />
                     </td>
-                    <td className="p-2">¥{Number(r.cost_price).toFixed(2)}</td>
-                    <td className="p-2">¥{totalCost.toFixed(2)}</td>
-                    <td className="p-2 text-xs text-gray-600">
-                      {r.last_sale_at ? new Date(r.last_sale_at).toLocaleDateString("zh-CN") : "从未"}
+                    <td className="p-2 font-medium">{g.style}</td>
+                    <td className="p-2 font-mono text-xs">{g.productCode}</td>
+                    <td className="p-2 text-xs text-gray-500" colSpan={2}>
+                      {variantCount} 个规格
                     </td>
-                    <td className="p-2 text-[11px] leading-snug text-gray-700">{slowPromoHint(r)}</td>
-                    <td className="p-2 text-xs text-gray-500">
-                      {r.updated_at ? new Date(r.updated_at).toLocaleString() : "-"}
-                    </td>
+                    <td className="p-2 font-semibold">{g.totalStock}</td>
+                    <td className="p-2" colSpan={6} />
                     <td className="p-2">
-                      <div className="flex flex-wrap gap-1">
-                        <button
-                          type="button"
-                          onClick={() => void openBatches(r)}
-                          className="rounded border border-violet-200 bg-violet-50 px-2 py-0.5 text-xs text-violet-800"
-                        >
-                          批次 FIFO
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setAdjDelta(0);
-                            setModal({ mode: "adjust", row: r });
-                          }}
-                          className="rounded border border-gray-300 px-2 py-0.5 text-xs"
-                        >
-                          调增/减
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setCountActual(r.current_stock);
-                            setModal({ mode: "stocktake", row: r });
-                          }}
-                          className="rounded border border-indigo-200 bg-indigo-50 px-2 py-0.5 text-xs text-indigo-700"
-                        >
-                          盘点
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => void openStockFlow(r)}
-                          className="rounded border border-gray-300 px-2 py-0.5 text-xs"
-                        >
-                          流水
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setMemberPriceModal(r);
-                            setMemberPriceInput(
-                              r.member_sale_price != null && Number(r.member_sale_price) > 0
-                                ? String(r.member_sale_price)
-                                : ""
-                            );
-                          }}
-                          className="rounded border border-purple-200 bg-purple-50 px-2 py-0.5 text-xs text-purple-800"
-                        >
-                          会员价
-                        </button>
-                      </div>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setExpandedCodes((prev) => {
+                            const next = new Set(prev);
+                            if (next.has(g.key)) next.delete(g.key);
+                            else next.add(g.key);
+                            return next;
+                          })
+                        }
+                        className="rounded border border-indigo-200 bg-indigo-50 px-2 py-0.5 text-xs text-indigo-800"
+                      >
+                        {expanded ? "收起规格" : "展开规格"}
+                      </button>
                     </td>
                   </tr>
                 );
+                if (!expanded) return [summaryRow];
+                const detailRows = g.variants.map((r) => {
+                  const warn = r.current_stock < r.safe_stock;
+                  const slow = isSlowMover(r);
+                  const totalCost = Math.round(r.current_stock * Number(r.cost_price) * 100) / 100;
+                  return (
+                    <tr
+                      key={r.id}
+                      className={
+                        warn ? "bg-red-50 text-red-900" : slow ? "border-b border-amber-100 bg-amber-50/40" : "border-b border-gray-100"
+                      }
+                    >
+                      <td className="p-2 pl-6 text-xs text-gray-400">↳</td>
+                      <td className="p-2">
+                        <ProductImageViewer storeId={storeId} productCode={r.product_code} title={r.style} subtitle={`${r.color}/${r.size}`} />
+                      </td>
+                      <td className="p-2 text-sm text-gray-700">{r.style}</td>
+                      <td className="p-2 font-mono text-xs">{r.product_code}</td>
+                      <td className="p-2 font-mono text-xs">{r.barcode || "-"}</td>
+                      <td className="p-2">{r.color}</td>
+                      <td className="p-2">{r.size}</td>
+                      <td className="p-2">{r.current_stock}</td>
+                      <td className="p-2 text-xs">
+                        {r.member_sale_price != null && Number(r.member_sale_price) > 0
+                          ? `¥${Number(r.member_sale_price).toFixed(2)}`
+                          : "-"}
+                      </td>
+                      <td className="p-2">¥{Number(r.cost_price).toFixed(2)}</td>
+                      <td className="p-2">¥{totalCost.toFixed(2)}</td>
+                      <td className="p-2 text-xs text-gray-600">
+                        {r.last_sale_at ? new Date(r.last_sale_at).toLocaleDateString("zh-CN") : "从未"}
+                      </td>
+                      <td className="p-2 text-[11px] leading-snug text-gray-700">{slowPromoHint(r)}</td>
+                      <td className="p-2 text-xs text-gray-500">
+                        {r.updated_at ? new Date(r.updated_at).toLocaleString() : "-"}
+                      </td>
+                      <td className="p-2">
+                        <div className="flex flex-wrap gap-1">
+                          <button type="button" onClick={() => void openBatches(r)} className="rounded border border-violet-200 bg-violet-50 px-2 py-0.5 text-xs text-violet-800">
+                            批次 FIFO
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setAdjDelta(0);
+                              setModal({ mode: "adjust", row: r });
+                            }}
+                            className="rounded border border-gray-300 px-2 py-0.5 text-xs"
+                          >
+                            调增/减
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setCountActual(r.current_stock);
+                              setModal({ mode: "stocktake", row: r });
+                            }}
+                            className="rounded border border-indigo-200 bg-indigo-50 px-2 py-0.5 text-xs text-indigo-700"
+                          >
+                            盘点
+                          </button>
+                          <button type="button" onClick={() => void openStockFlow(r)} className="rounded border border-gray-300 px-2 py-0.5 text-xs">
+                            流水
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setMemberPriceModal(r);
+                              setMemberPriceInput(
+                                r.member_sale_price != null && Number(r.member_sale_price) > 0 ? String(r.member_sale_price) : ""
+                              );
+                            }}
+                            className="rounded border border-purple-200 bg-purple-50 px-2 py-0.5 text-xs text-purple-800"
+                          >
+                            会员价
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                });
+                return [summaryRow, ...detailRows];
               })
             )}
           </tbody>

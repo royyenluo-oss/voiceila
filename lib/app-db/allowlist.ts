@@ -36,6 +36,8 @@ export const ALLOWED_TABLES = new Set([
   "merchant_roles",
   "merchant_user_roles",
   "platform_admin_phones",
+  "product_images",
+  "ocr_recognition_logs",
 ]);
 
 export function assertAllowedTable(table: string) {

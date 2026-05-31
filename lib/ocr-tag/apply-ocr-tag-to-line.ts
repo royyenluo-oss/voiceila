@@ -3,6 +3,7 @@ import { parseOptionPool } from "@/lib/inbound-field-dict";
 import type { InboundLineDraft, SizeKey } from "@/lib/inbound-types";
 import { STOCK_SIZES, emptySizeQty } from "@/lib/inbound-types";
 import type { OcrTagJson } from "./tag-json";
+import { sanitizeColorField } from "./color-sanitize";
 
 const GRID_NUM_SIZES = new Set<string>(STOCK_SIZES);
 
@@ -103,16 +104,22 @@ export function buildInboundLinePatchFromOcrTag(
     sku: pickPoolValue(poolFor("sku"), tag.sku),
     name: pickPoolValue(poolFor("name"), name),
     style: pickPoolValue(poolFor("style"), style),
-    color: pickPoolValue(poolFor("color"), tag.color),
+    color: pickPoolValue(poolFor("color"), sanitizeColorField(tag.color)),
     category: pickPoolValue(poolFor("category"), category),
+    barcode: pickPoolValue(poolFor("barcode"), tag.barcode),
   };
+
+  const barcodeRaw = (dictFields.barcode ?? tag.barcode).trim();
+  const barcode = barcodeRaw.replace(/\s/g, "");
 
   return {
     dictFields,
     productCode: dictFields.sku ?? tag.sku.trim(),
     productName: dictFields.name ?? name,
     style: dictFields.style ?? style,
-    color: dictFields.color ?? tag.color.trim(),
+    color: sanitizeColorField(dictFields.color ?? tag.color.trim()),
+    barcode,
+    barcodes: barcode ? [barcode] : [],
     sizeQty,
     salePrice: parsePriceToNumber(tag.price),
     productTypeId: matchProductTypeId(productTypes, dictFields.category || category, defaultTypeId),

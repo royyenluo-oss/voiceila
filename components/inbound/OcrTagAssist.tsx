@@ -6,7 +6,7 @@ import type { InboundLineDraft } from "@/lib/inbound-types";
 import { STABLE_INBOUND_FIRST_ROW_ID } from "@/lib/inbound-types";
 import { buildInboundLinePatchFromOcrTag } from "@/lib/ocr-tag/apply-ocr-tag-to-line";
 import type { OcrTagPipelineDebug } from "@/lib/ocr-tag/pipeline-debug";
-import type { OcrTagJson } from "@/lib/ocr-tag/tag-json";
+import { emptyOcrTagJson, type OcrTagJson } from "@/lib/ocr-tag/tag-json";
 import { useOcrTagLog } from "./OcrTagLogContext";
 
 type ProductType = { id: string; name: string };
@@ -131,7 +131,7 @@ export function OcrTagAssist({
         model: "—",
         paddle: { fullText: "", lines: [] },
         qwen: { system: "", user: "" },
-        final: { sku: "", name: "", color: "", size: "", price: "", category: "" },
+        final: emptyOcrTagJson(),
         error,
       });
     },

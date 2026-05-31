@@ -5,12 +5,13 @@ export type OcrTagJson = {
   size: string;
   price: string;
   category: string;
+  barcode: string;
 };
 
-const ALLOWED_KEYS = new Set(["sku", "name", "color", "size", "price", "category"]);
+const ALLOWED_KEYS = new Set(["sku", "name", "color", "size", "price", "category", "barcode"]);
 
 export function emptyOcrTagJson(): OcrTagJson {
-  return { sku: "", name: "", color: "", size: "", price: "", category: "" };
+  return { sku: "", name: "", color: "", size: "", price: "", category: "", barcode: "" };
 }
 
 /** 从大模型返回文本中截取 JSON 对象并校验键集合 */
@@ -38,7 +39,7 @@ export function parseOcrTagJsonFromModelText(raw: string): OcrTagJson {
     }
   }
   const out = emptyOcrTagJson();
-  const orderedKeys: (keyof OcrTagJson)[] = ["sku", "name", "color", "size", "price", "category"];
+  const orderedKeys: (keyof OcrTagJson)[] = ["sku", "name", "color", "size", "price", "category", "barcode"];
   for (const k of orderedKeys) {
     const v = obj[k];
     out[k] = typeof v === "string" ? v : v == null ? "" : String(v);

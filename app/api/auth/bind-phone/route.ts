@@ -4,9 +4,10 @@ import { getSessionUserId } from "@/lib/auth/session-user";
 import { jsonErr } from "@/lib/api/json-error";
 import { isValidCnMobile, normalizePhone } from "@/lib/auth/phone-utils";
 import { verifySmsCode } from "@/lib/auth/sms-memory";
-import { getBoundPhoneForUser, setWechatUserBoundPhone } from "@/lib/auth/phone-binding";
+import { linkSessionUserToPhone } from "@/lib/auth/account-link";
+import { getBoundPhoneForUser } from "@/lib/auth/phone-binding";
 import { ensureMerchantForUser, getMerchantByOwner } from "@/lib/merchant/ensure";
-import { touchMerchantActivity } from "@/lib/auth/session-activity";
+import { MERCHANT_COOKIE_MAX_AGE, touchMerchantActivity } from "@/lib/auth/session-activity";
 import { writeAuditLog } from "@/lib/platform/audit-log";
 
 export async function POST(req: NextRequest) {
@@ -39,19 +40,18 @@ export async function POST(req: NextRequest) {
       return jsonErr("当前账号已绑定其他手机号，如需更换请联系管理员", 409);
     }
 
-    await setWechatUserBoundPhone(pool, userId, phone);
+    const { canonicalUserId } = await linkSessionUserToPhone(pool, userId, phone);
 
     try {
-      await ensureMerchantForUser(pool, userId, phone);
-      const m = await getMerchantByOwner(pool, userId);
+      await ensureMerchantForUser(pool, canonicalUserId, phone);
+      const m = await getMerchantByOwner(pool, canonicalUserId);
       if (m && !m.contact_phone?.trim()) {
         await pool.query(
           `UPDATE merchants SET contact_phone = $2, updated_at = now() WHERE owner_user_id = $1::uuid`,
-          [userId, phone]
+          [canonicalUserId, phone]
         );
       }
     } catch (merchantErr) {
-      /* 商户表未就绪时仍视为绑定成功 */
       console.warn("[bind-phone] merchant sync:", merchantErr);
     }
 
@@ -61,14 +61,21 @@ export async function POST(req: NextRequest) {
       message: `微信用户绑定手机号 ${phone}`,
       actorPhone: phone,
       targetType: "user",
-      targetId: userId,
+      targetId: canonicalUserId,
     });
 
-    const res = NextResponse.json({ ok: true, phone });
+    const res = NextResponse.json({ ok: true, phone, userId: canonicalUserId });
+    res.cookies.set("voiceila_user_id", canonicalUserId, {
+      path: "/",
+      maxAge: MERCHANT_COOKIE_MAX_AGE,
+      httpOnly: true,
+      sameSite: "lax",
+    });
     touchMerchantActivity(res);
     return res;
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e);
+    if (/已绑定其他微信/.test(msg)) return jsonErr(msg, 409);
     console.error("[bind-phone]", msg);
     if (/bound_phone|does not exist/i.test(msg)) {
       return jsonErr("数据库未迁移 bound_phone 字段，请联系管理员执行 user-bound-phone-migration.sql", 503);

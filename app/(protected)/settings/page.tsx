@@ -10,7 +10,7 @@ import { AiSettingsPanel } from "@/components/ai/AiSettingsPanel";
 import { RoleSettingsPanel } from "@/components/merchant/RoleSettingsPanel";
 
 type Store = { id: string; name: string; is_active?: boolean | null };
-type Tab = "shop" | "stores" | "master" | "pay" | "backup" | "migrate" | "dict" | "merchantAi" | "roles";
+type Tab = "shop" | "stores" | "pay" | "backup" | "migrate" | "dict" | "merchantAi" | "roles";
 
 export default function SettingsPage() {
   const supabase = useMemo(() => createAppDbClient(), []);
@@ -302,7 +302,6 @@ export default function SettingsPage() {
   const tabs: { id: Tab; label: string }[] = [
     { id: "shop", label: "店铺信息" },
     { id: "stores", label: "门店启停" },
-    { id: "master", label: "商品主数据" },
     { id: "pay", label: "支付与会员规则" },
     { id: "backup", label: "备份导出" },
     { id: "migrate", label: "搬家记录" },
@@ -364,98 +363,6 @@ export default function SettingsPage() {
               </button>
             </div>
           ))}
-        </div>
-      ) : null}
-
-      {tab === "master" ? (
-        <div className="space-y-4">
-          <select value={selStore} onChange={(e) => setSelStore(e.target.value)} className="rounded-lg border px-3 py-2 text-sm">
-            {stores.map((s) => (
-              <option key={s.id} value={s.id}>
-                {s.name}
-              </option>
-            ))}
-          </select>
-          <div className="grid gap-4 md:grid-cols-3">
-            <div className="rounded-xl border p-3">
-              <h4 className="font-medium">颜色</h4>
-              <div className="mt-2 flex gap-2">
-                <input value={colorName} onChange={(e) => setColorName(e.target.value)} className="flex-1 rounded border px-2 py-1 text-sm" />
-                <button type="button" onClick={() => void addColor()} className="rounded bg-indigo-600 px-2 text-sm text-white">
-                  添加
-                </button>
-              </div>
-              <ul className="mt-2 text-sm">
-                {lists.colors.map((c) => (
-                  <li key={c.id} className="flex justify-between border-b py-1">
-                    {c.name}
-                    <button
-                      type="button"
-                      className="text-red-600 text-xs"
-                      onClick={async () => {
-                        await supabase.from("product_color_options").delete().eq("id", c.id);
-                        void loadMaster();
-                      }}
-                    >
-                      删
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            </div>
-            <div className="rounded-xl border p-3">
-              <h4 className="font-medium">尺码</h4>
-              <div className="mt-2 flex gap-2">
-                <input value={sizeName} onChange={(e) => setSizeName(e.target.value)} className="flex-1 rounded border px-2 py-1 text-sm" />
-                <button type="button" onClick={() => void addSize()} className="rounded bg-indigo-600 px-2 text-sm text-white">
-                  添加
-                </button>
-              </div>
-              <ul className="mt-2 text-sm">
-                {lists.sizes.map((c) => (
-                  <li key={c.id} className="flex justify-between border-b py-1">
-                    {c.name}
-                    <button
-                      type="button"
-                      className="text-red-600 text-xs"
-                      onClick={async () => {
-                        await supabase.from("product_size_options").delete().eq("id", c.id);
-                        void loadMaster();
-                      }}
-                    >
-                      删
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            </div>
-            <div className="rounded-xl border p-3">
-              <h4 className="font-medium">商品类型</h4>
-              <div className="mt-2 flex gap-2">
-                <input value={typeName} onChange={(e) => setTypeName(e.target.value)} className="flex-1 rounded border px-2 py-1 text-sm" />
-                <button type="button" onClick={() => void addType()} className="rounded bg-indigo-600 px-2 text-sm text-white">
-                  添加
-                </button>
-              </div>
-              <ul className="mt-2 text-sm">
-                {lists.types.map((c) => (
-                  <li key={c.id} className="flex justify-between border-b py-1">
-                    {c.name}
-                    <button
-                      type="button"
-                      className="text-red-600 text-xs"
-                      onClick={async () => {
-                        await supabase.from("product_types").delete().eq("id", c.id);
-                        void loadMaster();
-                      }}
-                    >
-                      删
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          </div>
         </div>
       ) : null}
 

@@ -43,7 +43,12 @@ export function OcrTagLogPanel({ open, onClose, entries, onClear }: Props) {
       .catch(() => setEngines(null));
   }, [open]);
 
-  const filtered = useMemo(() => entries.filter((e) => matchesEngine(e, engines)), [entries, engines]);
+  const filtered = useMemo(() => {
+    const strict = entries.filter((e) => matchesEngine(e, engines));
+    if (strict.length > 0) return strict;
+    if (entries.length > 0 && engines?.ocrEngineName) return entries;
+    return strict;
+  }, [entries, engines]);
 
   if (!open) return null;
   return (

@@ -1,8 +1,7 @@
 /** 商户侧菜单权限键，与路由一一对应 */
 export const MERCHANT_MENU_ITEMS = [
-  { key: "dashboard", href: "/", label: "工作台" },
+  { key: "dashboard", href: "/", label: "销售开单" },
   { key: "stores", href: "/stores", label: "门店管理" },
-  { key: "sales", href: "/sales", label: "销售开单" },
   { key: "inbound", href: "/inbound", label: "商品入库" },
   { key: "inventory", href: "/inventory", label: "库存管理" },
   { key: "members", href: "/members", label: "会员管理" },
@@ -16,14 +15,17 @@ export const MERCHANT_MENU_ITEMS = [
 export type MerchantMenuKey = (typeof MERCHANT_MENU_ITEMS)[number]["key"];
 
 /** 店员固定权限 */
-export const STAFF_PERMISSIONS: MerchantMenuKey[] = ["sales", "inbound", "inventory", "orders"];
+export const STAFF_PERMISSIONS: MerchantMenuKey[] = ["dashboard", "inbound", "inventory", "orders"];
 
 /** 商户老板默认可分配的全部菜单（不含 roles 时仍可通过 settings 进入） */
 export const OWNER_DEFAULT_PERMISSIONS: MerchantMenuKey[] = MERCHANT_MENU_ITEMS.map((m) => m.key);
 
 export function filterNavByPermissions(permissions: string[]) {
   const effective =
-    permissions.length > 0 ? permissions : [...OWNER_DEFAULT_PERMISSIONS];
+    permissions.length > 0 ? [...permissions] : [...OWNER_DEFAULT_PERMISSIONS];
+  if (effective.includes("sales") && !effective.includes("dashboard")) {
+    effective.push("dashboard");
+  }
   const set = new Set(effective);
   const items = MERCHANT_MENU_ITEMS.filter((m) => {
     if (m.key === "roles") return set.has("roles") || set.has("settings");
@@ -33,7 +35,9 @@ export function filterNavByPermissions(permissions: string[]) {
 }
 
 export function canAccessPath(pathname: string, permissions: string[]): boolean {
-  const set = new Set(permissions);
+  const perms = [...permissions];
+  if (perms.includes("sales") && !perms.includes("dashboard")) perms.push("dashboard");
+  const set = new Set(perms.length > 0 ? perms : OWNER_DEFAULT_PERMISSIONS);
   if (pathname === "/" || pathname.startsWith("/?")) return set.has("dashboard");
   const item = MERCHANT_MENU_ITEMS.find((m) => m.href !== "/" && (pathname === m.href || pathname.startsWith(`${m.href}/`)));
   if (!item) return true;

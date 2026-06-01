@@ -13,12 +13,41 @@ import { isWechatLoginMessage } from "@/lib/auth/wechat-login-message";
 import { isValidCnMobile, normalizePhone } from "@/lib/auth/phone-utils";
 import { fetchWechatMpConfig, wechatMpBindPhone, wechatMpLogin } from "@/lib/auth/wechat-mp-client";
 import { AGREEMENT_WARN_TEXT } from "@/lib/legal-config";
+import "./login-screen.css";
 
 function detectMiniProgram(): boolean {
   if (typeof window === "undefined") return false;
   const w = window as unknown as { __wxjs_environment?: string };
   if (w.__wxjs_environment === "miniprogram") return true;
   return /miniProgram/i.test(navigator.userAgent || "");
+}
+
+function IconPhone() {
+  return (
+    <svg className="login-input-wrap__icon" viewBox="0 0 24 24" fill="none" aria-hidden>
+      <path
+        d="M6.6 3.4h2.2c.6 0 1 .5 1 1v1.1c0 .5-.3 1-.7 1.2l-1 .5a12 12 0 005.5 5.5l.5-1c.2-.4.7-.7 1.2-.7H16c.6 0 1 .4 1 1v2.2c0 .6-.4 1-1 1A13.6 13.6 0 013.4 4.4c0-.6.4-1 1-1z"
+        stroke="currentColor"
+        strokeWidth="1.6"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
+function IconMessage() {
+  return (
+    <svg className="login-input-wrap__icon" viewBox="0 0 24 24" fill="none" aria-hidden>
+      <path
+        d="M5 5.5h14a2 2 0 012 2v7a2 2 0 01-2 2H10l-4.5 3v-3H5a2 2 0 01-2-2v-7a2 2 0 012-2z"
+        stroke="currentColor"
+        strokeWidth="1.6"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
 }
 
 export function LoginScreen() {
@@ -270,7 +299,6 @@ export function LoginScreen() {
 
   const phoneOk = isValidCnMobile(phone);
   const codeOk = code.trim().length >= 4;
-  /** 手机号填好即可点亮「获取验证码」，点击时再校验是否勾选协议 */
   const canSendCode = phoneOk && countdown === 0 && !loading;
   const canSubmitPhone = phoneOk && codeOk && !loading;
 
@@ -320,7 +348,7 @@ export function LoginScreen() {
         return;
       }
       if (j.message) setStatusNote(j.message);
-      setCountdown(60);
+      setCountdown(59);
     } catch (e) {
       setStatusNote(e instanceof Error ? e.message : "网络错误");
     } finally {
@@ -391,52 +419,70 @@ export function LoginScreen() {
   }
 
   return (
-    <main className="flex min-h-[100dvh] flex-col bg-gradient-to-br from-slate-50 via-indigo-50/40 to-violet-50/50 pb-[max(1rem,env(safe-area-inset-bottom))] pt-[max(1rem,env(safe-area-inset-top))]">
-      <div className="mx-auto flex w-full max-w-lg flex-1 flex-col px-4 sm:px-6">
-        <header className="pt-2 text-center sm:pt-6">
-          <h1 className="text-2xl font-bold tracking-tight text-gray-900 sm:text-3xl">Voiceila</h1>
-        </header>
+    <main className="login-page">
+      <div className="login-page__bg" aria-hidden />
+      <div className="login-page__inner">
+        <aside className="login-page__hero" aria-hidden>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="/login/hero.png" alt="" className="login-page__hero-img" />
+        </aside>
 
-        <section className="mt-6 flex-1 sm:mt-8">
-          <div className="rounded-2xl border border-gray-200/90 bg-white p-5 shadow-sm sm:p-6">
-            <label className="block text-xs font-medium text-gray-500">手机号</label>
-            <input
-              inputMode="numeric"
-              autoComplete="tel"
-              maxLength={11}
-              placeholder="请输入手机号"
-              value={phone}
-              onChange={(e) => setPhone(e.target.value.replace(/\D/g, "").slice(0, 11))}
-              className="mt-1 w-full rounded-xl border border-gray-200 px-3 py-3 text-base outline-none ring-indigo-500/30 focus:border-indigo-500 focus:ring-4"
-            />
-            <p className="mt-1 text-xs text-gray-400">仅支持中国大陆 11 位手机号</p>
+        <div className="login-page__main">
+          <div className="login-card">
+            <header className="login-card__brand">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src="/login/logo.png" alt="Voiceila" className="login-card__logo" width={56} height={56} />
+              <h1 className="login-card__title">Voiceila</h1>
+              <p className="login-card__subtitle">验证手机号即可登录</p>
+            </header>
 
-            <div className="mt-4 flex gap-2">
-              <div className="min-w-0 flex-1">
-                <label className="block text-xs font-medium text-gray-500">验证码</label>
+            <div className="login-field">
+              <label className="login-field__label" htmlFor="login-phone">
+                手机号
+              </label>
+              <div className="login-input-wrap">
+                <IconPhone />
                 <input
+                  id="login-phone"
+                  className="login-input-wrap__input"
+                  inputMode="numeric"
+                  autoComplete="tel"
+                  maxLength={11}
+                  placeholder="请输入手机号"
+                  value={phone}
+                  onChange={(e) => setPhone(e.target.value.replace(/\D/g, "").slice(0, 11))}
+                />
+              </div>
+            </div>
+
+            <div className="login-field">
+              <label className="login-field__label" htmlFor="login-code">
+                验证码
+              </label>
+              <div className="login-input-wrap login-input-wrap--code">
+                <IconMessage />
+                <input
+                  id="login-code"
+                  className="login-input-wrap__input"
                   inputMode="numeric"
                   autoComplete="one-time-code"
                   maxLength={8}
                   placeholder="请输入验证码"
                   value={code}
                   onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 8))}
-                  className="mt-1 w-full rounded-xl border border-gray-200 px-3 py-3 text-base outline-none ring-indigo-500/30 focus:border-indigo-500 focus:ring-4"
                 />
-              </div>
-              <div className="flex shrink-0 flex-col justify-end">
                 <button
                   type="button"
                   disabled={!canSendCode}
                   onClick={handleSendCode}
-                  className="rounded-xl border border-indigo-200 bg-indigo-50 px-3 py-3 text-sm font-medium text-indigo-800 transition hover:bg-indigo-100 disabled:cursor-not-allowed disabled:opacity-40"
+                  className={`login-code-btn${countdown > 0 ? " login-code-btn--counting" : ""}`}
                 >
                   {countdown > 0 ? `${countdown}s` : "获取验证码"}
                 </button>
               </div>
             </div>
 
-            <label className="mt-5 flex cursor-pointer items-start gap-3 text-sm text-gray-600">
+            <label className="login-agree">
               <input
                 type="checkbox"
                 checked={agreed}
@@ -444,15 +490,14 @@ export function LoginScreen() {
                   setAgreed(e.target.checked);
                   if (e.target.checked) setAgreementWarn("");
                 }}
-                className="mt-1 h-4 w-4 shrink-0 rounded border-gray-300 text-indigo-600"
               />
-              <span className="leading-relaxed">
+              <span>
                 已阅读并同意
-                <Link href="/terms" className="text-indigo-600 underline-offset-2 hover:underline" target="_blank">
+                <Link href="/terms" target="_blank">
                   《用户协议》
                 </Link>
                 和
-                <Link href="/privacy" className="text-indigo-600 underline-offset-2 hover:underline" target="_blank">
+                <Link href="/privacy" target="_blank">
                   《隐私政策》
                 </Link>
               </span>
@@ -460,92 +505,66 @@ export function LoginScreen() {
 
             <button
               type="button"
-              disabled={!phoneOk || !codeOk || loading}
+              disabled={!canSubmitPhone}
               onClick={handlePhoneLogin}
-              className="mt-6 w-full rounded-xl bg-indigo-600 py-3.5 text-base font-semibold text-white shadow-md transition hover:bg-indigo-700 disabled:cursor-not-allowed disabled:bg-gray-300 disabled:shadow-none"
+              className="login-submit"
             >
-              {loading && !wechatPolling ? "登录中…" : "登录 / 注册"}
+              {loading && !wechatPolling ? "登录中…" : "登录/注册"}
             </button>
 
             {isMiniProgram ? (
-              <div className="mt-5 space-y-3 border-t border-gray-100 pt-5">
-                <p className="text-center text-sm text-gray-500">微信小程序登录</p>
+              <div className="login-mp-block">
+                <p>微信小程序登录</p>
                 {mpConfigured ? (
                   <>
                     <button
                       type="button"
                       disabled={mpLoading}
                       onClick={handleMiniProgramLogin}
-                      className="w-full rounded-xl border border-green-200 bg-green-50 py-3 text-sm font-medium text-green-800 disabled:opacity-40"
+                      className="login-mp-btn"
                     >
                       {mpLoading ? "处理中…" : "微信一键登录"}
                     </button>
-                    <button
-                      type="button"
-                      disabled={mpLoading}
-                      onClick={() =>
-                        void handleMiniProgramGetPhone({
-                          detail: {
-                            code: (
-                              window as unknown as { __voiceilaMpPhoneCode?: string }
-                            ).__voiceilaMpPhoneCode,
-                          },
-                        })
-                      }
-                      className="hidden"
-                      id="voiceila-mp-phone-proxy"
-                    />
-                    <p className="text-center text-xs text-gray-400">
-                      绑定手机号：在小程序原生页使用
-                      <code className="mx-1 rounded bg-gray-100 px-1">open-type=&quot;getPhoneNumber&quot;</code>
-                      ，将 code 提交至 <code className="rounded bg-gray-100 px-1">/api/auth/wechat/mp-phone</code>
-                      。环境变量：<code className="rounded bg-gray-100 px-1">WECHAT_MP_APP_ID</code>、
-                      <code className="rounded bg-gray-100 px-1">WECHAT_MP_APP_SECRET</code>
-                    </p>
+                    <button type="button" className="hidden" id="voiceila-mp-phone-proxy" />
                   </>
                 ) : (
-                  <p className="text-center text-xs text-amber-700">
-                    请在服务器 .env.local 配置 WECHAT_MP_APP_ID、WECHAT_MP_APP_SECRET 后使用小程序登录与 getPhoneNumber。
+                  <p className="login-msg login-msg--note" style={{ marginTop: 8 }}>
+                    请配置 WECHAT_MP_APP_ID、WECHAT_MP_APP_SECRET 后使用小程序登录。
                   </p>
                 )}
               </div>
             ) : (
-              <div className="mt-5 flex flex-col items-center gap-3">
-                <span className="text-sm text-gray-500">其他登录方式</span>
-                <button
-                  type="button"
-                  title="微信扫码登录"
-                  aria-label="微信扫码登录"
-                  onClick={handleOpenWechatScan}
-                  disabled={loading && !wechatPolling}
-                  className="flex h-11 w-11 items-center justify-center rounded-full border border-gray-200 bg-white shadow-sm transition hover:border-green-200 hover:bg-green-50 disabled:opacity-50"
-                >
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src="/wechat-login.svg" alt="" width={28} height={28} className="h-7 w-7 object-contain" />
-                </button>
-              </div>
+              <>
+                <div className="login-divider">其他登录方式</div>
+                <div className="login-wechat">
+                  <button
+                    type="button"
+                    title="微信扫码登录"
+                    aria-label="微信扫码登录"
+                    onClick={handleOpenWechatScan}
+                    disabled={loading && !wechatPolling}
+                    className="login-wechat__btn"
+                  >
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src="/login/wechat.png" alt="" width={28} height={28} />
+                  </button>
+                </div>
+              </>
             )}
+
             {agreementWarn ? (
-              <p className="mt-3 text-center text-sm leading-relaxed text-red-600">{agreementWarn}</p>
+              <p className="login-msg login-msg--error">{agreementWarn}</p>
             ) : null}
             {!agreementWarn && statusNote ? (
-              <p className="mt-3 text-center text-sm leading-relaxed text-gray-600">{statusNote}</p>
+              <p className="login-msg login-msg--note">{statusNote}</p>
             ) : null}
           </div>
-        </section>
+        </div>
       </div>
 
-      <div
-        style={{
-          textAlign: "center",
-          fontSize: 12,
-          color: "#666",
-          marginTop: 30,
-          paddingBottom: "max(0.5rem, env(safe-area-inset-bottom))",
-        }}
-      >
+      <footer className="login-footer">
         ©2026-现在 zhihongxuan.com 版权所有 沪ICP备2026020917号
-      </div>
+      </footer>
     </main>
   );
 }

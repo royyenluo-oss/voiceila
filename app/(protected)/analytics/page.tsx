@@ -51,6 +51,8 @@ export default function AnalyticsPage() {
   const [memberTotal, setMemberTotal] = useState(0);
   const [salesSum, setSalesSum] = useState(0);
   const [salesCount, setSalesCount] = useState(0);
+  const [todaySalesSum, setTodaySalesSum] = useState(0);
+  const [todaySalesQty, setTodaySalesQty] = useState(0);
   const [invQty, setInvQty] = useState(0);
   const [invCost, setInvCost] = useState(0);
   const [topProducts, setTopProducts] = useState<{ name: string; qty: number; code: string }[]>([]);
@@ -65,10 +67,17 @@ export default function AnalyticsPage() {
     return d.toISOString();
   }, [range]);
 
+  const todayStart = useMemo(() => {
+    const d = new Date();
+    d.setHours(0, 0, 0, 0);
+    return d.toISOString();
+  }, []);
+
   const load = useCallback(async () => {
     if (!storeId) return;
     setLoading(true);
     const sid = storeId;
+    const BATCH = 400;
 
     let mNewQ = supabase.from("members").select("id", { count: "exact", head: true }).gte("created_at", since).eq("store_id", sid);
     let mTotQ = supabase.from("members").select("id", { count: "exact", head: true }).eq("store_id", sid);
@@ -87,6 +96,27 @@ export default function AnalyticsPage() {
     setSalesSum(sSum);
     setSalesCount(sr.length);
     setStoreRank(storeName ? [{ name: storeName, amt: sSum }] : []);
+
+    const { data: todayOrders } = await supabase
+      .from("sales_orders")
+      .select("id,total_amount")
+      .eq("order_kind", "sale")
+      .eq("store_id", sid)
+      .gte("created_at", todayStart);
+    const todayOrdList = (todayOrders as { id: string; total_amount: number }[]) ?? [];
+    setTodaySalesSum(todayOrdList.reduce((a, r) => a + Number(r.total_amount), 0));
+    const todayIds = todayOrdList.map((o) => o.id);
+    let todayQty = 0;
+    for (let i = 0; i < todayIds.length; i += BATCH) {
+      const chunk = todayIds.slice(i, i + BATCH);
+      if (!chunk.length) break;
+      const { data: tLines } = await supabase
+        .from("sales_order_items")
+        .select("quantity")
+        .in("order_id", chunk);
+      todayQty += ((tLines as { quantity: number }[]) ?? []).reduce((a, l) => a + l.quantity, 0);
+    }
+    setTodaySalesQty(todayQty);
 
     const { data: invs } = await supabase
       .from("inventory_items")
@@ -124,7 +154,6 @@ export default function AnalyticsPage() {
     const orderIds = ((ordList as { id: string }[]) ?? []).map((o) => o.id);
     type LineAgg = { inventory_item_id: string | null; quantity: number; line_total: number; product_code?: string };
     const saleLines: LineAgg[] = [];
-    const BATCH = 400;
     for (let i = 0; i < orderIds.length; i += BATCH) {
       const chunk = orderIds.slice(i, i + BATCH);
       if (!chunk.length) break;
@@ -227,7 +256,7 @@ export default function AnalyticsPage() {
     );
 
     setLoading(false);
-  }, [storeId, storeName, since, supabase, range]);
+  }, [storeId, storeName, since, todayStart, supabase, range]);
 
   useEffect(() => {
     queueMicrotask(() => {
@@ -307,8 +336,11 @@ export default function AnalyticsPage() {
         </section>
         <section className="rounded-xl border border-gray-200 p-4">
           <h3 className="font-semibold text-gray-800">销售概览</h3>
-          <p className="mt-2 text-sm">销售额：¥{salesSum.toFixed(2)}</p>
-          <p className="text-sm">订单数：{salesCount}</p>
+          <p className="mt-2 text-sm font-medium text-indigo-700">
+            今日销售额：¥{todaySalesSum.toFixed(2)} · 今日销量：{todaySalesQty} 件
+          </p>
+          <p className="mt-1 text-sm">近{range}天销售额：¥{salesSum.toFixed(2)}</p>
+          <p className="text-sm">近{range}天订单数：{salesCount}</p>
         </section>
         <section className="rounded-xl border border-gray-200 p-4">
           <h3 className="font-semibold text-gray-800">库存概览</h3>

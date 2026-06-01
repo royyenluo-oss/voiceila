@@ -50,7 +50,7 @@ export async function POST(req: NextRequest) {
       timeoutMs: 90_000,
     });
     const llm = parseOcrTagJsonFromModelText(modelRaw);
-    const data = mergeOcrTagResult(llm, ocrText);
+    const data = mergeOcrTagResult(llm, ocrText, modelRaw);
     const log = buildOcrTagDebug({
       step: "reparse-ocr-tag",
       model: engines.llm.model_name,

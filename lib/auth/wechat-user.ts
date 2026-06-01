@@ -1,5 +1,6 @@
 import { randomUUID } from "crypto";
 import type { Pool } from "pg";
+import { resolveCanonicalUserId } from "@/lib/auth/account-link";
 
 export type WechatUserResolve = {
   userId: string;
@@ -18,8 +19,9 @@ export async function resolveWechatUserId(pool: Pool, openid: string, nickname: 
     [openid]
   );
   if (merchantR.rows[0]) {
-    const userId = merchantR.rows[0].owner_user_id;
+    let userId = merchantR.rows[0].owner_user_id;
     await upsertWechatUser(pool, userId, openid, nickname);
+    userId = await resolveCanonicalUserId(pool, userId);
     return { userId, isReturningMerchant: true };
   }
 
@@ -28,14 +30,21 @@ export async function resolveWechatUserId(pool: Pool, openid: string, nickname: 
     [openid]
   );
   if (wxR.rows[0]) {
-    const userId = wxR.rows[0].user_id;
+    let userId = wxR.rows[0].user_id;
     await upsertWechatUser(pool, userId, openid, nickname);
-    return { userId, isReturningMerchant: false };
+    userId = await resolveCanonicalUserId(pool, userId);
+    const isReturning = Boolean(await getMerchantByOwnerQuick(pool, userId));
+    return { userId, isReturningMerchant: isReturning };
   }
 
   const userId = randomUUID();
   await upsertWechatUser(pool, userId, openid, nickname);
   return { userId, isReturningMerchant: false };
+}
+
+async function getMerchantByOwnerQuick(pool: Pool, ownerUserId: string): Promise<boolean> {
+  const r = await pool.query(`SELECT 1 FROM merchants WHERE owner_user_id = $1::uuid LIMIT 1`, [ownerUserId]);
+  return (r.rowCount ?? 0) > 0;
 }
 
 async function upsertWechatUser(pool: Pool, userId: string, openid: string, nickname: string) {

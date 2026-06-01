@@ -8,6 +8,7 @@ type Merchant = {
   shop_name: string;
   contact_name: string;
   contact_phone: string;
+  bound_phone?: string | null;
   address: string;
   status: string;
   login_count: number;
@@ -101,7 +102,7 @@ export default function AdminMerchantsPage() {
               <th className="px-2 py-2">连锁</th>
               <th className="px-2 py-2">城市</th>
               <th className="px-2 py-2">注册人</th>
-              <th className="px-2 py-2">手机</th>
+              <th className="px-2 py-2">绑定手机</th>
               <th className="px-2 py-2">注册日</th>
               <th className="px-2 py-2">库存</th>
               <th className="px-2 py-2">总成本</th>
@@ -117,7 +118,7 @@ export default function AdminMerchantsPage() {
                 <td className="px-2 py-2">{m.is_chain ? "连锁" : "单店"}</td>
                 <td className="px-2 py-2">{m.cities || "—"}</td>
                 <td className="px-2 py-2">{m.contact_name || "—"}</td>
-                <td className="px-2 py-2">{m.contact_phone || "—"}</td>
+                <td className="px-2 py-2">{m.bound_phone || m.contact_phone || "—"}</td>
                 <td className="px-2 py-2">{new Date(m.created_at).toLocaleDateString("zh-CN")}</td>
                 <td className="px-2 py-2">{m.total_stock}</td>
                 <td className="px-2 py-2">{Number(m.total_cost).toFixed(2)}</td>

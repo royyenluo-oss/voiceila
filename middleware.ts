@@ -7,7 +7,6 @@ const MERCHANT_PROTECTED = [
   "/",
   "/store-select",
   "/stores",
-  "/sales",
   "/inbound",
   "/inventory",
   "/members",
@@ -77,6 +76,12 @@ export function middleware(request: NextRequest) {
   if (pathname === "/merchants") {
     const url = request.nextUrl.clone();
     url.pathname = isAdminLoggedIn(request) ? "/admin/merchants" : "/";
+    return NextResponse.redirect(url);
+  }
+
+  if (pathname === "/sales" || pathname.startsWith("/sales/")) {
+    const url = request.nextUrl.clone();
+    url.pathname = "/";
     return NextResponse.redirect(url);
   }
 

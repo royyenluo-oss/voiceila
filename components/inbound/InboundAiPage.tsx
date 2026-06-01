@@ -362,6 +362,7 @@ export function InboundAiPage() {
             next.dictFields.color = sanitizeColorField(String(patch.dictFields.color));
           }
           syncLineLegacyFromDict(next);
+          syncLineLegacyFromDict(next);
         }
         if (patch.color !== undefined) next.color = sanitizeColorField(patch.color);
         return next;
@@ -563,33 +564,46 @@ export function InboundAiPage() {
                 </button>
               </div>
               <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-3">
-                {sortedDict.map((cfg) => (
-                  <ComboboxField
-                    key={cfg.field_key}
-                    id={`${line.rowId}-${cfg.field_key}`}
-                    label={cfg.field_label}
-                    value={String(line.dictFields[cfg.field_key] ?? "")}
-                    optionPool={cfg.option_pool}
-                    dataType={cfg.data_type}
-                    onChange={(v) =>
-                      updateLine(line.rowId, { dictFields: { ...line.dictFields, [cfg.field_key]: v } })
+                {sortedDict.map((cfg) => {
+                  if (cfg.data_type === "image" || cfg.field_key === "image") return null;
+                  const val = String(line.dictFields[cfg.field_key] ?? "");
+                  const onDict = (v: string) => {
+                    const patch: Partial<InboundLineDraft> = {
+                      dictFields: { ...line.dictFields, [cfg.field_key]: v },
+                    };
+                    if (cfg.field_key === "barcode") patch.barcode = v.trim();
+                    if (cfg.field_key === "cost_price") patch.costPrice = Number(v.replace(/,/g, "")) || 0;
+                    if (cfg.field_key === "sale_price") patch.salePrice = Number(v.replace(/,/g, "")) || 0;
+                    if (cfg.field_key === "member_sale_price") {
+                      patch.memberSalePrice = Number(v.replace(/,/g, "")) || 0;
                     }
-                  />
-                ))}
-              </div>
-              <div className="mt-3 grid gap-3 sm:grid-cols-2">
-                <label className="text-xs text-gray-600">
-                  条码
-                  <input
-                    value={line.barcode || String(line.dictFields.barcode ?? "")}
-                    onChange={(e) => {
-                      const v = e.target.value.trim();
-                      updateLine(line.rowId, { barcode: v, dictFields: { ...line.dictFields, barcode: v } });
-                    }}
-                    className="mt-0.5 w-full rounded border px-2 py-1 text-sm font-mono"
-                    placeholder="吊牌条形码"
-                  />
-                </label>
+                    updateLine(line.rowId, patch);
+                  };
+                  if (cfg.control_type === "input" || cfg.field_key === "barcode") {
+                    return (
+                      <label key={cfg.field_key} className="block text-xs text-gray-600">
+                        {cfg.field_label}
+                        <input
+                          value={cfg.field_key === "barcode" ? line.barcode || val : val}
+                          onChange={(e) => onDict(e.target.value)}
+                          inputMode={cfg.data_type === "number" ? "decimal" : "text"}
+                          className="mt-1 w-full rounded-lg border border-gray-300 px-2 py-1.5 text-sm font-mono"
+                        />
+                      </label>
+                    );
+                  }
+                  return (
+                    <ComboboxField
+                      key={cfg.field_key}
+                      id={`${line.rowId}-${cfg.field_key}`}
+                      label={cfg.field_label}
+                      value={val}
+                      optionPool={cfg.option_pool}
+                      dataType={cfg.data_type === "number" ? "number" : "text"}
+                      onChange={onDict}
+                    />
+                  );
+                })}
               </div>
               <div className="mt-3">
                 <p className="text-xs font-medium text-gray-600">商品图片（最多 9 张，可选）</p>

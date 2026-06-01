@@ -60,7 +60,7 @@ export async function POST(req: NextRequest) {
         timeoutMs: 90_000,
       });
       llmParsed = parseOcrTagJsonFromModelText(modelRaw);
-      data = mergeOcrTagResult(llmParsed, ocrText);
+      data = mergeOcrTagResult(llmParsed, ocrText, modelRaw);
     } catch {
       ruleFallback = true;
       const rules = parseTagFieldsFromOcrText(ocrText);
@@ -74,7 +74,8 @@ export async function POST(req: NextRequest) {
           category: "服饰",
           barcode: rules.barcode ?? "",
         },
-        ocrText
+        ocrText,
+        modelRaw
       );
     }
 

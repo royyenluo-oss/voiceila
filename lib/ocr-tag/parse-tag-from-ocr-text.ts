@@ -142,12 +142,29 @@ function extractBarcodeFromText(full: string): string {
   for (const line of lines) {
     const v = pickLineValue(line, ["条形码", "条码", "EAN", "ean", "UPC", "barcode", "BARCODE"]);
     if (v) {
-      const digits = v.replace(/\D/g, "");
-      if (digits.length >= 8) return digits;
+      const alnum = v.replace(/[^A-Za-z0-9\-]/g, "");
+      if (alnum.length >= 8) return alnum;
     }
+  }
+  const inline = full.match(/(?:条码|条形码|EAN|UPC|barcode)[:：\s]*([A-Za-z0-9\-]{8,24})/i);
+  if (inline?.[1]) {
+    const alnum = inline[1].replace(/[^A-Za-z0-9]/g, "");
+    if (alnum.length >= 8) return alnum;
   }
   const ean = full.match(/\b(69\d{11}|\d{13}|\d{12}|\d{8})\b/);
   if (ean?.[1]) return ean[1];
+  const tokens = full.match(/\b[A-Za-z0-9]{10,20}\b/g) ?? [];
+  for (const tok of tokens) {
+    if (/[A-Za-z]/.test(tok) && /\d/.test(tok)) {
+      const alnum = tok.replace(/[^A-Za-z0-9]/g, "");
+      if (alnum.length >= 10) return alnum;
+    }
+  }
+  const code128 = full.match(/\b([A-Za-z]{1,4}\d{6,14}[A-Za-z0-9\-]{0,8}|\d{4,}[A-Za-z]\d{6,}[A-Za-z0-9]*)\b/);
+  if (code128?.[1]) {
+    const alnum = code128[1].replace(/[^A-Za-z0-9]/g, "");
+    if (alnum.length >= 8) return alnum;
+  }
   return "";
 }
 

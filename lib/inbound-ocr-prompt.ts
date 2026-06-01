@@ -9,7 +9,8 @@ export const INBOUND_OCR_SYSTEM_PROMPT = `你是服装吊牌结构化提取专�
 3. 新增条码提取：识别吊牌条码/条形码数字，提取条码字段
 4. 字段：固定提取货号(SKU)、品名、颜色、尺码、吊牌价、类目、条码；禁止提取检验/执行标准/电话等；输出标准JSON无多余字符
 
-只允许以下 7 个键（字符串）：{"sku":"","name":"","color":"","size":"","price":"","category":"","barcode":""}`;
+只允许以下 7 个英文键（字符串，勿用中文键名）：{"sku":"","name":"","color":"","size":"","price":"","category":"","barcode":""}
+其中 sku=货号、name=品名、price=吊牌价纯数字、category=类目、barcode=条形码（可含字母数字，如 Code128）`;
 
 /**
  * 默认 User 提示词模板；{ocr} 替换为 OCR 文本

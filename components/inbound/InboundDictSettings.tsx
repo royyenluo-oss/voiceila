@@ -8,6 +8,8 @@ import {
   importDictJson,
   sortDictItems,
   stringifyOptionPool,
+  type InboundDictControlType,
+  type InboundDictDataType,
   type InboundFieldDictItem,
 } from "@/lib/inbound-field-dict";
 import { loadInboundFieldDict, saveInboundFieldDict } from "@/lib/inbound-dict-db";
@@ -85,7 +87,7 @@ export function InboundDictSettings() {
         sort_order: prev.length + 1,
         field_key: key,
         field_label: "新字段",
-        control_type: "combobox",
+        control_type: "input",
         default_value: "",
         option_pool: "",
         data_type: "text",
@@ -180,32 +182,49 @@ export function InboundDictSettings() {
                       className="w-28 rounded border px-1 py-0.5 text-xs"
                     />
                   </td>
-                  <td className="p-2 text-xs">可录入选框</td>
+                  <td className="p-2">
+                    <select
+                      value={row.control_type}
+                      disabled={row.field_key === "barcode" || row.field_key === "image"}
+                      onChange={(e) =>
+                        updateItem(index, { control_type: e.target.value as InboundDictControlType })
+                      }
+                      className="rounded border px-1 py-0.5 text-xs"
+                    >
+                      <option value="combobox">可录入选框</option>
+                      <option value="input">输入框</option>
+                      <option value="image">图片</option>
+                    </select>
+                  </td>
                   <td className="p-2">
                     <input
                       value={row.default_value}
+                      disabled={row.data_type === "image"}
                       onChange={(e) => updateItem(index, { default_value: e.target.value })}
-                      className="w-20 rounded border px-1 py-0.5 text-xs"
+                      className="w-20 rounded border px-1 py-0.5 text-xs disabled:bg-gray-100"
                     />
                   </td>
                   <td className="p-2">
                     <input
                       value={row.option_pool}
+                      disabled={row.control_type !== "combobox"}
                       onChange={(e) => updateItem(index, { option_pool: e.target.value })}
-                      className="min-w-[160px] rounded border px-1 py-0.5 text-xs"
+                      className="min-w-[160px] rounded border px-1 py-0.5 text-xs disabled:bg-gray-100"
                       placeholder="逗号分隔"
                     />
                   </td>
                   <td className="p-2">
                     <select
                       value={row.data_type}
+                      disabled={row.field_key === "image" || row.field_key === "barcode"}
                       onChange={(e) =>
-                        updateItem(index, { data_type: e.target.value === "number" ? "number" : "text" })
+                        updateItem(index, { data_type: e.target.value as InboundDictDataType })
                       }
-                      className="rounded border px-1 py-0.5 text-xs"
+                      className="rounded border px-1 py-0.5 text-xs disabled:bg-gray-100"
                     >
                       <option value="text">文本</option>
                       <option value="number">数字</option>
+                      <option value="image">图片</option>
                     </select>
                   </td>
                   <td className="p-2">

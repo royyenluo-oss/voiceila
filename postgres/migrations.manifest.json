@@ -3,6 +3,8 @@
   "migrations": [
     "phone-login-migration.sql",
     "inbound-field-dict-migration.sql",
+    "inbound-field-dict-types-migration.sql",
+    "seed-inbound-dict-11-defaults.sql",
     "merchant-ai-migration.sql",
     "tencent-cloud-upgrade.sql",
     "rbac-admin-split-migration.sql",

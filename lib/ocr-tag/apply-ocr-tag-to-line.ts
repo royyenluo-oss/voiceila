@@ -100,6 +100,9 @@ export function buildInboundLinePatchFromOcrTag(
 
   const poolFor = (key: string) => dictConfig?.find((c) => c.field_key === key)?.option_pool ?? "";
 
+  const sizeText = tag.size.trim();
+  const saleNum = parsePriceToNumber(tag.price);
+
   const dictFields: Record<string, string> = {
     sku: pickPoolValue(poolFor("sku"), tag.sku),
     name: pickPoolValue(poolFor("name"), name),
@@ -107,10 +110,16 @@ export function buildInboundLinePatchFromOcrTag(
     color: pickPoolValue(poolFor("color"), sanitizeColorField(tag.color)),
     category: pickPoolValue(poolFor("category"), category),
     barcode: pickPoolValue(poolFor("barcode"), tag.barcode),
+    size: pickPoolValue(poolFor("size"), sizeText),
+    sale_price: pickPoolValue(poolFor("sale_price"), saleNum > 0 ? String(saleNum) : ""),
   };
 
   const barcodeRaw = (dictFields.barcode ?? tag.barcode).trim();
   const barcode = barcodeRaw.replace(/\s/g, "");
+
+  const costFromDict = dictFields.cost_price?.trim();
+  const saleFromDict = dictFields.sale_price?.trim();
+  const memberFromDict = dictFields.member_sale_price?.trim();
 
   return {
     dictFields,
@@ -121,7 +130,9 @@ export function buildInboundLinePatchFromOcrTag(
     barcode,
     barcodes: barcode ? [barcode] : [],
     sizeQty,
-    salePrice: parsePriceToNumber(tag.price),
+    costPrice: costFromDict ? parsePriceToNumber(costFromDict) : 0,
+    salePrice: saleFromDict ? parsePriceToNumber(saleFromDict) : saleNum,
+    memberSalePrice: memberFromDict ? parsePriceToNumber(memberFromDict) : 0,
     productTypeId: matchProductTypeId(productTypes, dictFields.category || category, defaultTypeId),
   };
 }

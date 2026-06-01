@@ -15,6 +15,11 @@ export async function GET(req: NextRequest) {
       m.shop_name,
       m.contact_name,
       m.contact_phone,
+      COALESCE(
+        (SELECT pa.phone FROM phone_accounts pa WHERE pa.id = m.owner_user_id LIMIT 1),
+        (SELECT wu.bound_phone FROM wechat_users wu WHERE wu.user_id = m.owner_user_id LIMIT 1),
+        m.contact_phone
+      ) AS bound_phone,
       m.address,
       m.status,
       m.login_count,

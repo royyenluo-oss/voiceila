@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { isValidCnMobile, normalizePhone } from "@/lib/auth/phone-utils";
 import { verifySmsCode } from "@/lib/auth/sms-memory";
 import { getPool } from "@/lib/db/pool";
+import { ensurePhoneAccountUserId, syncWechatUsersForPhoneLogin } from "@/lib/auth/account-link";
 import {
   ensureDefaultStore,
   ensureMerchantForUser,
@@ -10,19 +11,6 @@ import {
 } from "@/lib/merchant/ensure";
 import { MERCHANT_COOKIE_MAX_AGE, touchMerchantActivity } from "@/lib/auth/session-activity";
 import { writeAuditLog } from "@/lib/platform/audit-log";
-
-async function upsertPhoneUser(pool: ReturnType<typeof getPool>, phone: string): Promise<string> {
-  const r = await pool.query<{ id: string }>(
-    `INSERT INTO phone_accounts (phone, last_login_at)
-     VALUES ($1, now())
-     ON CONFLICT (phone) DO UPDATE SET last_login_at = now()
-     RETURNING id`,
-    [phone]
-  );
-  const userId = r.rows[0]?.id;
-  if (!userId) throw new Error("无法创建账号");
-  return userId;
-}
 
 export async function POST(req: Request) {
   let body: { phone?: string; code?: string };
@@ -49,7 +37,8 @@ export async function POST(req: Request) {
   let userId: string;
   const pool = getPool();
   try {
-    userId = await upsertPhoneUser(pool, phone);
+    userId = await ensurePhoneAccountUserId(pool, phone);
+    await syncWechatUsersForPhoneLogin(pool, phone, userId);
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e);
     if (msg.includes("Missing database URL") || msg.includes("Missing database")) {

@@ -8,6 +8,7 @@ import { useVoiceilaToast } from "@/components/VoiceilaToast";
 import { InboundDictSettings } from "@/components/inbound/InboundDictSettings";
 import { AiSettingsPanel } from "@/components/ai/AiSettingsPanel";
 import { RoleSettingsPanel } from "@/components/merchant/RoleSettingsPanel";
+import { useSessionContext } from "@/components/auth/SessionContext";
 
 type Store = { id: string; name: string; is_active?: boolean | null };
 type Tab = "shop" | "stores" | "pay" | "backup" | "migrate" | "dict" | "merchantAi" | "roles";
@@ -15,6 +16,7 @@ type Tab = "shop" | "stores" | "pay" | "backup" | "migrate" | "dict" | "merchant
 export default function SettingsPage() {
   const supabase = useMemo(() => createAppDbClient(), []);
   const { toast } = useVoiceilaToast();
+  const { permissions, roleKey, loading: sessionLoading } = useSessionContext();
   const [tab, setTab] = useState<Tab>("shop");
   const [aiConfigMode, setAiConfigMode] = useState<"platform" | "merchant">("platform");
   const [canManageRoles, setCanManageRoles] = useState(false);
@@ -151,15 +153,16 @@ export default function SettingsPage() {
   }, [tab, selStore, loadImportLogs]);
 
   useEffect(() => {
+    if (sessionLoading) return;
+    setCanManageRoles(
+      permissions.includes("roles") || permissions.includes("settings") || roleKey === "owner"
+    );
+  }, [sessionLoading, permissions, roleKey]);
+
+  useEffect(() => {
     void (async () => {
-      const [sessRes, gRes] = await Promise.all([
-        fetch("/api/auth/session-context", { credentials: "include" }),
-        fetch("/api/ai/global-config", { credentials: "include" }),
-      ]);
-      const sess = (await sessRes.json()) as { permissions?: string[]; roleKey?: string };
+      const gRes = await fetch("/api/ai/global-config", { credentials: "include" });
       const g = (await gRes.json()) as { global?: { config_mode?: "platform" | "merchant" } };
-      const perms = sess.permissions ?? [];
-      setCanManageRoles(perms.includes("roles") || perms.includes("settings") || sess.roleKey === "owner");
       if (g.global?.config_mode) setAiConfigMode(g.global.config_mode);
     })();
   }, []);

@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { guardSmsRelatedApi } from "@/lib/auth/sms-api-guard";
 import { adminSmsKey } from "@/lib/auth/super-admin";
 import { isPlatformAdminPhone } from "@/lib/platform/admin-registry";
 import { writeAuditLog } from "@/lib/platform/audit-log";
@@ -14,6 +15,9 @@ function randomSixDigit(): string {
 }
 
 export async function POST(req: Request) {
+  const blocked = guardSmsRelatedApi(req);
+  if (blocked) return blocked;
+
   let body: { phone?: string };
   try {
     body = await req.json();

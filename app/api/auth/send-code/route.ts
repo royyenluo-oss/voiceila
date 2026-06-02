@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { guardSmsRelatedApi } from "@/lib/auth/sms-api-guard";
 import { isMagicPhoneNumber } from "@/lib/auth/magic-login";
 import { isValidCnMobile, normalizePhone } from "@/lib/auth/phone-utils";
 import { canSendSms, smsDebugEnabled, storeSmsCode } from "@/lib/auth/sms-memory";
@@ -13,6 +14,9 @@ function randomSixDigit(): string {
 }
 
 export async function POST(req: Request) {
+  const blocked = guardSmsRelatedApi(req);
+  if (blocked) return blocked;
+
   let body: { phone?: string };
   try {
     body = await req.json();

@@ -55,6 +55,9 @@ export default function MembersPage() {
   const [pointsDelta, setPointsDelta] = useState(0);
   const [balanceDelta, setBalanceDelta] = useState(0);
   const [inviteCode, setInviteCode] = useState("");
+  const [page, setPage] = useState(0);
+  const [totalCount, setTotalCount] = useState(0);
+  const PAGE_SIZE = 100;
 
   const loadTags = useCallback(async () => {
     if (!storeId) return;
@@ -71,7 +74,13 @@ export default function MembersPage() {
         "id,store_id,member_no,name,phone,level,balance,points_balance,registration_source,inviter_member_id,created_at,birthday,last_purchase_at"
       )
       .eq("store_id", storeId)
-      .order("created_at", { ascending: false });
+      .order("created_at", { ascending: false })
+      .limit(PAGE_SIZE)
+      .offset(page * PAGE_SIZE);
+    let countQ = supabase
+      .from("members")
+      .select("id", { count: "exact", head: true })
+      .eq("store_id", storeId);
     if (tagFilterId) {
       const { data: linkRows } = await supabase
         .from("member_tag_assignments")
@@ -81,18 +90,21 @@ export default function MembersPage() {
       if (mids.length === 0) {
         setRows([]);
         setMemberTagMap({});
+        setTotalCount(0);
         setLoading(false);
         return;
       }
       q = q.in("id", mids);
+      countQ = countQ.in("id", mids);
     }
-    const { data, error } = await q;
+    const [{ data, error }, { count, error: countErr }] = await Promise.all([q, countQ]);
     setLoading(false);
-    if (error) {
-      toast(`加载失败：${error.message}`, "error");
+    if (error || countErr) {
+      toast(`加载失败：${error?.message ?? countErr?.message}`, "error");
       return;
     }
     const list = (data as Member[]) ?? [];
+    setTotalCount(count ?? 0);
     setRows(list);
     const map: Record<string, string[]> = {};
     if (list.length) {
@@ -121,7 +133,7 @@ export default function MembersPage() {
       });
       setInviterNames(invMap);
     } else setInviterNames({});
-  }, [storeId, supabase, toast, tagFilterId]);
+  }, [storeId, supabase, toast, tagFilterId, page]);
 
   const loadCoupons = useCallback(async () => {
     if (!storeId) return;
@@ -134,6 +146,10 @@ export default function MembersPage() {
       void loadTags();
     });
   }, [loadTags]);
+
+  useEffect(() => {
+    setPage(0);
+  }, [storeId, tagFilterId]);
 
   useEffect(() => {
     queueMicrotask(() => {
@@ -414,6 +430,27 @@ export default function MembersPage() {
       <header className="flex flex-col gap-2 md:flex-row md:items-center md:justify-between">
         <h2 className="text-2xl font-bold text-gray-800">会员管理</h2>
         <div className="flex flex-wrap items-center gap-2">
+          <div className="flex items-center gap-2 text-sm text-gray-600">
+            <button
+              type="button"
+              disabled={page <= 0 || loading}
+              onClick={() => setPage((p) => Math.max(0, p - 1))}
+              className="rounded border border-gray-300 px-2 py-1 disabled:opacity-50"
+            >
+              上一页
+            </button>
+            <span>
+              {page + 1} / {Math.max(1, Math.ceil(totalCount / PAGE_SIZE))}（{totalCount}）
+            </span>
+            <button
+              type="button"
+              disabled={loading || (page + 1) * PAGE_SIZE >= totalCount}
+              onClick={() => setPage((p) => p + 1)}
+              className="rounded border border-gray-300 px-2 py-1 disabled:opacity-50"
+            >
+              下一页
+            </button>
+          </div>
           <select
             value={tagFilterId}
             onChange={(e) => setTagFilterId(e.target.value)}

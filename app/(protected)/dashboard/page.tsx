@@ -2,6 +2,6 @@
 
 import SalesPage from "@/components/sales/SalesPage";
 
-export default function HomePage() {
+export default function SalesDashboardPage() {
   return <SalesPage />;
 }

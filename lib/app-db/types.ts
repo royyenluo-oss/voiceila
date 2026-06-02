@@ -23,6 +23,7 @@ export type DbRequest = {
   filters: DbFilter[];
   orderBy: { column: string; ascending: boolean }[];
   limit?: number;
+  offset?: number;
   resultMode?: "single" | "maybeSingle";
   returningColumns?: string | null;
   insertRows?: Record<string, unknown>[];

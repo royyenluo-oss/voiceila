@@ -1,0 +1,296 @@
+import type { Pool } from "pg";
+import type { DbFilter, DbRequest } from "./types";
+
+export type TenantContext = {
+  userId: string;
+  merchantId: string | null;
+  storeIds: string[];
+};
+
+const g = globalThis as unknown as {
+  __voiceilaTenantCache?: Map<string, { at: number; ctx: TenantContext }>;
+};
+
+const CACHE_MS = 30_000;
+
+const DENY_MERCHANT_TABLES = new Set([
+  "platform_admin_phones",
+  "ai_provider",
+  "ai_global_config",
+]);
+
+const OWNER_USER_TABLES: Record<string, "owner_user_id" | "user_id"> = {
+  stores: "owner_user_id",
+  merchants: "owner_user_id",
+  business_profiles: "owner_user_id",
+  wechat_users: "user_id",
+};
+
+const MERCHANT_ID_TABLES = new Set(["merchant_roles", "merchant_user_roles", "merchant_ai_config"]);
+
+const STORE_ID_TABLES = new Set([
+  "product_types",
+  "inventory_items",
+  "inbound_items",
+  "inbound_tasks",
+  "inbound_field_dict",
+  "stocktake_tasks",
+  "stocktake_records",
+  "members",
+  "coupons",
+  "sales_orders",
+  "sales_order_items",
+  "store_settings",
+  "stock_adjustments",
+  "member_transactions",
+  "store_invite_codes",
+  "member_coupons",
+  "member_activity_logs",
+  "product_color_options",
+  "product_size_options",
+  "sales_drafts",
+  "stock_take_orders",
+  "stock_take_lines",
+  "member_tags",
+  "inventory_batches",
+  "import_logs",
+  "product_images",
+  "ocr_recognition_logs",
+]);
+
+async function loadTenantContext(pool: Pool, userId: string): Promise<TenantContext> {
+  const now = Date.now();
+  const cache = g.__voiceilaTenantCache ?? new Map();
+  g.__voiceilaTenantCache = cache;
+  const hit = cache.get(userId);
+  if (hit && now - hit.at < CACHE_MS) return hit.ctx;
+
+  const storesR = await pool.query<{ id: string }>(
+    `SELECT id FROM stores WHERE owner_user_id = $1::uuid`,
+    [userId]
+  );
+  const merchantR = await pool.query<{ id: string }>(
+    `SELECT id FROM merchants WHERE owner_user_id = $1::uuid LIMIT 1`,
+    [userId]
+  );
+  const ctx: TenantContext = {
+    userId,
+    merchantId: merchantR.rows[0]?.id ?? null,
+    storeIds: storesR.rows.map((r) => r.id),
+  };
+  cache.set(userId, { at: now, ctx });
+  return ctx;
+}
+
+function filterEqValue(filters: DbFilter[], column: string): unknown | undefined {
+  for (const f of filters) {
+    if (f.kind === "eq" && f.column === column) return f.value;
+  }
+  return undefined;
+}
+
+function filterInValues(filters: DbFilter[], column: string): unknown[] | undefined {
+  for (const f of filters) {
+    if (f.kind === "in" && f.column === column) return f.values;
+  }
+  return undefined;
+}
+
+function assertUuidInSet(value: unknown, allowed: string[], label: string) {
+  const id = String(value ?? "");
+  if (!allowed.includes(id)) {
+    throw new Error(`无权访问该${label}`);
+  }
+}
+
+function assertAllInSet(values: unknown[], allowed: string[], label: string) {
+  for (const v of values) {
+    assertUuidInSet(v, allowed, label);
+  }
+}
+
+function injectStoreScope(filters: DbFilter[], storeIds: string[]): DbFilter[] {
+  if (storeIds.length === 0) {
+    return [{ kind: "eq", column: "store_id", value: "00000000-0000-0000-0000-000000000000" }];
+  }
+  if (storeIds.length === 1) {
+    return [{ kind: "eq", column: "store_id", value: storeIds[0] }, ...filters];
+  }
+  return [{ kind: "in", column: "store_id", values: [...storeIds] }, ...filters];
+}
+
+function injectOwnerFilter(filters: DbFilter[], column: string, userId: string): DbFilter[] {
+  const rest = filters.filter((f) => !(f.kind === "eq" && f.column === column));
+  return [{ kind: "eq", column, value: userId }, ...rest];
+}
+
+function hasStoreFilter(filters: DbFilter[]): boolean {
+  return (
+    filters.some((f) => f.kind === "eq" && f.column === "store_id") ||
+    filters.some((f) => f.kind === "in" && f.column === "store_id")
+  );
+}
+
+function validateStoreFilters(filters: DbFilter[], storeIds: string[]) {
+  const eq = filterEqValue(filters, "store_id");
+  if (eq !== undefined) {
+    assertUuidInSet(eq, storeIds, "门店");
+    return;
+  }
+  const ins = filterInValues(filters, "store_id");
+  if (ins !== undefined) {
+    assertAllInSet(ins, storeIds, "门店");
+  }
+}
+
+function validateRowsStoreId(rows: Record<string, unknown>[] | undefined, storeIds: string[]) {
+  if (!rows?.length) return;
+  for (const row of rows) {
+    if ("store_id" in row && row.store_id != null) {
+      assertUuidInSet(row.store_id, storeIds, "门店");
+    }
+  }
+}
+
+function validatePatchStoreId(patch: Record<string, unknown> | undefined, storeIds: string[]) {
+  if (patch && "store_id" in patch && patch.store_id != null) {
+    assertUuidInSet(patch.store_id, storeIds, "门店");
+  }
+}
+
+async function assertMemberTagAssignmentScope(
+  pool: Pool,
+  req: DbRequest,
+  storeIds: string[]
+): Promise<void> {
+  if (storeIds.length === 0) throw new Error("当前账号无门店");
+
+  const tagId = filterEqValue(req.filters, "tag_id");
+  const memberId = filterEqValue(req.filters, "member_id");
+
+  if (req.insertRows?.length) {
+    for (const row of req.insertRows) {
+      if (row.tag_id) {
+        const r = await pool.query(`SELECT store_id FROM member_tags WHERE id = $1::uuid`, [row.tag_id]);
+        if (!r.rows[0]) throw new Error("标签不存在");
+        assertUuidInSet(r.rows[0].store_id, storeIds, "门店");
+      }
+      if (row.member_id) {
+        const r = await pool.query(`SELECT store_id FROM members WHERE id = $1::uuid`, [row.member_id]);
+        if (!r.rows[0]) throw new Error("会员不存在");
+        assertUuidInSet(r.rows[0].store_id, storeIds, "门店");
+      }
+    }
+    return;
+  }
+
+  if (tagId) {
+    const r = await pool.query(`SELECT store_id FROM member_tags WHERE id = $1::uuid`, [tagId]);
+    if (!r.rows[0]) throw new Error("标签不存在");
+    assertUuidInSet(r.rows[0].store_id, storeIds, "门店");
+    return;
+  }
+
+  if (memberId) {
+    const r = await pool.query(`SELECT store_id FROM members WHERE id = $1::uuid`, [memberId]);
+    if (!r.rows[0]) throw new Error("会员不存在");
+    assertUuidInSet(r.rows[0].store_id, storeIds, "门店");
+    return;
+  }
+
+  if (req.operation === "select" || req.operation === "delete" || req.operation === "update") {
+    throw new Error("缺少 tag_id 或 member_id 访问范围");
+  }
+}
+
+function applyStoreScopedRequest(req: DbRequest, tenant: TenantContext): DbRequest {
+  const filters = [...req.filters];
+  validateStoreFilters(filters, tenant.storeIds);
+  validateRowsStoreId(req.insertRows, tenant.storeIds);
+  validatePatchStoreId(req.updatePatch, tenant.storeIds);
+
+  if (req.operation === "select" || req.operation === "update" || req.operation === "delete") {
+    if (!hasStoreFilter(filters) && tenant.storeIds.length > 0) {
+      req.filters = injectStoreScope(filters, tenant.storeIds);
+    } else if (!hasStoreFilter(filters)) {
+      req.filters = [{ kind: "eq", column: "store_id", value: "00000000-0000-0000-0000-000000000000" }];
+    } else {
+      req.filters = filters;
+    }
+  }
+
+  if (req.operation === "insert" || req.operation === "upsert") {
+    for (const row of req.insertRows ?? []) {
+      if (row.store_id == null) throw new Error("缺少 store_id");
+      assertUuidInSet(row.store_id, tenant.storeIds, "门店");
+    }
+  }
+
+  return req;
+}
+
+function bustTenantCache(userId: string) {
+  g.__voiceilaTenantCache?.delete(userId);
+}
+
+export async function enforceTenantScope(pool: Pool, userId: string, req: DbRequest): Promise<DbRequest> {
+  if (DENY_MERCHANT_TABLES.has(req.table)) {
+    throw new Error("该数据表不允许通过此接口访问");
+  }
+
+  const tenant = await loadTenantContext(pool, userId);
+
+  if (req.table === "stores" && (req.operation === "insert" || req.operation === "delete")) {
+    bustTenantCache(userId);
+  }
+
+  const ownerCol = OWNER_USER_TABLES[req.table];
+  if (ownerCol) {
+    const filters = [...req.filters];
+
+    if (req.operation === "select" || req.operation === "update" || req.operation === "delete") {
+      req.filters = injectOwnerFilter(filters, ownerCol, userId);
+      if (req.table === "stores") {
+        const sid = filterEqValue(req.filters, "id");
+        if (sid) assertUuidInSet(sid, tenant.storeIds, "门店");
+      }
+    }
+
+    if (req.operation === "insert" || req.operation === "upsert") {
+      for (const row of req.insertRows ?? []) {
+        const key = ownerCol;
+        if (String(row[key] ?? "") !== userId) {
+          throw new Error("无权写入该资源");
+        }
+      }
+    }
+
+    return req;
+  }
+
+  if (MERCHANT_ID_TABLES.has(req.table)) {
+    if (!tenant.merchantId) throw new Error("未找到商户主体");
+    if (req.operation === "select" || req.operation === "delete" || req.operation === "update") {
+      req.filters = injectOwnerFilter(req.filters, "merchant_id", tenant.merchantId);
+    }
+    for (const row of req.insertRows ?? []) {
+      if (row.merchant_id != null) assertUuidInSet(row.merchant_id, [tenant.merchantId], "商户");
+      else row.merchant_id = tenant.merchantId;
+    }
+    return req;
+  }
+
+  if (STORE_ID_TABLES.has(req.table)) {
+    if (tenant.storeIds.length === 0 && req.operation !== "select") {
+      throw new Error("当前账号无门店");
+    }
+    return applyStoreScopedRequest(req, tenant);
+  }
+
+  if (req.table === "member_tag_assignments") {
+    await assertMemberTagAssignmentScope(pool, req, tenant.storeIds);
+    return req;
+  }
+
+  throw new Error(`未配置表访问策略: ${req.table}`);
+}

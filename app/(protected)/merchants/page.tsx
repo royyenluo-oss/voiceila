@@ -33,7 +33,7 @@ export default function MerchantsAdminPage() {
     const res = await fetch("/api/admin/merchants");
     const j = (await res.json()) as { ok?: boolean; merchants?: Merchant[]; error?: string };
     if (res.status === 403) {
-      router.replace("/");
+      router.replace("/dashboard");
       return;
     }
     if (!res.ok || !j.ok) {

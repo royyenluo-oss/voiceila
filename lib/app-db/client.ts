@@ -133,6 +133,11 @@ class QueryBuilder implements PromiseLike<DbResult<any>> {
     return this;
   }
 
+  offset(n: number) {
+    this.r.offset = n;
+    return this;
+  }
+
   single() {
     this.r.resultMode = "single";
     return this;

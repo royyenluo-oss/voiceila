@@ -2,7 +2,6 @@
 
 import type { Dispatch, SetStateAction } from "react";
 import { useCallback, useRef, useState } from "react";
-import { createWorker } from "tesseract.js";
 import { parseInboundItemsFromOcrText } from "@/lib/inbound-ocr";
 import { parseInboundExcel, type ExcelColumnMapping, type ExcelField } from "@/lib/inbound-excel";
 import { mergeDraftLines, ocrItemToLine } from "@/lib/inbound-merge";
@@ -10,6 +9,10 @@ import type { InboundLineDraft } from "@/lib/inbound-types";
 import { STOCK_SIZES } from "@/lib/inbound-types";
 
 type ScanMode = "tags" | "sheet";
+
+type TesseractWorker = Awaited<
+  ReturnType<(typeof import("tesseract.js"))["createWorker"]>
+>;
 
 const FIELD_LABELS: Record<ExcelField, string> = {
   sku: "商品编号 / SKU",
@@ -60,11 +63,12 @@ export function AiInboundSection({ isMobile, defaultProductTypeId, setLines, set
       if (files.length === 0) return;
       setOcrHint([]);
       setBanner("", "info");
-      let worker: Awaited<ReturnType<typeof createWorker>> | undefined;
+      let worker: TesseractWorker | undefined;
       const mergedIncoming: InboundLineDraft[] = [];
       const hints: string[] = [];
 
       try {
+        const { createWorker } = await import("tesseract.js");
         worker = await createWorker("chi_sim+eng");
         if (mode === "sheet" && files.length > 1) {
           const chunks: string[] = [];

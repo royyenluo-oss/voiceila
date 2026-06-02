@@ -13,8 +13,11 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Voiceila进销存",
-  description: "Voiceila进销存管理系统",
+  title: {
+    default: "Voiceila — AI智能进销存",
+    template: "%s | Voiceila",
+  },
+  description: "AI赋能的智能进销存系统：吊牌OCR识别、多门店管理、销售开单、会员运营一体化解决方案",
 };
 
 export default function RootLayout({

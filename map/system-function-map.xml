@@ -10,9 +10,9 @@
 -->
 <system 
   name="Voicella进销存系统" 
-  version="V1.5" 
-  updateTime="2026-05-25" 
-  desc="腾讯云短信、微信绑定手机、门店数据隔离与款号聚合、超管分级与运营日志、商品图修复">
+  version="V1.7" 
+  updateTime="2026-06-02" 
+  desc="官网首页与登录导航：公开落地页 /、已登录直达 /dashboard 销售开单；快照见 map/snapshots/V1.7-system-function-map.xml">
 
   <!-- 全局版本变更日志（永久累加，不可删除） -->
   <changeLogs>
@@ -22,6 +22,8 @@
     <log version="V1.3" time="2026-05-21" content="登录页改版：标题仅保留 Voiceila；手机号+验证码为主登录；其他登录方式居中展示微信图标(public/wechat-login.svg)；新标签打开微信官方 qrconnect 扫码；回调仅关标签+Cookie，主登录页轮询跳转；未勾选协议红色提示；页脚备案(©2026-现在)；移除开发测试文案与开发者入口"/>
     <log version="V1.4" time="2026-05-24" content="1.拆分超级管理员后台(/admin/login、商户管理、全局AI)与商户后台，会话Cookie隔离(voiceila_admin_session / voiceila_user_id)；超管手机号13817086508、13248369692验证码888888，可同时注册为普通商户；2.RBAC：商户老板自定义角色与菜单权限、店员固定销售开单/商品入库/库存/历史开单，顶栏显示当前角色；3.AI：平台统一配置或商户自主选配，商户设置移除全局AI Tab；4.商品入库：PC拖拽上传、无商品仅上传吊牌+Excel、有商品才显示底部三按钮、移除门店与介绍文案；5.识别日志按当前OCR/LLM引擎筛选"/>
     <log version="V1.5" time="2026-05-25" content="1.腾讯云短信：system_config+TENCENT_SMS_SDK_APP_ID，商户/超管发码，签名自动对齐DescribeSmsSignList；2.认证：取消开发号免验证码(默认关闭magic)；商户会话24h滑动续期(voiceila_merchant_activity)；微信扫码后须绑定手机(/bind-phone、wechat_users.bound_phone、PhoneBindGate)；微信轮询sync-session；小程序预留WECHAT_MP_*与getPhoneNumber(mp-login/mp-phone)；3.门店：顶栏StoreSwitcher仅授权门店，各业务页移除页内门店选择与副标题，库存/销售/统计/历史开单按款号聚合；4.商品图：/api/product-images/raw、HEIC转JPEG、ProductImageViewer兜底；5.超管：15分钟无操作退出；超级管理员(13817086508/13248369692)与普通管理员(platform_admins)；超管可见管理员列表/短信配置/运营日志/外部调用统计，普通管理员仅商户管理+全局AI；运营日志与API调用近30天可导出Excel"/>
+    <log version="V1.6" time="2026-06-01" content="1.生产安全：lib/app-db/tenant-scope 对 /api/db/execute 强制 owner/store/merchant 隔离，封禁 ai_provider/ai_global_config/platform_admin_phones 泛型访问，移除 admin_demo_session；2.性能：PG 连接池超时与 PG_POOL_MAX，next.config 压缩与安全头，Middleware 商户路子前缀匹配，库存/会员服务端分页(offset+每页100)，SessionProvider 单例 session-context，微信轮询 2s，tesseract 动态 import；3.部署：scripts/deploy-production.sh、scripts/setup-node-ubuntu.sh、ecosystem.config.cjs(PM2)、DEPLOY-PRODUCTION.md，推荐 Ubuntu 4C8G 单机 Nginx+PostgreSQL+单实例 Next，不部署 Paddle；4.文档：本版快照 map/snapshots/V1.6-system-function-map.xml"/>
+    <log version="V1.7" time="2026-06-02" content="1.官网：新增公开首页 /(OfficialSitePage)，Hero/数据条/六大核心功能/H5响应式，静态资源 public/official；未登录停留官网，已登录 Middleware 重定向 /dashboard；2.登录：/login 顶栏 OfficialSiteNav，右上角注册/登录，Logo 回官网 /；3.路由：销售开单迁至 /dashboard，/sales 重定向 /dashboard，退出回官网 /；4.文档：本版快照 map/snapshots/V1.7-system-function-map.xml"/>
   </changeLogs>
 
   <!-- 核心功能树：层级严格对应页面，Cursor自动维护增删改 -->
@@ -29,7 +31,16 @@
     <root name="Voicella进销存系统">
       <!-- 认证与公开页 -->
       <module name="认证与账号">
+        <feature name="官网首页">
+          <item>公开路由 /</item>
+          <item>未登录展示官网(Hero/统计/核心功能/CTA)</item>
+          <item>已登录自动跳转 /dashboard 销售开单</item>
+          <item>顶栏 Logo + 注册/登录 → /login</item>
+          <item>静态资源 public/official(hero/logo)</item>
+          <item>H5 响应式布局</item>
+        </feature>
         <feature name="登录">
+          <item>顶栏 OfficialSiteNav(Logo 回 /)</item>
           <item>品牌标题 Voiceila</item>
           <item>手机号+腾讯云短信验证码登录(主流程)</item>
           <item>取消开发测试号免验证码(NEXT_PUBLIC_ENABLE_MAGIC_LOGIN默认关)</item>
@@ -68,7 +79,7 @@
       <module name="顶部操作栏">
         <item name="当前角色">展示登录角色名称(商户侧)</item>
         <item name="切换门店">StoreSwitcher仅展示账号授权门店</item>
-        <item name="退出登录">清除会话并返回登录</item>
+        <item name="退出登录">清除会话并返回官网 /</item>
       </module>
 
       <!-- 左侧全局菜单栏 -->
@@ -353,6 +364,24 @@
           <item>店员固定权限不可改</item>
         </feature>
       </module>
+
+      <module name="运维与生产部署">
+        <feature name="Ubuntu 发布">
+          <item>scripts/setup-node-ubuntu.sh 安装 Node.js 20 LTS</item>
+          <item>scripts/deploy-production.sh 一键 npm ci + db:migrate + build + PM2</item>
+          <item>ecosystem.config.cjs 单实例 max_memory_restart 约 1.8G</item>
+          <item>DEPLOY-PRODUCTION.md Nginx/备份/环境变量说明</item>
+        </feature>
+        <feature name="数据访问安全">
+          <item>enforceTenantScope 注入 store_id/owner_user_id 过滤</item>
+          <item>禁止商户经 execute 访问平台 AI 配置表</item>
+          <item>仅 voiceila_user_id 有效会话可调用 DB 代理</item>
+        </feature>
+        <feature name="性能与列表">
+          <item>库存/会员分页 limit+offset</item>
+          <item>components/auth/SessionContext 减少重复鉴权请求</item>
+        </feature>
+      </module>
     </root>
   </functionTree>
 
@@ -361,10 +390,11 @@
     <explain name="工作台">系统首页，仅展示顶栏当前门店的经营 KPI、会员提醒、快捷入口与最近操作；已移除全店汇总与页内切店。</explain>
     <explain name="当前门店视图">current_store_id Cookie + StoreSwitcher；lib/store-scope 按 owner_user_id 过滤授权门店；各业务 API 严格 store_id 隔离。</explain>
     <explain name="经营数据卡片">聚合当前门店 inventory_items、sales_orders、盘点等待办，形成四类 KPI。</explain>
-    <explain name="左侧功能菜单">登录后固定左侧导航；RBAC filterNavByPermissions 控制可见项；路由 /、/stores、/sales、/inbound、/inventory、/members、/orders、/analytics、/migrate、/settings。</explain>
+    <explain name="官网首页">公开 / 落地页；middleware 已登录访问 / 重定向 MERCHANT_APP_HOME=/dashboard；components/official。</explain>
+    <explain name="左侧功能菜单">登录后固定左侧导航；RBAC filterNavByPermissions 控制可见项；路由 /dashboard、/stores、/inbound、/inventory、/members、/orders、/analytics、/migrate、/settings。</explain>
     <explain name="认证与账号">/login 腾讯云短信验证码；微信 qrconnect 扫码后 sync-session 写 Cookie，未绑手机进 /bind-phone；PhoneBindGate 拦截业务区；商户 24h 滑动会话；小程序预留 WECHAT_MP_* 与 /api/auth/wechat/mp-login、mp-phone。</explain>
     <explain name="绑定手机号">POST /api/auth/bind-phone 校验短信码写入 wechat_users.bound_phone；MerchantProfileGate 仅补全缺失商户字段。</explain>
-    <explain name="销售开单">当前门店开单；加购搜索按 product_code 聚合(lib/product-code-aggregate)。</explain>
+    <explain name="销售开单">路由 /dashboard；当前门店开单；加购搜索按 product_code 聚合(lib/product-code-aggregate)。</explain>
     <explain name="商品AI入库">配置驱动入库+统一 OCR/LLM；商品图经 product_images 与 raw API 展示，HEIC 转 JPEG。</explain>
     <explain name="平台管理后台">/admin 分级：super(13817086508/13248369692) 与 regular(platform_admins)；15min 空闲退出；超管额外管理短信/管理员/日志/调用统计；会话 voiceila_admin_session。</explain>
     <explain name="RBAC">merchant_roles/merchant_user_roles；老板配菜单权限，店员固定模块；顶栏角色名。</explain>
@@ -375,6 +405,9 @@
     <explain name="会员管理">当前门店会员全生命周期运营。</explain>
     <explain name="一键搬家">当前门店维度 OCR/Excel 迁移。</explain>
     <explain name="数据统计">当前门店报表与 AI 总结；销售按款号聚合。</explain>
+    <explain name="DB租户隔离">POST /api/db/execute 经 lib/app-db/tenant-scope 校验；按表策略 owner/store/merchant 过滤；创建/删除门店时刷新租户缓存。</explain>
+    <explain name="生产部署">Ubuntu 4C8G：PostgreSQL 本机 + PM2 单进程 Next(3000) + Nginx HTTPS；OCR 使用云厂商 API，不跑 Paddle 本地服务。</explain>
+    <explain name="SessionContext">商户 layout SessionProvider 单次拉取 /api/auth/session-context，SalesPage/MerchantProfileGate/设置页复用。</explain>
   </functionExplain>
 
   <!-- 预留扩展节点 -->
@@ -393,9 +426,16 @@
       <rule>商户：RBAC 菜单 + 授权门店数据隔离</rule>
     </permission>
     <router>
-      <merchant>/login, /bind-phone, /store-select, /(protected)/*</merchant>
+      <merchant>/, /login, /bind-phone, /store-select, /dashboard, /(protected)/*</merchant>
       <admin>/admin/login, /admin/merchants, /admin/ai, /admin/sms, /admin/admins, /admin/logs, /admin/api-usage</admin>
     </router>
-    <env>TENCENT_SMS_SDK_APP_ID, WECHAT_OPEN_*, WECHAT_MP_APP_ID, WECHAT_MP_APP_SECRET, DATABASE_URL</env>
+    <env>TENCENT_SMS_SDK_APP_ID, WECHAT_OPEN_*, WECHAT_MP_APP_ID, WECHAT_MP_APP_SECRET, DATABASE_URL, PG_POOL_MAX, NODE_ENV=production, NEXT_PUBLIC_ENABLE_MAGIC_LOGIN=0</env>
+    <deploy>
+      <script>scripts/setup-node-ubuntu.sh</script>
+      <script>scripts/deploy-production.sh</script>
+      <config>ecosystem.config.cjs</config>
+      <doc>DEPLOY-PRODUCTION.md</doc>
+      <snapshot>map/snapshots/V1.7-system-function-map.xml</snapshot>
+    </deploy>
   </extend>
 </system>

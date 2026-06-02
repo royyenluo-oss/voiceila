@@ -1,6 +1,6 @@
 /** 商户侧菜单权限键，与路由一一对应 */
 export const MERCHANT_MENU_ITEMS = [
-  { key: "dashboard", href: "/", label: "销售开单" },
+  { key: "dashboard", href: "/dashboard", label: "销售开单" },
   { key: "stores", href: "/stores", label: "门店管理" },
   { key: "inbound", href: "/inbound", label: "商品入库" },
   { key: "inventory", href: "/inventory", label: "库存管理" },
@@ -38,8 +38,10 @@ export function canAccessPath(pathname: string, permissions: string[]): boolean 
   const perms = [...permissions];
   if (perms.includes("sales") && !perms.includes("dashboard")) perms.push("dashboard");
   const set = new Set(perms.length > 0 ? perms : OWNER_DEFAULT_PERMISSIONS);
-  if (pathname === "/" || pathname.startsWith("/?")) return set.has("dashboard");
-  const item = MERCHANT_MENU_ITEMS.find((m) => m.href !== "/" && (pathname === m.href || pathname.startsWith(`${m.href}/`)));
+  if (pathname === "/dashboard" || pathname.startsWith("/dashboard/")) return set.has("dashboard");
+  const item = MERCHANT_MENU_ITEMS.find(
+    (m) => pathname === m.href || pathname.startsWith(`${m.href}/`)
+  );
   if (!item) return true;
   if (item.key === "settings" && pathname.includes("tab=roles")) return set.has("roles") || set.has("settings");
   return set.has(item.key);

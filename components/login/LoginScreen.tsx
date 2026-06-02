@@ -13,6 +13,8 @@ import { isWechatLoginMessage } from "@/lib/auth/wechat-login-message";
 import { isValidCnMobile, normalizePhone } from "@/lib/auth/phone-utils";
 import { fetchWechatMpConfig, wechatMpBindPhone, wechatMpLogin } from "@/lib/auth/wechat-mp-client";
 import { AGREEMENT_WARN_TEXT } from "@/lib/legal-config";
+import { OfficialSiteNav } from "@/components/official/OfficialSiteNav";
+import "@/components/official/official-site.css";
 import "./login-screen.css";
 
 function detectMiniProgram(): boolean {
@@ -293,7 +295,7 @@ export function LoginScreen() {
     };
 
     void tick();
-    const timer = setInterval(() => void tick(), 500);
+    const timer = setInterval(() => void tick(), 2000);
     return () => clearInterval(timer);
   }, [wechatPolling, wechatPollState, finishWechatLogin, handleWechatBridgeMessage]);
 
@@ -419,7 +421,8 @@ export function LoginScreen() {
   }
 
   return (
-    <main className="login-page">
+    <main className="login-page login-page--with-nav">
+      <OfficialSiteNav variant="minimal" showMenu={false} />
       <div className="login-page__bg" aria-hidden />
       <div className="login-page__inner">
         <aside className="login-page__hero" aria-hidden>
@@ -430,10 +433,14 @@ export function LoginScreen() {
         <div className="login-page__main">
           <div className="login-card">
             <header className="login-card__brand">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src="/login/logo.png" alt="Voiceila" className="login-card__logo" width={56} height={56} />
-              <h1 className="login-card__title">Voiceila</h1>
-              <p className="login-card__subtitle">验证手机号即可登录</p>
+              <Link href="/" className="login-card__brand-link">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src="/login/logo.png" alt="" className="login-card__logo" width={56} height={56} />
+                <div>
+                  <h1 className="login-card__title">Voiceila</h1>
+                  <p className="login-card__subtitle">验证手机号即可登录</p>
+                </div>
+              </Link>
             </header>
 
             <div className="login-field">

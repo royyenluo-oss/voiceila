@@ -342,7 +342,7 @@ export function InboundAiPage() {
       } else {
         setMessage("入库成功");
         resetUpload();
-        router.push("/");
+        router.push("/dashboard");
       }
     } catch (e) {
       setMessage(e instanceof Error ? e.message : "入库失败");

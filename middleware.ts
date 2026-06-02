@@ -1,10 +1,31 @@
 import { NextResponse, type NextRequest } from "next/server";
+import {
+  getRequestHost,
+  hostForbiddenResponse,
+  isAllowedHost,
+  isAllowedRequestOrigin,
+  pageHostForbiddenResponse,
+} from "@/lib/auth/allowed-host";
 import { getMerchantActivityValid, getAdminActivityValid } from "@/lib/auth/session-activity";
 
-const MERCHANT_BIND_PHONE = "/bind-phone";
+const SENSITIVE_AUTH_API = [
+  "/api/auth/send-code",
+  "/api/auth/admin-send-code",
+  "/api/auth/phone-login",
+  "/api/auth/admin-login",
+  "/api/auth/wechat/qrcode",
+  "/api/auth/wechat/poll",
+  "/api/auth/wechat/sync-session",
+  "/api/auth/wechat/mp-login",
+  "/api/auth/bind-phone",
+];
 
-const MERCHANT_PROTECTED = [
-  "/",
+const MERCHANT_BIND_PHONE = "/bind-phone";
+/** 商户登录后默认业务首页：销售开单 */
+export const MERCHANT_APP_HOME = "/dashboard";
+
+const MERCHANT_PROTECTED_PREFIXES = [
+  "/dashboard",
   "/store-select",
   "/stores",
   "/inbound",
@@ -21,6 +42,12 @@ const ADMIN_PUBLIC = "/admin/login";
 
 const UUID = /^[0-9a-f-]{36}$/i;
 
+function isMerchantProtectedPath(pathname: string): boolean {
+  return MERCHANT_PROTECTED_PREFIXES.some(
+    (p) => pathname === p || pathname.startsWith(`${p}/`)
+  );
+}
+
 function isMerchantLoggedIn(req: NextRequest) {
   const uid = req.cookies.get("voiceila_user_id")?.value ?? "";
   if (!UUID.test(uid)) return false;
@@ -34,12 +61,29 @@ function isAdminLoggedIn(req: NextRequest) {
 
 export function middleware(request: NextRequest) {
   const pathname = request.nextUrl.pathname;
-  if (pathname.startsWith("/api/")) return NextResponse.next();
+  const host = getRequestHost(request);
+
+  if (!isAllowedHost(host)) {
+    if (pathname.startsWith("/api/")) {
+      return hostForbiddenResponse();
+    }
+    return pageHostForbiddenResponse();
+  }
+
+  if (pathname.startsWith("/api/")) {
+    if (SENSITIVE_AUTH_API.some((p) => pathname === p || pathname.startsWith(`${p}/`))) {
+      if (!isAllowedRequestOrigin(request)) {
+        return hostForbiddenResponse();
+      }
+    }
+    return NextResponse.next();
+  }
 
   const isAdminArea = pathname.startsWith(ADMIN_PROTECTED_PREFIX);
   const isAdminLogin = pathname === ADMIN_PUBLIC;
   const isMerchantLogin = pathname === "/login";
   const isBindPhone = pathname === MERCHANT_BIND_PHONE;
+  const isOfficialHome = pathname === "/";
 
   if (isAdminArea) {
     if (isAdminLogin) {
@@ -58,7 +102,13 @@ export function middleware(request: NextRequest) {
     return NextResponse.next();
   }
 
-  const isMerchantProtected = MERCHANT_PROTECTED.includes(pathname);
+  if (isMerchantLoggedIn(request) && isOfficialHome) {
+    const url = request.nextUrl.clone();
+    url.pathname = MERCHANT_APP_HOME;
+    return NextResponse.redirect(url);
+  }
+
+  const isMerchantProtected = isMerchantProtectedPath(pathname);
   if (!isMerchantLoggedIn(request) && (isMerchantProtected || isBindPhone)) {
     const url = request.nextUrl.clone();
     url.pathname = "/login";
@@ -81,7 +131,7 @@ export function middleware(request: NextRequest) {
 
   if (pathname === "/sales" || pathname.startsWith("/sales/")) {
     const url = request.nextUrl.clone();
-    url.pathname = "/";
+    url.pathname = MERCHANT_APP_HOME;
     return NextResponse.redirect(url);
   }
 

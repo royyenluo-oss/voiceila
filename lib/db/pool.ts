@@ -11,7 +11,13 @@ export function getPool(): Pool {
     );
   }
   if (!g.__voiceilaPgPool) {
-    g.__voiceilaPgPool = new Pool({ connectionString: url, max: 10 });
+    g.__voiceilaPgPool = new Pool({
+      connectionString: url,
+      max: Number(process.env.PG_POOL_MAX ?? 8),
+      idleTimeoutMillis: 30_000,
+      connectionTimeoutMillis: 5_000,
+      allowExitOnIdle: true,
+    });
   }
   return g.__voiceilaPgPool;
 }

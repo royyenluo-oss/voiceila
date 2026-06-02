@@ -15,6 +15,7 @@ import { consumeFifoBatches, addReturnBatch } from "@/lib/fifo-batches";
 import { printProductBarcodes } from "@/lib/barcode-print";
 import { ProductThumb } from "@/components/sales/ProductThumb";
 import { SalesSizePickerModal, type SizePickerItem } from "@/components/sales/SalesSizePickerModal";
+import { useSessionContext } from "@/components/auth/SessionContext";
 
 const STAFF_STORAGE_KEY = "voiceila_sales_staff_name";
 const POINTS_PER_YUAN = 1;
@@ -103,7 +104,6 @@ export default function SalesPage() {
   const [searchingImage, setSearchingImage] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
   const [refundExpanded, setRefundExpanded] = useState(false);
-  const [roleKey, setRoleKey] = useState<string | null>(null);
   const searchRef = useRef<HTMLInputElement>(null);
   const imageSearchRef = useRef<HTMLInputElement>(null);
   const searchDebounceRef = useRef<number | null>(null);
@@ -239,14 +239,8 @@ export default function SalesPage() {
   const paidDiff = Math.round((actualPaidTotal - receivableRounded) * 100) / 100;
   const changeAmount = paidDiff > 0.009 ? paidDiff : 0;
 
+  const { roleKey } = useSessionContext();
   const canSeeStaffPerf = roleKey !== "staff";
-
-  useEffect(() => {
-    fetch("/api/auth/session-context", { credentials: "include" })
-      .then((r) => r.json())
-      .then((j: { roleKey?: string }) => setRoleKey(j.roleKey ?? null))
-      .catch(() => undefined);
-  }, []);
 
   useEffect(() => {
     if (searchDebounceRef.current) window.clearTimeout(searchDebounceRef.current);

@@ -13,12 +13,18 @@ const ROOT = path.resolve(__dirname, "..");
 const POSTGRES_DIR = path.join(ROOT, "postgres");
 const MANIFEST_PATH = path.join(POSTGRES_DIR, "migrations.manifest.json");
 
+const IS_WIN = process.platform === "win32";
+
 const PSQL_CANDIDATES = [
   process.env.PSQL_PATH,
-  "C:\\Program Files\\PostgreSQL\\18\\bin\\psql.exe",
-  "C:\\Program Files\\PostgreSQL\\17\\bin\\psql.exe",
-  "C:\\Program Files\\PostgreSQL\\16\\bin\\psql.exe",
-  "C:\\Program Files\\PostgreSQL\\15\\bin\\psql.exe",
+  ...(IS_WIN
+    ? [
+        "C:\\Program Files\\PostgreSQL\\18\\bin\\psql.exe",
+        "C:\\Program Files\\PostgreSQL\\17\\bin\\psql.exe",
+        "C:\\Program Files\\PostgreSQL\\16\\bin\\psql.exe",
+        "C:\\Program Files\\PostgreSQL\\15\\bin\\psql.exe",
+      ]
+    : ["/usr/bin/psql", "/usr/local/bin/psql"]),
 ].filter(Boolean);
 
 function log(msg) {
@@ -51,14 +57,25 @@ function loadEnvLocal() {
 
 function findPsql() {
   for (const c of PSQL_CANDIDATES) {
-    if (fs.existsSync(c)) return c;
+    if (c && fs.existsSync(c)) return c;
   }
-  const which = spawnSync("where", ["psql"], { shell: true, encoding: "utf8" });
+  const finder = IS_WIN ? "where" : "which";
+  const which = spawnSync(finder, ["psql"], { shell: IS_WIN, encoding: "utf8" });
   if (which.status === 0) {
-    const first = which.stdout.split(/\r?\n/).find((l) => l.trim().endsWith("psql.exe"));
-    if (first && fs.existsSync(first.trim())) return first.trim();
+    const lines = which.stdout
+      .split(/\r?\n/)
+      .map((l) => l.trim())
+      .filter(Boolean);
+    for (const line of lines) {
+      if (IS_WIN && !line.toLowerCase().endsWith("psql.exe")) continue;
+      if (!IS_WIN || fs.existsSync(line)) return line;
+    }
   }
-  fail("未找到 psql.exe，请安装 PostgreSQL 或设置环境变量 PSQL_PATH");
+  fail(
+    IS_WIN
+      ? "未找到 psql.exe，请安装 PostgreSQL 或设置环境变量 PSQL_PATH"
+      : "未找到 psql，请安装客户端: sudo apt install -y postgresql-client  或设置 PSQL_PATH=/usr/bin/psql"
+  );
 }
 
 function psql(psqlExe, databaseUrl, args) {

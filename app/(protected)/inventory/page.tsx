@@ -100,6 +100,9 @@ export default function InventoryPage() {
   const [takeBarcode, setTakeBarcode] = useState("");
   const [takeBusy, setTakeBusy] = useState(false);
   const [listFilterMode, setListFilterMode] = useState<"all" | "slow">("all");
+  const [page, setPage] = useState(0);
+  const [totalCount, setTotalCount] = useState(0);
+  const PAGE_SIZE = 100;
   const [batchModal, setBatchModal] = useState<null | InvRow>(null);
   const [batchRows, setBatchRows] = useState<InvBatchRow[]>([]);
   const [batchLoading, setBatchLoading] = useState(false);
@@ -132,26 +135,54 @@ export default function InventoryPage() {
   const loadRows = useCallback(async () => {
     if (!storeId) {
       setRows([]);
+      setTotalCount(0);
       return;
     }
     setLoading(true);
+    const term = nameSearch.trim();
+    let countQ = supabase
+      .from("inventory_items")
+      .select("id", { count: "exact", head: true })
+      .eq("store_id", storeId);
     let q = supabase
       .from("inventory_items")
       .select(
         "id,store_id,product_code,style,color,size,current_stock,safe_stock,cost_price,sale_price,member_sale_price,product_type_id,updated_at,last_inbound_at,last_sale_at,barcode,barcodes"
       )
       .eq("store_id", storeId)
-      .order("updated_at", { ascending: false });
-    if (typeFilter) q = q.eq("product_type_id", typeFilter);
-    const { data, error } = await q;
+      .order("updated_at", { ascending: false })
+      .limit(PAGE_SIZE)
+      .offset(page * PAGE_SIZE);
+    if (typeFilter) {
+      q = q.eq("product_type_id", typeFilter);
+      countQ = countQ.eq("product_type_id", typeFilter);
+    }
+    if (term) {
+      const pattern = `%${term}%`;
+      q = q.ilike("style", pattern);
+      countQ = countQ.ilike("style", pattern);
+    }
+    if (dateFrom) {
+      const t = new Date(dateFrom).toISOString();
+      q = q.gte("updated_at", t);
+      countQ = countQ.gte("updated_at", t);
+    }
+    if (dateTo) {
+      const end = new Date(dateTo);
+      end.setHours(23, 59, 59, 999);
+      const t = end.toISOString();
+      q = q.lte("updated_at", t);
+      countQ = countQ.lte("updated_at", t);
+    }
+    const [{ data, error }, { count, error: countErr }] = await Promise.all([q, countQ]);
     setLoading(false);
-    if (error) {
-      toast(`加载失败：${error.message}`, "error");
+    if (error || countErr) {
+      toast(`加载失败：${error?.message ?? countErr?.message}`, "error");
       return;
     }
     let list = (data as unknown as InvRow[]) ?? [];
-    if (nameSearch.trim()) {
-      const low = nameSearch.trim().toLowerCase();
+    if (term) {
+      const low = term.toLowerCase();
       list = list.filter(
         (r) =>
           r.style.toLowerCase().includes(low) ||
@@ -159,21 +190,12 @@ export default function InventoryPage() {
           String(r.barcode ?? "").includes(low)
       );
     }
-    if (dateFrom) {
-      const t = new Date(dateFrom).toISOString();
-      list = list.filter((r) => (r.last_inbound_at || r.updated_at || "") >= t);
-    }
-    if (dateTo) {
-      const end = new Date(dateTo);
-      end.setHours(23, 59, 59, 999);
-      const t = end.toISOString();
-      list = list.filter((r) => (r.last_inbound_at || r.updated_at || "") <= t);
-    }
     if (listFilterMode === "slow") {
       list = list.filter((r) => isSlowMover(r));
     }
     setRows(list);
-  }, [storeId, supabase, typeFilter, nameSearch, dateFrom, dateTo, listFilterMode, toast]);
+    setTotalCount(count ?? 0);
+  }, [storeId, supabase, typeFilter, nameSearch, dateFrom, dateTo, listFilterMode, page, toast]);
 
   async function searchByInventoryOcr(file: File) {
     if (!storeId) return;
@@ -223,6 +245,10 @@ export default function InventoryPage() {
       void loadTypes();
     });
   }, [loadTypes]);
+
+  useEffect(() => {
+    setPage(0);
+  }, [storeId, typeFilter, nameSearch, dateFrom, dateTo, listFilterMode]);
 
   useEffect(() => {
     queueMicrotask(() => {
@@ -741,9 +767,33 @@ export default function InventoryPage() {
             滞销分析（90天+）
           </button>
         </div>
+        <div className="flex items-center gap-2 text-sm text-gray-600">
+          <button
+            type="button"
+            disabled={page <= 0 || loading}
+            onClick={() => setPage((p) => Math.max(0, p - 1))}
+            className="rounded border border-gray-300 px-2 py-1 disabled:opacity-50"
+          >
+            上一页
+          </button>
+          <span>
+            第 {page + 1} / {Math.max(1, Math.ceil(totalCount / PAGE_SIZE))} 页（共 {totalCount} 条）
+          </span>
+          <button
+            type="button"
+            disabled={loading || (page + 1) * PAGE_SIZE >= totalCount}
+            onClick={() => setPage((p) => p + 1)}
+            className="rounded border border-gray-300 px-2 py-1 disabled:opacity-50"
+          >
+            下一页
+          </button>
+        </div>
         <button
           type="button"
-          onClick={() => void loadRows()}
+          onClick={() => {
+            setPage(0);
+            void loadRows();
+          }}
           className="rounded-lg bg-indigo-600 px-4 py-2 text-sm text-white"
         >
           查询

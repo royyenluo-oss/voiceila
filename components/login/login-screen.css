@@ -104,6 +104,20 @@
   margin-bottom: 1.75rem;
 }
 
+.login-card__brand-link {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.5rem;
+  text-decoration: none;
+  color: inherit;
+  transition: opacity 0.15s ease;
+}
+
+.login-card__brand-link:hover {
+  opacity: 0.85;
+}
+
 .login-card__logo {
   width: 56px;
   height: 56px;

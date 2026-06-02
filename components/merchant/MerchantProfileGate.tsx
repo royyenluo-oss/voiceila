@@ -9,6 +9,7 @@ import {
   parseSpaceSeparatedAddress,
 } from "@/lib/china-region";
 import type { MerchantProfileField } from "@/lib/merchant/ensure";
+import { useSessionContext } from "@/components/auth/SessionContext";
 
 type Status = {
   profileComplete: boolean;
@@ -19,6 +20,7 @@ type Status = {
 };
 
 export function MerchantProfileGate({ children }: { children: React.ReactNode }) {
+  const session = useSessionContext();
   const [status, setStatus] = useState<Status | null>(null);
   const [shopName, setShopName] = useState("");
   const [contactName, setContactName] = useState("");
@@ -46,33 +48,34 @@ export function MerchantProfileGate({ children }: { children: React.ReactNode })
   }
 
   useEffect(() => {
-    async function load() {
-      const res = await fetch("/api/auth/session-context", { credentials: "include" });
-      const j = (await res.json()) as Status & {
-        merchant?: { shop_name?: string; contact_name?: string; contact_phone?: string; address?: string };
-      };
-      if (j.portal === "admin") {
-        setStatus({ profileComplete: true, isAdmin: true });
-        return;
-      }
-      setStatus(j);
-      if (j.merchant?.shop_name) setShopName(j.merchant.shop_name);
-      if (j.merchant?.contact_name) setContactName(j.merchant.contact_name);
-      if (j.merchant?.contact_phone) setContactPhone(j.merchant.contact_phone);
-      if (j.merchant?.address) {
-        const r = parseSpaceSeparatedAddress(j.merchant.address);
-        if (r.matched) {
-          setProvince(r.province);
-          setCity(r.city);
-          setDistrict(r.district);
-          setAddressDetail(r.detail);
-        } else {
-          setAddressDetail(j.merchant.address);
-        }
+    if (session.loading) return;
+    if (session.portal === "admin") {
+      setStatus({ profileComplete: true, isAdmin: true });
+      return;
+    }
+    if (session.portal !== "merchant") return;
+    const j = {
+      profileComplete: session.profileComplete,
+      profileMissing: session.profileMissing,
+      blocked: session.blocked,
+      merchant: session.merchant,
+    };
+    setStatus(j);
+    if (j.merchant?.shop_name) setShopName(j.merchant.shop_name);
+    if (j.merchant?.contact_name) setContactName(j.merchant.contact_name);
+    if (j.merchant?.contact_phone) setContactPhone(j.merchant.contact_phone);
+    if (j.merchant?.address) {
+      const r = parseSpaceSeparatedAddress(j.merchant.address);
+      if (r.matched) {
+        setProvince(r.province);
+        setCity(r.city);
+        setDistrict(r.district);
+        setAddressDetail(r.detail);
+      } else {
+        setAddressDetail(j.merchant.address);
       }
     }
-    void load();
-  }, []);
+  }, [session]);
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
@@ -122,6 +125,7 @@ export function MerchantProfileGate({ children }: { children: React.ReactNode })
       return;
     }
     setStatus({ profileComplete: true, profileMissing: [] });
+    void session.refresh();
   }
 
   if (!status) return <>{children}</>;

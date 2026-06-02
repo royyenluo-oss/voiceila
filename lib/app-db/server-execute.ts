@@ -124,7 +124,13 @@ export async function executeDbRequest(pool: Pool, req: DbRequest): Promise<DbRe
 
       const { sql: whereSql, values: wvals } = buildWhere(req.filters, 1);
       const ord = orderSql(req.orderBy);
-      const lim = req.limit != null ? `LIMIT ${Math.max(0, Math.floor(req.limit))}` : "";
+      const MAX_LIMIT = 1000;
+      const lim =
+        req.limit != null
+          ? `LIMIT ${Math.min(MAX_LIMIT, Math.max(0, Math.floor(req.limit)))}`
+          : "";
+      const off =
+        req.offset != null ? `OFFSET ${Math.max(0, Math.floor(req.offset))}` : "";
 
       if (req.countExactHead) {
         const q = `SELECT COUNT(*)::int AS c FROM ${tq} ${whereSql}`;
@@ -133,7 +139,7 @@ export async function executeDbRequest(pool: Pool, req: DbRequest): Promise<DbRe
       }
 
       const cols = assertSelectColumns(req.columns);
-      const q = `SELECT ${cols} FROM ${tq} ${whereSql} ${ord} ${lim}`.replace(/\s+/g, " ").trim();
+      const q = `SELECT ${cols} FROM ${tq} ${whereSql} ${ord} ${lim} ${off}`.replace(/\s+/g, " ").trim();
       const r: QueryResult = await pool.query(q, wvals);
       const rows = r.rows as unknown[];
 

@@ -2,42 +2,34 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { createAppDbClient } from "@/lib/app-db/client";
+import { SessionProvider, useSessionContext } from "@/components/auth/SessionContext";
 import { VoiceilaToastProvider } from "@/components/VoiceilaToast";
 import { StoreSwitcher } from "@/components/layout/StoreSwitcher";
 import { PhoneBindGate } from "@/components/login/PhoneBindGate";
 import { MerchantProfileGate } from "@/components/merchant/MerchantProfileGate";
 import { filterNavByPermissions, OWNER_DEFAULT_PERMISSIONS } from "@/lib/auth/menu-permissions";
 
-export default function ProtectedLayout({ children }: { children: React.ReactNode }) {
+function ProtectedLayoutInner({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
   const supabase = useMemo(() => createAppDbClient(), []);
   const [loggingOut, setLoggingOut] = useState(false);
-  const [roleName, setRoleName] = useState("商户用户");
-  const [permissions, setPermissions] = useState<string[]>([]);
+  const { roleName, permissions: rawPermissions } = useSessionContext();
 
-  useEffect(() => {
-    fetch("/api/auth/session-context", { credentials: "include" })
-      .then((r) => r.json())
-      .then((j: { roleName?: string; permissions?: string[]; portal?: string }) => {
-        if (j.portal === "admin") return;
-        setRoleName(j.roleName ?? "商户用户");
-        const perms = j.permissions ?? [];
-        setPermissions(perms.length > 0 ? perms : [...OWNER_DEFAULT_PERMISSIONS]);
-      })
-      .catch(() => undefined);
-  }, []);
+  const permissions = useMemo(
+    () => (rawPermissions.length > 0 ? rawPermissions : [...OWNER_DEFAULT_PERMISSIONS]),
+    [rawPermissions]
+  );
 
   const navItems = useMemo(() => filterNavByPermissions(permissions), [permissions]);
 
   async function handleLogout() {
     setLoggingOut(true);
     await supabase.auth.signOut();
-    document.cookie = "admin_demo_session=; path=/; max-age=0; samesite=lax";
     setLoggingOut(false);
-    router.replace("/login");
+    router.replace("/");
     router.refresh();
   }
 
@@ -70,7 +62,8 @@ export default function ProtectedLayout({ children }: { children: React.ReactNod
             <aside className="rounded-2xl bg-white p-3 shadow-sm">
               <nav className="grid grid-cols-2 gap-2 md:grid-cols-1">
                 {navItems.map((item) => {
-                  const active = pathname === item.href || (item.href !== "/" && pathname.startsWith(item.href));
+                  const pathBase = item.href.split("?")[0];
+                  const active = pathname === pathBase || pathname.startsWith(`${pathBase}/`);
                   return (
                     <Link
                       key={item.href}
@@ -91,5 +84,13 @@ export default function ProtectedLayout({ children }: { children: React.ReactNod
       </MerchantProfileGate>
       </PhoneBindGate>
     </VoiceilaToastProvider>
+  );
+}
+
+export default function ProtectedLayout({ children }: { children: React.ReactNode }) {
+  return (
+    <SessionProvider>
+      <ProtectedLayoutInner>{children}</ProtectedLayoutInner>
+    </SessionProvider>
   );
 }

@@ -79,7 +79,7 @@ export default function StoreSelectPage() {
 
       if (list.length === 1) {
         setCurrentStoreCookie(list[0].id);
-        router.replace("/");
+        router.replace("/dashboard");
       }
     }
 
@@ -88,7 +88,7 @@ export default function StoreSelectPage() {
 
   function handleSelectStore(storeId: string) {
     setCurrentStoreCookie(storeId);
-    router.replace("/");
+    router.replace("/dashboard");
   }
 
   return (

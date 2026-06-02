@@ -66,6 +66,10 @@ export function isAllowedRequestOrigin(req: Request): boolean {
       return false;
     }
   }
+  /* 生产环境要求浏览器请求携带 Origin 或 Referer */
+  if (process.env.NODE_ENV === "production") {
+    return false;
+  }
   return true;
 }
 

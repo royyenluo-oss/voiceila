@@ -1,6 +1,6 @@
 import type { Pool } from "pg";
 import { normalizePhone } from "@/lib/auth/phone-utils";
-import { SUPER_ADMIN_PHONES, isSuperAdminPhone } from "@/lib/auth/super-admin";
+import { getSuperAdminPhones, isSuperAdminPhone } from "@/lib/auth/super-admin";
 
 export type PlatformAdminRole = "super" | "regular";
 
@@ -16,7 +16,7 @@ export type PlatformAdminRow = {
 };
 
 export async function ensureSuperAdminsInDb(pool: Pool): Promise<void> {
-  for (const phone of SUPER_ADMIN_PHONES) {
+  for (const phone of getSuperAdminPhones()) {
     await pool.query(
       `INSERT INTO platform_admins (phone, display_name, role, is_active, activated_at)
        VALUES ($1, '超级管理员', 'super', true, now())

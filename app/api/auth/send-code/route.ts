@@ -8,10 +8,7 @@ import { getSystemConfig, isSmsServiceActive } from "@/lib/system-config";
 import { sendTencentSms } from "@/lib/sms/tencent-sms";
 import { writeAuditLog } from "@/lib/platform/audit-log";
 import { writeApiUsageLog } from "@/lib/platform/api-usage-log";
-
-function randomSixDigit(): string {
-  return String(Math.floor(100000 + Math.random() * 900000));
-}
+import { randomSmsCode } from "@/lib/auth/sms-code";
 
 export async function POST(req: Request) {
   const blocked = guardSmsRelatedApi(req);
@@ -43,7 +40,7 @@ export async function POST(req: Request) {
     );
   }
 
-  const code = randomSixDigit();
+  const code = randomSmsCode();
   let sentViaTencent = false;
 
   try {

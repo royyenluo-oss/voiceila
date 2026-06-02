@@ -1,12 +1,18 @@
 import { randomUUID } from "crypto";
 import { NextRequest, NextResponse } from "next/server";
+import { sessionCookieOptions } from "@/lib/auth/cookie-options";
+import { isDevWechatScanLoginEnabled } from "@/lib/auth/dev-login";
 import { getPool } from "@/lib/db/pool";
 import {
   ensureDefaultStore,
   ensureMerchantForUser,
   incrementMerchantLogin,
 } from "@/lib/merchant/ensure";
-import { getMerchantActivityValid, MERCHANT_COOKIE_MAX_AGE, touchMerchantActivity } from "@/lib/auth/session-activity";
+import {
+  getMerchantActivityValid,
+  MERCHANT_COOKIE_MAX_AGE,
+  touchMerchantActivity,
+} from "@/lib/auth/session-activity";
 
 const UUID = /^[0-9a-f-]{36}$/i;
 
@@ -14,7 +20,7 @@ export async function GET(req: NextRequest) {
   const uid = req.cookies.get("voiceila_user_id")?.value ?? "";
   if (UUID.test(uid) && getMerchantActivityValid(req)) {
     const res = NextResponse.json({ user: { id: uid } });
-    touchMerchantActivity(res);
+    touchMerchantActivity(res, req);
     return res;
   }
   return NextResponse.json({ user: null });
@@ -35,6 +41,13 @@ export async function POST(req: NextRequest) {
   const nickname = String(body.nickname ?? "用户").slice(0, 200);
 
   if (loginType === "wechat_scan") {
+    if (!isDevWechatScanLoginEnabled()) {
+      return NextResponse.json(
+        { message: "该登录方式已禁用，请使用手机号或微信扫码登录" },
+        { status: 403 }
+      );
+    }
+
     const id = randomUUID();
     try {
       const pool = getPool();
@@ -56,12 +69,10 @@ export async function POST(req: NextRequest) {
     }
     const res = NextResponse.json({ user: { id } });
     res.cookies.set("voiceila_user_id", id, {
-      path: "/",
+      ...sessionCookieOptions(req),
       maxAge: MERCHANT_COOKIE_MAX_AGE,
-      httpOnly: true,
-      sameSite: "lax",
     });
-    touchMerchantActivity(res);
+    touchMerchantActivity(res, req);
     try {
       const pool = getPool();
       await ensureMerchantForUser(pool, id);

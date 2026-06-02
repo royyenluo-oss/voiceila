@@ -1,7 +1,9 @@
-import { NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
+import { sessionCookieOptions } from "@/lib/auth/cookie-options";
 import { guardSmsRelatedApi } from "@/lib/auth/sms-api-guard";
+import { isMagicPhoneMatch } from "@/lib/auth/magic-login";
 import { isValidCnMobile, normalizePhone } from "@/lib/auth/phone-utils";
-import { verifySmsCode } from "@/lib/auth/sms-memory";
+import { checkSmsVerifyAllowed, verifySmsCode } from "@/lib/auth/sms-memory";
 import { getPool } from "@/lib/db/pool";
 import { ensurePhoneAccountUserId, syncWechatUsersForPhoneLogin } from "@/lib/auth/account-link";
 import {
@@ -13,7 +15,7 @@ import {
 import { MERCHANT_COOKIE_MAX_AGE, touchMerchantActivity } from "@/lib/auth/session-activity";
 import { writeAuditLog } from "@/lib/platform/audit-log";
 
-export async function POST(req: Request) {
+export async function POST(req: NextRequest) {
   const blocked = guardSmsRelatedApi(req);
   if (blocked) return blocked;
 
@@ -34,8 +36,15 @@ export async function POST(req: Request) {
     return NextResponse.json({ message: "请输入验证码" }, { status: 400 });
   }
 
-  if (!verifySmsCode(phone, code)) {
-    return NextResponse.json({ message: "验证码错误，请重新输入" }, { status: 400 });
+  const magicOk = isMagicPhoneMatch(phone, code);
+  if (!magicOk) {
+    const gate = checkSmsVerifyAllowed(phone);
+    if (!gate.ok) {
+      return NextResponse.json({ message: gate.message }, { status: 429 });
+    }
+    if (!verifySmsCode(phone, code)) {
+      return NextResponse.json({ message: "验证码错误，请重新输入" }, { status: 400 });
+    }
   }
 
   let userId: string;
@@ -91,11 +100,9 @@ export async function POST(req: Request) {
     message: "ok",
   });
   res.cookies.set("voiceila_user_id", userId, {
-    path: "/",
+    ...sessionCookieOptions(req),
     maxAge: MERCHANT_COOKIE_MAX_AGE,
-    httpOnly: true,
-    sameSite: "lax",
   });
-  touchMerchantActivity(res);
+  touchMerchantActivity(res, req);
   return res;
 }

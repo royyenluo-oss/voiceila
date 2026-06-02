@@ -39,11 +39,13 @@ HOST = os.environ.get("PADDLE_OCR_HOST", "127.0.0.1")
 PORT = int(os.environ.get("PADDLE_OCR_PORT", "8000"))
 
 app = FastAPI(title="Voiceila PaddleOCR", version="1.0.0")
+_cors_origins = os.environ.get("PADDLE_OCR_CORS_ORIGINS", "http://127.0.0.1:3000,http://localhost:3000").split(",")
+_cors_origins = [o.strip() for o in _cors_origins if o.strip()]
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
-    allow_methods=["*"],
+    allow_origins=_cors_origins,
+    allow_credentials=False,
+    allow_methods=["GET", "POST"],
     allow_headers=["*"],
 )
 

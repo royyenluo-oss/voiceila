@@ -24,7 +24,7 @@ export async function getAdminContextFromRequest(req: NextRequest): Promise<{
     if (!row?.is_active) return null;
     return { phone: row.phone, role: row.role, isSuper: row.role === "super" };
   } catch {
-    return { phone, role: "super", isSuper: true };
+    return null;
   }
 }
 

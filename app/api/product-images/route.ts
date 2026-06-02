@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getPool } from "@/lib/db/pool";
 import { getSessionUserId, isLoggedIn } from "@/lib/auth/session-user";
+import { assertUserOwnsStore } from "@/lib/auth/store-access";
 import {
   deleteProductImage,
   insertProductImage,
@@ -16,20 +17,26 @@ function withPublicUrl<T extends { image_path: string }>(row: T) {
 }
 
 export async function GET(req: NextRequest) {
-  if (!isLoggedIn(req)) return NextResponse.json({ ok: false, error: "未登录" }, { status: 401 });
+  const userId = getSessionUserId(req);
+  if (!userId) return NextResponse.json({ ok: false, error: "未登录" }, { status: 401 });
   const storeId = req.nextUrl.searchParams.get("storeId")?.trim();
   const productCode = req.nextUrl.searchParams.get("productCode")?.trim();
   if (!storeId || !productCode) {
     return NextResponse.json({ ok: false, error: "缺少 storeId 或 productCode" }, { status: 400 });
   }
   const pool = getPool();
+  try {
+    await assertUserOwnsStore(pool, userId, storeId);
+  } catch {
+    return NextResponse.json({ ok: false, error: "无权访问该门店" }, { status: 403 });
+  }
   const images = (await listProductImages(pool, storeId, productCode)).map(withPublicUrl);
   return NextResponse.json({ ok: true, images });
 }
 
 export async function POST(req: NextRequest) {
-  if (!isLoggedIn(req)) return NextResponse.json({ ok: false, error: "未登录" }, { status: 401 });
-  getSessionUserId(req);
+  const userId = getSessionUserId(req);
+  if (!userId) return NextResponse.json({ ok: false, error: "未登录" }, { status: 401 });
 
   let form: FormData;
   try {
@@ -51,6 +58,12 @@ export async function POST(req: NextRequest) {
   }
 
   const pool = getPool();
+  try {
+    await assertUserOwnsStore(pool, userId, storeId);
+  } catch {
+    return NextResponse.json({ ok: false, error: "无权访问该门店" }, { status: 403 });
+  }
+
   const existing = await listProductImages(pool, storeId, productCode);
   if (existing.length >= MAX_IMAGES) {
     return NextResponse.json({ ok: false, error: `单商品最多 ${MAX_IMAGES} 张图片` }, { status: 400 });
@@ -74,13 +87,19 @@ export async function POST(req: NextRequest) {
 }
 
 export async function DELETE(req: NextRequest) {
-  if (!isLoggedIn(req)) return NextResponse.json({ ok: false, error: "未登录" }, { status: 401 });
+  const userId = getSessionUserId(req);
+  if (!userId) return NextResponse.json({ ok: false, error: "未登录" }, { status: 401 });
   const id = req.nextUrl.searchParams.get("id")?.trim();
   const storeId = req.nextUrl.searchParams.get("storeId")?.trim();
   if (!id || !storeId) {
     return NextResponse.json({ ok: false, error: "缺少 id 或 storeId" }, { status: 400 });
   }
   const pool = getPool();
+  try {
+    await assertUserOwnsStore(pool, userId, storeId);
+  } catch {
+    return NextResponse.json({ ok: false, error: "无权访问该门店" }, { status: 403 });
+  }
   await deleteProductImage(pool, id, storeId);
   return NextResponse.json({ ok: true });
 }

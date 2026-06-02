@@ -4,6 +4,7 @@ import { resolveWechatUserId } from "@/lib/auth/wechat-user";
 import { wechatStateComplete, wechatStateFail, wechatStatePoll } from "@/lib/auth/wechat-login-state";
 import { getPool } from "@/lib/db/pool";
 import { ensureDefaultStore, ensureMerchantForUser, incrementMerchantLogin } from "@/lib/merchant/ensure";
+import { sessionCookieOptions } from "@/lib/auth/cookie-options";
 import { MERCHANT_COOKIE_MAX_AGE, touchMerchantActivity } from "@/lib/auth/session-activity";
 
 /**
@@ -66,17 +67,11 @@ export async function GET(req: NextRequest) {
 }
 
 function withLoginCookie(res: NextResponse, userId: string, req: NextRequest) {
-  const https =
-    req.headers.get("x-forwarded-proto")?.split(",")[0]?.trim() === "https" ||
-    req.nextUrl.protocol === "https:";
   res.cookies.set("voiceila_user_id", userId, {
-    path: "/",
+    ...sessionCookieOptions(req),
     maxAge: MERCHANT_COOKIE_MAX_AGE,
-    httpOnly: true,
-    sameSite: "lax",
-    secure: https,
   });
-  touchMerchantActivity(res);
+  touchMerchantActivity(res, req);
   return res;
 }
 

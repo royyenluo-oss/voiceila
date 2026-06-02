@@ -4,6 +4,7 @@ import { getSessionUserId } from "@/lib/auth/session-user";
 import { isPlatformAdminFromRequest } from "@/lib/auth/is-admin";
 import { jsonErr, jsonOk } from "@/lib/api/json-error";
 import { getGlobalConfig, listProviders } from "@/lib/ai/resolve-config";
+import { maskProviderCredentials } from "@/lib/ai/credential-schema";
 
 export async function GET(req: NextRequest) {
   const userId = getSessionUserId(req);
@@ -11,13 +12,12 @@ export async function GET(req: NextRequest) {
   if (!userId && !admin) return jsonErr("未登录", 401);
   const pool = getPool();
   const global = await getGlobalConfig(pool);
-  const providers = await listProviders(pool);
+  const providers = (await listProviders(pool)).map((p) => maskProviderCredentials(p, admin));
   return jsonOk({ global, providers, isAdmin: admin });
 }
 
 export async function PUT(req: NextRequest) {
   if (!isPlatformAdminFromRequest(req)) return jsonErr("仅超级管理员可修改全局 AI 配置", 403);
-  const userId = getSessionUserId(req);
   const pool = getPool();
 
   let body: Record<string, unknown>;

@@ -1,9 +1,21 @@
 import { NextResponse } from "next/server";
+import { consumeRateLimit, getClientIp } from "@/lib/auth/rate-limit";
 import { getPool } from "@/lib/db/pool";
 
 const UUID = /^[0-9a-f-]{36}$/i;
+const RATE_MAX = 20;
+const RATE_WINDOW_MS = 60 * 60 * 1000;
 
 export async function POST(req: Request) {
+  const ip = getClientIp(req);
+  const limited = consumeRateLimit(`member-register:${ip}`, RATE_MAX, RATE_WINDOW_MS);
+  if (!limited.ok) {
+    return NextResponse.json(
+      { message: `注册过于频繁，请 ${limited.retryAfterSec} 秒后再试` },
+      { status: 429 }
+    );
+  }
+
   let body: {
     store_id?: string;
     name?: string;
@@ -17,9 +29,9 @@ export async function POST(req: Request) {
   }
 
   const storeId = String(body.store_id ?? "").trim();
-  const name = String(body.name ?? "").trim();
-  const phone = String(body.phone ?? "").trim();
-  const inviteCode = String(body.invite_code ?? "").trim();
+  const name = String(body.name ?? "").trim().slice(0, 100);
+  const phone = String(body.phone ?? "").trim().slice(0, 20);
+  const inviteCode = String(body.invite_code ?? "").trim().slice(0, 64);
 
   if (!UUID.test(storeId)) {
     return NextResponse.json({ message: "缺少或无效的门店参数" }, { status: 400 });
@@ -29,56 +41,60 @@ export async function POST(req: Request) {
   }
 
   const memberNo = `M${Date.now().toString(36).toUpperCase()}`;
-  let registrationSource: "self" | "invite" = "self";
-  let inviterId: string | null = null;
-  let inviteRowId: string | null = null;
-  let usedCount = 0;
 
   try {
     const pool = getPool();
+    const client = await pool.connect();
+    try {
+      await client.query("BEGIN");
 
-    if (inviteCode) {
-      const cr = await pool.query<{
-        id: string;
-        inviter_member_id: string | null;
-        max_uses: number | null;
-        used_count: number;
-      }>(
-        `SELECT id, inviter_member_id, max_uses, used_count FROM store_invite_codes
-         WHERE store_id = $1::uuid AND code = $2 LIMIT 1`,
-        [storeId, inviteCode]
+      const storeCheck = await client.query(`SELECT 1 FROM stores WHERE id = $1::uuid LIMIT 1`, [storeId]);
+      if (!storeCheck.rows[0]) {
+        await client.query("ROLLBACK");
+        return NextResponse.json({ message: "门店不存在" }, { status: 400 });
+      }
+
+      let registrationSource: "self" | "invite" = "self";
+      let inviterId: string | null = null;
+
+      if (inviteCode) {
+        const inc = await client.query<{ inviter_member_id: string | null }>(
+          `UPDATE store_invite_codes
+           SET used_count = used_count + 1
+           WHERE store_id = $1::uuid AND code = $2
+             AND (max_uses IS NULL OR used_count < max_uses)
+           RETURNING inviter_member_id`,
+          [storeId, inviteCode]
+        );
+        if (!inc.rows[0]) {
+          await client.query("ROLLBACK");
+          return NextResponse.json({ message: "邀请码无效或已用尽" }, { status: 400 });
+        }
+        registrationSource = "invite";
+        inviterId = inc.rows[0].inviter_member_id;
+      }
+
+      await client.query(
+        `INSERT INTO members (store_id, member_no, name, phone, registration_source, inviter_member_id, invite_code)
+         VALUES ($1::uuid, $2, $3, $4, $5, $6::uuid, $7)`,
+        [storeId, memberNo, name, phone, registrationSource, inviterId, inviteCode || null]
       );
-      const row = cr.rows[0];
-      if (!row) {
-        return NextResponse.json({ message: "邀请码无效" }, { status: 400 });
-      }
-      if (row.max_uses != null && row.used_count >= row.max_uses) {
-        return NextResponse.json({ message: "邀请码已用尽" }, { status: 400 });
-      }
-      registrationSource = "invite";
-      inviterId = row.inviter_member_id;
-      inviteRowId = row.id;
-      usedCount = row.used_count;
+
+      await client.query("COMMIT");
+      return NextResponse.json({ ok: true, member_no: memberNo });
+    } catch (e) {
+      await client.query("ROLLBACK");
+      throw e;
+    } finally {
+      client.release();
     }
-
-    await pool.query(
-      `INSERT INTO members (store_id, member_no, name, phone, registration_source, inviter_member_id, invite_code)
-       VALUES ($1::uuid, $2, $3, $4, $5, $6::uuid, $7)`,
-      [storeId, memberNo, name, phone, registrationSource, inviterId, inviteCode || null]
-    );
-
-    if (inviteRowId) {
-      await pool.query(`UPDATE store_invite_codes SET used_count = $1 WHERE id = $2::uuid`, [
-        usedCount + 1,
-        inviteRowId,
-      ]);
-    }
-
-    return NextResponse.json({ ok: true, member_no: memberNo });
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e);
     if (msg.includes("Missing database URL") || msg.includes("Missing database")) {
       return NextResponse.json({ message: "服务器未配置数据库连接。" }, { status: 503 });
+    }
+    if (msg.includes("unique") || msg.includes("duplicate")) {
+      return NextResponse.json({ message: "该手机号已注册" }, { status: 400 });
     }
     return NextResponse.json({ message: `注册失败：${msg}` }, { status: 500 });
   }

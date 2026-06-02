@@ -91,5 +91,6 @@ export async function POST(req: NextRequest) {
       merchantId,
     ]
   );
-  return jsonOk({ provider: r.rows[0] });
+  const row = r.rows[0] as { api_key?: string; extra_config?: Record<string, unknown> };
+  return jsonOk({ provider: maskProviderCredentials(row, admin) });
 }

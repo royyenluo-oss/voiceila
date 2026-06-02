@@ -6,6 +6,7 @@ import { getPool } from "@/lib/db/pool";
 import { ensureDefaultStore, ensureMerchantForUser, incrementMerchantLogin } from "@/lib/merchant/ensure";
 import { getBoundPhoneForUser } from "@/lib/auth/phone-binding";
 
+import { sessionCookieOptions } from "@/lib/auth/cookie-options";
 import { MERCHANT_COOKIE_MAX_AGE, touchMerchantActivity } from "@/lib/auth/session-activity";
 
 export async function POST(req: NextRequest) {
@@ -43,12 +44,10 @@ export async function POST(req: NextRequest) {
       requirePhoneBind: !boundPhone,
     });
     res.cookies.set("voiceila_user_id", userId, {
-      path: "/",
+      ...sessionCookieOptions(req),
       maxAge: MERCHANT_COOKIE_MAX_AGE,
-      httpOnly: true,
-      sameSite: "lax",
     });
-    touchMerchantActivity(res);
+    touchMerchantActivity(res, req);
     return res;
   } catch (e) {
     return jsonErr(e instanceof Error ? e.message : "小程序登录失败", 502);

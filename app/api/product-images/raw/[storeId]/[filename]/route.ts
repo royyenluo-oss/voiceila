@@ -1,7 +1,9 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { NextRequest, NextResponse } from "next/server";
-import { isLoggedIn } from "@/lib/auth/session-user";
+import { getPool } from "@/lib/db/pool";
+import { getSessionUserId } from "@/lib/auth/session-user";
+import { assertUserOwnsStore } from "@/lib/auth/store-access";
 import { contentTypeFromFilename } from "@/lib/product-images/image-format";
 
 const UUID = /^[0-9a-f-]{36}$/i;
@@ -10,7 +12,8 @@ const UPLOAD_ROOT = path.join(process.cwd(), "public", "uploads", "products");
 type RouteParams = { params: Promise<{ storeId: string; filename: string }> };
 
 export async function GET(req: NextRequest, ctx: RouteParams) {
-  if (!isLoggedIn(req)) {
+  const userId = getSessionUserId(req);
+  if (!userId) {
     return new NextResponse("未登录", { status: 401 });
   }
 
@@ -20,6 +23,13 @@ export async function GET(req: NextRequest, ctx: RouteParams) {
 
   if (!UUID.test(storeIdDecoded) || !filename || filename.includes("..") || filename.includes("/") || filename.includes("\\")) {
     return new NextResponse("无效路径", { status: 400 });
+  }
+
+  const pool = getPool();
+  try {
+    await assertUserOwnsStore(pool, userId, storeIdDecoded);
+  } catch {
+    return new NextResponse("无权访问该门店", { status: 403 });
   }
 
   const storeDir = path.join(UPLOAD_ROOT, storeIdDecoded);

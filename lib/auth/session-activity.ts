@@ -1,4 +1,5 @@
 import type { NextRequest, NextResponse } from "next/server";
+import { sessionCookieOptions } from "@/lib/auth/cookie-options";
 
 /** 商户：24 小时内有过操作则保持登录（滑动续期） */
 export const MERCHANT_SESSION_MS = 24 * 60 * 60 * 1000;
@@ -23,23 +24,19 @@ export function getAdminActivityValid(req: NextRequest): boolean {
   return Date.now() - last < ADMIN_IDLE_MS;
 }
 
-export function touchMerchantActivity(res: NextResponse): void {
+export function touchMerchantActivity(res: NextResponse, req?: NextRequest): void {
   const now = String(Date.now());
   res.cookies.set(MERCHANT_ACTIVITY_COOKIE, now, {
-    path: "/",
+    ...sessionCookieOptions(req),
     maxAge: MERCHANT_COOKIE_MAX_AGE,
-    httpOnly: true,
-    sameSite: "lax",
   });
 }
 
-export function touchAdminActivity(res: NextResponse): void {
+export function touchAdminActivity(res: NextResponse, req?: NextRequest): void {
   const now = String(Date.now());
   res.cookies.set(ADMIN_ACTIVITY_COOKIE, now, {
-    path: "/",
+    ...sessionCookieOptions(req),
     maxAge: ADMIN_COOKIE_MAX_AGE,
-    httpOnly: true,
-    sameSite: "lax",
   });
 }
 

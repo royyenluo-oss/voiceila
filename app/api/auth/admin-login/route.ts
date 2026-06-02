@@ -1,9 +1,15 @@
-import { NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
+import { sessionCookieOptions } from "@/lib/auth/cookie-options";
+import { guardSmsRelatedApi } from "@/lib/auth/sms-api-guard";
 import { getPool } from "@/lib/db/pool";
 import { isValidCnMobile, normalizePhone } from "@/lib/auth/phone-utils";
-import { verifySuperAdminLogin, isSuperAdminPhone } from "@/lib/auth/super-admin";
-import { adminSmsKey } from "@/lib/auth/super-admin";
-import { verifySmsCode } from "@/lib/auth/sms-memory";
+import {
+  verifySuperAdminLogin,
+  isSuperAdminPhone,
+  adminSmsKey,
+  getSuperAdminFixedCode,
+} from "@/lib/auth/super-admin";
+import { checkSmsVerifyAllowed, verifySmsCode } from "@/lib/auth/sms-memory";
 import { ADMIN_SESSION_COOKIE, ADMIN_PHONE_COOKIE } from "@/lib/auth/admin-session";
 import { getSystemConfig, isSmsServiceActive } from "@/lib/system-config";
 import {
@@ -14,7 +20,10 @@ import {
 import { ADMIN_COOKIE_MAX_AGE, touchAdminActivity } from "@/lib/auth/session-activity";
 import { writeAuditLog } from "@/lib/platform/audit-log";
 
-export async function POST(req: Request) {
+export async function POST(req: NextRequest) {
+  const blocked = guardSmsRelatedApi(req);
+  if (blocked) return blocked;
+
   let body: { phone?: string; code?: string };
   try {
     body = await req.json();
@@ -48,17 +57,23 @@ export async function POST(req: Request) {
     mode = "fixed";
   }
 
+  const fixedCode = getSuperAdminFixedCode();
   let ok = false;
   if (adminRow.role === "super" && isSuperAdminPhone(phone)) {
-    if (mode === "sms" && code === "888888") {
+    if (mode === "sms" && fixedCode && code === fixedCode) {
       return NextResponse.json({ message: "短信服务已启用，请使用短信验证码登录" }, { status: 401 });
     }
     ok = verifySuperAdminLogin(phone, code, mode);
   } else {
-    if (code === "888888") {
+    if (fixedCode && code === fixedCode) {
       return NextResponse.json({ message: "普通管理员须使用短信验证码登录" }, { status: 401 });
     }
-    ok = verifySmsCode(adminSmsKey(phone), code);
+    const smsKey = adminSmsKey(phone);
+    const gate = checkSmsVerifyAllowed(smsKey);
+    if (!gate.ok) {
+      return NextResponse.json({ message: gate.message }, { status: 429 });
+    }
+    ok = verifySmsCode(smsKey, code);
   }
 
   if (!ok) {
@@ -82,19 +97,16 @@ export async function POST(req: Request) {
     message: "管理员登录成功",
     mode,
   });
+  const cookieOpts = sessionCookieOptions(req);
   res.cookies.set(ADMIN_SESSION_COOKIE, "1", {
-    path: "/",
+    ...cookieOpts,
     maxAge: ADMIN_COOKIE_MAX_AGE,
-    httpOnly: true,
-    sameSite: "lax",
   });
   res.cookies.set(ADMIN_PHONE_COOKIE, phone, {
-    path: "/",
+    ...cookieOpts,
     maxAge: ADMIN_COOKIE_MAX_AGE,
-    httpOnly: true,
-    sameSite: "lax",
   });
-  touchAdminActivity(res);
+  touchAdminActivity(res, req);
   return res;
 }
 

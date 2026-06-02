@@ -3,7 +3,11 @@ import { getPool } from "@/lib/db/pool";
 import { getSessionUserId } from "@/lib/auth/session-user";
 import { isPlatformAdminFromRequest } from "@/lib/auth/is-admin";
 import { jsonErr, jsonOk } from "@/lib/api/json-error";
-import { mergeExtraConfigOnUpdate, validateCredentials } from "@/lib/ai/credential-schema";
+import {
+  maskProviderCredentials,
+  mergeExtraConfigOnUpdate,
+  validateCredentials,
+} from "@/lib/ai/credential-schema";
 import { getMerchantByOwner } from "@/lib/merchant/ensure";
 import { getGlobalConfig } from "@/lib/ai/resolve-config";
 
@@ -91,7 +95,9 @@ export async function PUT(req: NextRequest, ctx: Ctx) {
       body.is_enabled != null ? Boolean(body.is_enabled) : null,
     ]
   );
-  return jsonOk({ provider: r.rows[0] });
+  const admin = isPlatformAdminFromRequest(req);
+  const row = r.rows[0] as { api_key?: string; extra_config?: Record<string, unknown> };
+  return jsonOk({ provider: maskProviderCredentials(row, admin) });
 }
 
 export async function DELETE(req: NextRequest, ctx: Ctx) {

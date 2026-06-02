@@ -1,9 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getPool } from "@/lib/db/pool";
-import { isLoggedIn } from "@/lib/auth/session-user";
+import { getSessionUserId } from "@/lib/auth/session-user";
+import { assertUserOwnsStore } from "@/lib/auth/store-access";
 
 export async function GET(req: NextRequest) {
-  if (!isLoggedIn(req)) {
+  const userId = getSessionUserId(req);
+  if (!userId) {
     return NextResponse.json({ ok: false, error: "未登录" }, { status: 401 });
   }
 
@@ -17,6 +19,11 @@ export async function GET(req: NextRequest) {
   }
 
   const pool = getPool();
+  try {
+    await assertUserOwnsStore(pool, userId, storeId);
+  } catch {
+    return NextResponse.json({ ok: false, error: "无权访问该门店" }, { status: 403 });
+  }
 
   if (productCode) {
     const stockClause = inStockOnly ? "AND current_stock > 0" : "";

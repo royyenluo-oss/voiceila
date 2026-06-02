@@ -7,6 +7,7 @@ import { verifySmsCode } from "@/lib/auth/sms-memory";
 import { linkSessionUserToPhone } from "@/lib/auth/account-link";
 import { getBoundPhoneForUser } from "@/lib/auth/phone-binding";
 import { ensureMerchantForUser, getMerchantByOwner } from "@/lib/merchant/ensure";
+import { sessionCookieOptions } from "@/lib/auth/cookie-options";
 import { MERCHANT_COOKIE_MAX_AGE, touchMerchantActivity } from "@/lib/auth/session-activity";
 import { writeAuditLog } from "@/lib/platform/audit-log";
 
@@ -66,12 +67,10 @@ export async function POST(req: NextRequest) {
 
     const res = NextResponse.json({ ok: true, phone, userId: canonicalUserId });
     res.cookies.set("voiceila_user_id", canonicalUserId, {
-      path: "/",
+      ...sessionCookieOptions(req),
       maxAge: MERCHANT_COOKIE_MAX_AGE,
-      httpOnly: true,
-      sameSite: "lax",
     });
-    touchMerchantActivity(res);
+    touchMerchantActivity(res, req);
     return res;
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e);

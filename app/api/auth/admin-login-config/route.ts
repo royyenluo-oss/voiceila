@@ -18,11 +18,11 @@ export async function GET() {
     smsActive = false;
   }
 
-  const { SUPER_ADMIN_PHONES } = await import("@/lib/auth/super-admin");
+  const { getSuperAdminPhones } = await import("@/lib/auth/super-admin");
 
   return Response.json({
     mode: smsActive ? "sms" : "fixed",
     smsEnabled: smsActive,
-    allowedPhones: SUPER_ADMIN_PHONES,
+    allowedPhones: getSuperAdminPhones(),
   } satisfies AdminLoginConfigResponse);
 }

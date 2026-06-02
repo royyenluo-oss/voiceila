@@ -9,10 +9,8 @@ import { canSendSms, smsDebugEnabled, storeSmsCode } from "@/lib/auth/sms-memory
 import { getPool } from "@/lib/db/pool";
 import { getSystemConfig, isSmsServiceActive } from "@/lib/system-config";
 import { sendTencentSms } from "@/lib/sms/tencent-sms";
-
-function randomSixDigit(): string {
-  return String(Math.floor(100000 + Math.random() * 900000));
-}
+import { randomSmsCode } from "@/lib/auth/sms-code";
+import { getSuperAdminFixedCode } from "@/lib/auth/super-admin";
 
 export async function POST(req: Request) {
   const blocked = guardSmsRelatedApi(req);
@@ -36,8 +34,13 @@ export async function POST(req: Request) {
   }
   const sysCfg = await getSystemConfig(pool);
   if (!isSmsServiceActive(sysCfg)) {
+    const fixed = getSuperAdminFixedCode();
     return NextResponse.json(
-      { message: "短信服务未启用，请使用固定验证码 888888 登录" },
+      {
+        message: fixed
+          ? "短信服务未启用，请使用环境变量配置的超级管理员固定验证码登录"
+          : "短信服务未启用，请配置 VOICEILA_SUPER_ADMIN_CODE 或启用短信服务",
+      },
       { status: 400 }
     );
   }
@@ -50,7 +53,7 @@ export async function POST(req: Request) {
     );
   }
 
-  const code = randomSixDigit();
+  const code = randomSmsCode();
   const sent = await sendTencentSms(sysCfg, phone, code);
   if (!sent.ok) {
     await writeAuditLog(pool, {

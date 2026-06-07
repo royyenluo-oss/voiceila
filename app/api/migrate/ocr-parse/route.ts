@@ -1,8 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getPool } from "@/lib/db/pool";
 import { isLoggedIn, getSessionUserId } from "@/lib/auth/session-user";
-import { resolveEffectiveEngines } from "@/lib/ai/resolve-config";
-import { invokeLlm } from "@/lib/ai/unified-client";
+import { invokeLlmWithFailover } from "@/lib/ai/engine-failover";
 import {
   MIGRATE_INVENTORY_TABLE_SYSTEM,
   MIGRATE_MEMBER_TABLE_SYSTEM,
@@ -41,12 +40,17 @@ export async function POST(req: NextRequest) {
     const pool = getPool();
     const userId = getSessionUserId(req);
     const merchant = userId ? await getMerchantByOwner(pool, userId) : null;
-    const engines = await resolveEffectiveEngines(pool, merchant?.id ?? null);
-    const raw = await invokeLlm(engines.llm, {
-      system,
-      user: `以下为单据/表格 OCR 文本，请解析为 JSON：\n\n${text.slice(0, 48_000)}`,
-      timeoutMs: 90_000,
-    });
+    const merchantId = merchant?.id ?? null;
+    const llmOut = await invokeLlmWithFailover(
+      pool,
+      merchantId,
+      (provider) => ({
+        system,
+        user: `以下为单据/表格 OCR 文本，请解析为 JSON：\n\n${text.slice(0, 48_000)}`,
+      }),
+      90_000,
+    );
+    const raw = llmOut.result;
     const parsed = parseMigrateLlmJson(dataKind, raw);
     if (parsed.kind === "inventory") return NextResponse.json({ ok: true, kind: "inventory", rows: parsed.rows });
     if (parsed.kind === "member") return NextResponse.json({ ok: true, kind: "member", rows: parsed.rows });

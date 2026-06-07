@@ -12,6 +12,12 @@
     "product-barcode-images-migration.sql",
     "platform-admin-audit-migration.sql",
     "user-bound-phone-migration.sql",
-    "legal-content-migration.sql"
+    "legal-content-migration.sql",
+    "deepseek-ocr-provider-migration.sql",
+    "deepseek-llm-migration.sql",
+    "qianfan-llm-migration.sql",
+    "doubao-vision-llm-migration.sql",
+    "doubao-ocr-migration.sql",
+    "ai-auto-failover-migration.sql"
   ]
 }

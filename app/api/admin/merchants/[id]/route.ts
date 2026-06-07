@@ -7,7 +7,7 @@ import { jsonErr, jsonOk } from "@/lib/api/json-error";
 type Ctx = { params: Promise<{ id: string }> };
 
 export async function PUT(req: NextRequest, ctx: Ctx) {
-  if (!isPlatformAdminFromRequest(req)) return jsonErr("仅超级管理员可操作", 403);
+  if (!(await isPlatformAdminFromRequest(req))) return jsonErr("仅超级管理员可操作", 403);
   const pool = getPool();
 
   const { id } = await ctx.params;

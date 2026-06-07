@@ -1,6 +1,5 @@
 import { NextRequest } from "next/server";
 import { getPool } from "@/lib/db/pool";
-import { isAdminPortalLoggedIn } from "@/lib/auth/admin-session";
 import { getSessionUserId } from "@/lib/auth/session-user";
 import { jsonErr, jsonOk } from "@/lib/api/json-error";
 import { OWNER_DEFAULT_PERMISSIONS } from "@/lib/auth/menu-permissions";

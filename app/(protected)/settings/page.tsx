@@ -1,5 +1,7 @@
 "use client";
 
+import { MerchantPageHeader } from "@/components/merchant/MerchantPageHeader";
+
 import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import { createAppDbClient } from "@/lib/app-db/client";
 import { getOwnerUserId } from "@/lib/owner-session";
@@ -314,17 +316,15 @@ export default function SettingsPage() {
   ];
 
   return (
-    <div className="space-y-4">
-      <h2 className="text-2xl font-bold text-gray-800">系统设置</h2>
-      <div className="flex flex-wrap gap-2 border-b border-gray-200 pb-2">
+    <div className="merchant-page">
+      <MerchantPageHeader title="系统设置" subtitle="店铺信息、支付规则、备份与权限配置" />
+      <div className="merchant-tabs-scroll">
         {tabs.map((t) => (
           <button
             key={t.id}
             type="button"
             onClick={() => setTab(t.id)}
-            className={`rounded-lg px-3 py-1.5 text-sm ${
-              tab === t.id ? "bg-indigo-600 text-white" : "border border-gray-200 text-gray-700"
-            }`}
+            className={`merchant-tab ${tab === t.id ? "merchant-tab--active" : ""}`}
           >
             {t.label}
           </button>
@@ -345,7 +345,7 @@ export default function SettingsPage() {
             地址
             <input value={shopAddr} onChange={(e) => setShopAddr(e.target.value)} className="mt-1 w-full rounded-lg border px-3 py-2" />
           </label>
-          <button type="submit" className="rounded-lg bg-indigo-600 px-4 py-2 text-sm text-white">
+          <button type="submit" className="rounded-lg bg-[#ff6b00] px-4 py-2 text-sm text-white">
             保存
           </button>
         </form>
@@ -399,7 +399,7 @@ export default function SettingsPage() {
             />
           </label>
           <p className="text-xs text-gray-500">优惠券规则在「优惠券」数据表维护；此处为支付开关与积分换算。</p>
-          <button type="button" onClick={() => void savePaySettings()} className="rounded-lg bg-indigo-600 px-4 py-2 text-sm text-white">
+          <button type="button" onClick={() => void savePaySettings()} className="rounded-lg bg-[#ff6b00] px-4 py-2 text-sm text-white">
             保存本门店设置
           </button>
         </div>
@@ -408,7 +408,7 @@ export default function SettingsPage() {
       {tab === "backup" ? (
         <div className="rounded-xl border border-gray-200 p-4">
           <p className="text-sm text-gray-600">导出当前账号下全部门店的库存、会员、销售、入库等核心表为 Excel 多 Sheet。</p>
-          <button type="button" onClick={() => void exportBackup()} className="mt-3 rounded-lg bg-indigo-600 px-4 py-2 text-sm text-white">
+          <button type="button" onClick={() => void exportBackup()} className="mt-3 rounded-lg bg-[#ff6b00] px-4 py-2 text-sm text-white">
             一键导出全部业务数据
           </button>
         </div>
@@ -466,7 +466,7 @@ export default function SettingsPage() {
                         <button
                           type="button"
                           onClick={() => openMigrateImportReport(r)}
-                          className="rounded border border-indigo-200 bg-indigo-50 px-2 py-1 text-indigo-800"
+                          className="rounded border border-orange-200 bg-[#fff3eb] px-2 py-1 text-orange-800"
                         >
                           查看
                         </button>
@@ -523,7 +523,7 @@ export default function SettingsPage() {
               <button
                 type="button"
                 onClick={() => setMigrateReportOpen(null)}
-                className="rounded-lg bg-indigo-600 px-4 py-2 text-sm text-white"
+                className="rounded-lg bg-[#ff6b00] px-4 py-2 text-sm text-white"
               >
                 关闭
               </button>

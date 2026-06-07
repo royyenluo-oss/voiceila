@@ -35,6 +35,39 @@ export async function getMerchantByOwner(pool: Pool, ownerUserId: string): Promi
   return (r.rows[0] as MerchantRow) ?? null;
 }
 
+/** 店铺老板或已分配角色的员工均可解析到所属商户 */
+export async function getMerchantForUser(pool: Pool, userId: string): Promise<MerchantRow | null> {
+  const owned = await getMerchantByOwner(pool, userId);
+  if (owned) return owned;
+  const r = await pool.query(
+    `SELECT m.* FROM merchants m
+     JOIN merchant_user_roles ur ON ur.merchant_id = m.id AND ur.user_id = $1::uuid
+     LIMIT 1`,
+    [userId]
+  );
+  return (r.rows[0] as MerchantRow) ?? null;
+}
+
+export async function userHasMerchantMembership(pool: Pool, userId: string): Promise<boolean> {
+  if (await getMerchantByOwner(pool, userId)) return true;
+  const r = await pool.query(`SELECT 1 FROM merchant_user_roles WHERE user_id = $1::uuid LIMIT 1`, [userId]);
+  return (r.rowCount ?? 0) > 0;
+}
+
+export async function ensureMerchantContextForLogin(pool: Pool, userId: string, phone?: string): Promise<void> {
+  const { syncStaffInvitesForPhone, syncStaffInvitesForUser } = await import("@/lib/auth/staff-invites");
+  if (phone) await syncStaffInvitesForPhone(pool, phone, userId);
+  else await syncStaffInvitesForUser(pool, userId);
+
+  if (await userHasMerchantMembership(pool, userId)) {
+    const m = await getMerchantForUser(pool, userId);
+    if (m) await seedMerchantRoles(pool, m.id, m.owner_user_id);
+    return;
+  }
+  await ensureMerchantForUser(pool, userId, phone);
+  await ensureDefaultStore(pool, userId);
+}
+
 export async function ensureMerchantForUser(pool: Pool, ownerUserId: string, phone?: string): Promise<MerchantRow> {
   let m = await getMerchantByOwner(pool, ownerUserId);
   if (m) {

@@ -5,7 +5,9 @@ import { createAppDbClient } from "@/lib/app-db/client";
 import { useCurrentStore } from "@/hooks/useCurrentStore";
 import { groupOrderLinesByProductCode } from "@/lib/product-code-aggregate";
 import { exportWorkbook } from "@/lib/excel-export";
+import { MerchantPageHeader } from "@/components/merchant/MerchantPageHeader";
 import { useVoiceilaToast } from "@/components/VoiceilaToast";
+import { useUiHint } from "@/lib/merchant/use-ui-hint";
 
 type OrderRow = {
   id: string;
@@ -55,72 +57,52 @@ export default function OrdersPage() {
   const supabase = useMemo(() => createAppDbClient(), []);
   const { toast } = useVoiceilaToast();
   const { storeId } = useCurrentStore();
+  const { hintFocus, hintClick } = useUiHint();
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
   const [memberFilter, setMemberFilter] = useState("");
   const [staffFilter, setStaffFilter] = useState("");
   const [orders, setOrders] = useState<OrderRow[]>([]);
   const [refundMap, setRefundMap] = useState<Record<string, number>>({});
+  const [page, setPage] = useState(0);
+  const [totalCount, setTotalCount] = useState(0);
+  const PAGE_SIZE = 50;
   const [detail, setDetail] = useState<null | { order: OrderRow; lines: LineRow[] }>(null);
   const [printOpen, setPrintOpen] = useState(false);
   const [loading, setLoading] = useState(false);
   const [refundQty, setRefundQty] = useState<Record<string, number>>({});
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (pageOverride?: number) => {
     if (!storeId) return;
     setLoading(true);
-    let q = supabase
-      .from("sales_orders")
-      .select(
-        "id,order_no,store_id,total_amount,sales_staff,customer_type,member_id,created_at,order_kind,lifecycle_status,paid_cash,paid_alipay,paid_wechat,paid_card,points_deduct_amount,coupon_discount"
-      )
-      .eq("store_id", storeId)
-      .order("created_at", { ascending: false });
-    if (dateFrom) q = q.gte("created_at", new Date(dateFrom).toISOString());
-    if (dateTo) {
-      const end = new Date(dateTo);
-      end.setHours(23, 59, 59, 999);
-      q = q.lte("created_at", end.toISOString());
-    }
-    if (staffFilter.trim()) q = q.ilike("sales_staff", `%${staffFilter.trim()}%`);
-    const { data, error } = await q;
-    if (error) {
-      toast(`加载失败：${error.message}`, "error");
+    const p = pageOverride ?? page;
+    const params = new URLSearchParams({
+      storeId,
+      page: String(p),
+      pageSize: String(PAGE_SIZE),
+    });
+    if (dateFrom) params.set("dateFrom", dateFrom);
+    if (dateTo) params.set("dateTo", dateTo);
+    if (staffFilter.trim()) params.set("staff", staffFilter.trim());
+    if (memberFilter.trim()) params.set("member", memberFilter.trim());
+    const res = await fetch(`/api/orders/list?${params}`, { credentials: "include" });
+    const data = (await res.json()) as {
+      ok?: boolean;
+      message?: string;
+      orders?: OrderRow[];
+      total?: number;
+      refundMap?: Record<string, number>;
+    };
+    if (!res.ok || !data.ok) {
+      toast(`加载失败：${data.message ?? res.statusText}`, "error");
       setLoading(false);
       return;
     }
-    let list = (data as OrderRow[]) ?? [];
-    if (memberFilter.trim()) {
-      const f = `%${memberFilter.trim()}%`;
-      const [a, b, c] = await Promise.all([
-        supabase.from("members").select("id").eq("store_id", storeId).ilike("phone", f),
-        supabase.from("members").select("id").eq("store_id", storeId).ilike("member_no", f),
-        supabase.from("members").select("id").eq("store_id", storeId).ilike("name", f),
-      ]);
-      const ids = new Set<string>();
-      [a.data, b.data, c.data].forEach((arr) =>
-        (arr as { id: string }[] | null)?.forEach((m) => ids.add(m.id))
-      );
-      list = list.filter((o) => o.member_id && ids.has(o.member_id));
-    }
-    setOrders(list);
-
-    const saleIds = list.filter((o) => o.order_kind === "sale").map((o) => o.id);
-    const map: Record<string, number> = {};
-    if (saleIds.length) {
-      const { data: refs } = await supabase
-        .from("sales_orders")
-        .select("ref_order_id,total_amount")
-        .eq("store_id", storeId)
-        .eq("order_kind", "refund")
-        .in("ref_order_id", saleIds);
-      (refs as { ref_order_id: string; total_amount: number }[] | null)?.forEach((r) => {
-        map[r.ref_order_id] = (map[r.ref_order_id] ?? 0) + Number(r.total_amount);
-      });
-    }
-    setRefundMap(map);
+    setOrders(data.orders ?? []);
+    setTotalCount(data.total ?? 0);
+    setRefundMap(data.refundMap ?? {});
     setLoading(false);
-  }, [storeId, supabase, dateFrom, dateTo, memberFilter, staffFilter, toast]);
+  }, [storeId, page, dateFrom, dateTo, memberFilter, staffFilter, toast]);
 
   useEffect(() => {
     queueMicrotask(() => {
@@ -154,88 +136,44 @@ export default function OrdersPage() {
       }
     }
     let refundTotal = 0;
-    const itemPayload = active.map((l) => {
+    const lines = active.map((l) => {
       const rq = refundQty[l.id] ?? 0;
       const linePortion =
         Math.round(rq * l.unit_price * (1 - Math.min(100, l.discount_percent) / 100) * 100) / 100;
       refundTotal += linePortion;
       return {
-        store_id: storeId,
-        order_id: "",
         inventory_item_id: l.inventory_item_id,
         product_code: l.product_code,
         style: l.style,
         color: l.color,
         size: l.size,
-        quantity: rq,
+        return_qty: rq,
+        max_qty: l.quantity,
         unit_price: l.unit_price,
         discount_percent: l.discount_percent,
         line_total: linePortion,
       };
     });
     const orderNo = genOrderNo("R");
-    const { data: orderRow, error: orderErr } = await supabase
-      .from("sales_orders")
-      .insert({
-        store_id: storeId,
-        order_no: orderNo,
-        customer_type: "walk_in",
-        member_id: null,
-        sales_mode: "retail",
-        sales_staff: detail.order.sales_staff,
-        subtotal: refundTotal,
-        points_used: 0,
-        points_deduct_amount: 0,
-        coupon_id: null,
-        coupon_discount: 0,
-        total_amount: refundTotal,
-        paid_cash: refundTotal,
-        paid_alipay: 0,
-        paid_wechat: 0,
-        paid_card: 0,
-        order_kind: "refund",
-        ref_order_id: detail.order.id,
-        lifecycle_status: "active",
-        status: "completed",
-      })
-      .select("id")
-      .single();
-    if (orderErr || !orderRow) {
-      toast(`退货单失败：${orderErr?.message ?? ""}`, "error");
+    const res = await fetch("/api/sales/refund", {
+      method: "POST",
+      credentials: "include",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        storeId,
+        orderNo,
+        refOrderId: detail.order.id,
+        salesStaff: detail.order.sales_staff ?? "店员",
+        refundTotal,
+        lines,
+      }),
+    });
+    const data = (await res.json()) as { ok?: boolean; message?: string; orderNo?: string };
+    if (!res.ok || !data.ok) {
+      toast(data.message ?? "退货失败", "error");
       return;
     }
-    const newId = (orderRow as { id: string }).id;
-    const { error: itemsErr } = await supabase
-      .from("sales_order_items")
-      .insert(itemPayload.map((row) => ({ ...row, order_id: newId })));
-    if (itemsErr) {
-      toast(itemsErr.message, "error");
-      return;
-    }
-    for (const l of active) {
-      const rq = refundQty[l.id] ?? 0;
-      if (!l.inventory_item_id) continue;
-      const { data: inv } = await supabase.from("inventory_items").select("current_stock").eq("id", l.inventory_item_id).single();
-      const cur = Number((inv as { current_stock?: number })?.current_stock ?? 0);
-      await supabase
-        .from("inventory_items")
-        .update({ current_stock: cur + rq, updated_at: new Date().toISOString() })
-        .eq("id", l.inventory_item_id);
-      await supabase.from("stock_adjustments").insert({
-        store_id: storeId,
-        inventory_item_id: l.inventory_item_id,
-        delta_qty: rq,
-        reason: `退货 ${orderNo}`,
-        adj_type: "manual",
-      });
-    }
-    const prevRefunded = refundMap[detail.order.id] ?? 0;
-    const totalRefunded = prevRefunded + refundTotal;
-    const origAmt = Number(detail.order.total_amount);
-    let life: "partially_refunded" | "fully_refunded" = "partially_refunded";
-    if (totalRefunded >= origAmt - 0.02) life = "fully_refunded";
-    await supabase.from("sales_orders").update({ lifecycle_status: life }).eq("id", detail.order.id);
-    toast(`退货成功，单号 ${orderNo}，已回补库存`, "success");
+    toast(`退货成功，单号 ${data.orderNo ?? orderNo}，已回补库存`, "success");
     setDetail(null);
     void load();
   }
@@ -246,30 +184,24 @@ export default function OrdersPage() {
       toast("仅销售单可作废", "error");
       return;
     }
-    const { data: lines } = await supabase.from("sales_order_items").select("*").eq("order_id", o.id);
-    for (const ln of (lines as LineRow[]) ?? []) {
-      if (!ln.inventory_item_id) continue;
-      const { data: inv } = await supabase.from("inventory_items").select("current_stock").eq("id", ln.inventory_item_id).single();
-      const cur = Number((inv as { current_stock?: number })?.current_stock ?? 0);
-      await supabase
-        .from("inventory_items")
-        .update({ current_stock: cur + ln.quantity, updated_at: new Date().toISOString() })
-        .eq("id", ln.inventory_item_id);
-      await supabase.from("stock_adjustments").insert({
-        store_id: o.store_id,
-        inventory_item_id: ln.inventory_item_id,
-        delta_qty: ln.quantity,
-        reason: `订单作废 ${o.order_no}`,
-        adj_type: "sale_void",
-      });
+    const res = await fetch("/api/sales/void", {
+      method: "POST",
+      credentials: "include",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        storeId: o.store_id,
+        orderId: o.id,
+        orderNo: o.order_no,
+      }),
+    });
+    const data = (await res.json()) as { ok?: boolean; message?: string };
+    if (!res.ok || !data.ok) {
+      toast(`作废失败：${data.message ?? res.statusText}`, "error");
+      return;
     }
-    const { error } = await supabase.from("sales_orders").update({ lifecycle_status: "voided" }).eq("id", o.id);
-    if (error) toast(`作废失败：${error.message}`, "error");
-    else {
-      toast("订单已作废，库存已回补", "success");
-      setDetail(null);
-      void load();
-    }
+    toast("订单已作废，库存已回补", "success");
+    setDetail(null);
+    void load();
   }
 
   function printReceipt() {
@@ -298,36 +230,100 @@ export default function OrdersPage() {
   }
 
   return (
-    <div className="space-y-4">
-      <header>
-        <h2 className="text-2xl font-bold text-gray-800">历史开单</h2>
-      </header>
+    <div className="merchant-page">
+      <MerchantPageHeader title="历史开单" subtitle="查询、作废、退货与导出历史销售订单" />
 
-      <section className="flex flex-col gap-2 rounded-xl border border-gray-200 p-4 md:flex-row md:flex-wrap md:items-end">
-        <input type="date" value={dateFrom} onChange={(e) => setDateFrom(e.target.value)} className="rounded-lg border px-2 py-2 text-sm" />
-        <input type="date" value={dateTo} onChange={(e) => setDateTo(e.target.value)} className="rounded-lg border px-2 py-2 text-sm" />
+      <section className="merchant-filter-bar">
+        <input
+          type="date"
+          value={dateFrom}
+          onChange={(e) => setDateFrom(e.target.value)}
+          onFocus={hintFocus("orders.date-filter")}
+          className="merchant-input"
+        />
+        <input type="date" value={dateTo} onChange={(e) => setDateTo(e.target.value)} className="merchant-input" />
         <input
           value={memberFilter}
           onChange={(e) => setMemberFilter(e.target.value)}
+          onFocus={hintFocus("orders.member-filter")}
           placeholder="会员手机/编号/姓名"
-          className="rounded-lg border px-3 py-2 text-sm md:w-48"
+          className="merchant-input merchant-input--wide"
         />
         <input
           value={staffFilter}
           onChange={(e) => setStaffFilter(e.target.value)}
           placeholder="销售员"
-          className="rounded-lg border px-3 py-2 text-sm md:w-36"
+          className="merchant-input merchant-input--staff"
         />
-        <button type="button" onClick={() => void load()} className="rounded-lg bg-indigo-600 px-4 py-2 text-sm text-white">
+        <button
+          type="button"
+          onClick={() => {
+            setPage(0);
+            void load(0);
+          }}
+          className="merchant-btn-primary"
+        >
           筛选
         </button>
-        <button type="button" onClick={exportList} className="rounded-lg border px-4 py-2 text-sm">
+        <button type="button" onClick={hintClick("orders.export", exportList)} className="merchant-btn-outline">
           导出 Excel
         </button>
       </section>
 
-      <div className="overflow-x-auto rounded-xl border border-gray-200">
-        <table className="min-w-[800px] w-full text-left text-sm">
+      <div className="merchant-mobile-list">
+        {loading ? (
+          <p className="text-center text-sm text-gray-500">加载中…</p>
+        ) : (
+          orders.map((o) => {
+            const rt = refundMap[o.id] ?? 0;
+            const st = statusBadge(o, rt);
+            return (
+              <article key={o.id} className="merchant-mobile-card">
+                <div className="merchant-mobile-card__head">
+                  <div>
+                    <p className="merchant-mobile-card__title">{o.order_kind === "sale" ? "销售单" : "退款单"}</p>
+                    <p className="merchant-mobile-card__meta font-mono">{o.order_no}</p>
+                  </div>
+                  <span className={`rounded-full px-2 py-0.5 text-xs ${st.cls}`}>{st.label}</span>
+                </div>
+                <div className="merchant-mobile-card__row">
+                  <span>{new Date(o.created_at).toLocaleString()}</span>
+                  <span className="merchant-mobile-card__amount">¥{Number(o.total_amount).toFixed(2)}</span>
+                </div>
+                <div className="merchant-mobile-card__row">
+                  <span>销售员：{o.sales_staff ?? "-"}</span>
+                </div>
+                <div className="merchant-mobile-card__actions">
+                  <button type="button" onClick={() => void openDetail(o)} className="merchant-btn-ghost">
+                    详情
+                  </button>
+                  {o.order_kind === "sale" && o.lifecycle_status !== "voided" ? (
+                    <>
+                      <button type="button" onClick={() => void voidOrder(o)} className="merchant-btn-ghost text-red-600">
+                        作废
+                      </button>
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          await openDetail(o);
+                          setPrintOpen(true);
+                          window.setTimeout(() => window.print(), 200);
+                        }}
+                        className="merchant-btn-ghost"
+                      >
+                        打印
+                      </button>
+                    </>
+                  ) : null}
+                </div>
+              </article>
+            );
+          })
+        )}
+      </div>
+
+      <div className="merchant-desktop-only merchant-table-wrap">
+        <table className="merchant-table min-w-[800px]">
           <thead className="border-b bg-gray-50 text-xs text-gray-600">
             <tr>
               <th className="p-2">单号</th>
@@ -362,7 +358,7 @@ export default function OrdersPage() {
                     <td className="p-2 text-xs text-gray-500">{new Date(o.created_at).toLocaleString()}</td>
                     <td className="p-2">
                       <div className="flex flex-wrap gap-1">
-                        <button type="button" onClick={() => void openDetail(o)} className="text-xs text-indigo-600">
+                        <button type="button" onClick={() => void openDetail(o)} className="text-xs text-[#ff6b00]">
                           详情
                         </button>
                         {o.order_kind === "sale" && o.lifecycle_status !== "voided" ? (
@@ -393,9 +389,31 @@ export default function OrdersPage() {
         </table>
       </div>
 
+      <div className="flex items-center justify-center gap-3 text-sm text-gray-600">
+        <button
+          type="button"
+          disabled={loading || page <= 0}
+          onClick={() => setPage((p) => Math.max(0, p - 1))}
+          className="merchant-btn-outline px-3 py-1 disabled:opacity-40"
+        >
+          上一页
+        </button>
+        <span>
+          第 {page + 1} / {Math.max(1, Math.ceil(totalCount / PAGE_SIZE))} 页（共 {totalCount} 条）
+        </span>
+        <button
+          type="button"
+          disabled={loading || (page + 1) * PAGE_SIZE >= totalCount}
+          onClick={() => setPage((p) => p + 1)}
+          className="merchant-btn-outline px-3 py-1 disabled:opacity-40"
+        >
+          下一页
+        </button>
+      </div>
+
       {detail ? (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
-          <div className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl bg-white p-6 shadow-xl print:shadow-none">
+        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 p-0 sm:items-center sm:p-4">
+          <div className="max-h-[92vh] w-full max-w-lg overflow-y-auto rounded-t-2xl bg-white p-6 shadow-xl sm:rounded-2xl print:shadow-none">
             <div className={printOpen ? "print:block" : ""}>
               <h3 className="text-lg font-semibold">订单 {detail.order.order_no}</h3>
               <p className="text-xs text-gray-500">{new Date(detail.order.created_at).toLocaleString()}</p>
@@ -460,7 +478,7 @@ export default function OrdersPage() {
                   <button
                     type="button"
                     onClick={() => void submitRefundFromDetail()}
-                    className="mt-3 rounded-lg bg-amber-600 px-3 py-2 text-sm text-white"
+                    className="merchant-btn-primary mt-3"
                   >
                     提交退货
                   </button>
@@ -468,10 +486,10 @@ export default function OrdersPage() {
               ) : null}
             </div>
             <div className="mt-4 flex justify-end gap-2 print:hidden">
-              <button type="button" onClick={() => setDetail(null)} className="rounded-lg border px-3 py-2 text-sm">
+              <button type="button" onClick={() => setDetail(null)} className="merchant-btn-outline">
                 关闭
               </button>
-              <button type="button" onClick={printReceipt} className="rounded-lg bg-gray-800 px-3 py-2 text-sm text-white">
+              <button type="button" onClick={printReceipt} className="merchant-btn-primary">
                 打印小票
               </button>
             </div>

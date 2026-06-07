@@ -50,11 +50,65 @@ const TEMPLATE_UI: Record<string, TemplateUiMode> = {
   aliyun_ocr: ALIYUN_KEY,
   baidu_ocr: BAIDU_PAIR,
   tencent_ocr: TENCENT_PAIR,
+  doubao_ocr: {
+    showAdvanced: false,
+    credentialFields: [
+      {
+        storage: "api_key",
+        label: "API Key",
+        placeholder: "火山方舟 API Key（可留空，改用 DOUBAO_API_KEY / ARK_API_KEY）",
+        required: false,
+      },
+    ],
+    credentialHint:
+      "豆包视觉 OCR：通过 Chat API 识图提取文字。可选填推理接入点 ep-…。选模型后名称自动为「豆包OCR-模型名」",
+  },
   qwen_llm: API_KEY_ONLY,
-  deepseek_llm: API_KEY_ONLY,
+  deepseek_llm: {
+    showAdvanced: false,
+    credentialFields: [
+      {
+        storage: "api_key",
+        label: "API Key",
+        placeholder: "DeepSeek API Key（可留空，改用环境变量 DEEPSEEK_API_KEY）",
+        required: false,
+      },
+    ],
+    credentialHint: "DeepSeek 官方 Chat API（https://api.deepseek.com），用于结构化解析等 LLM 任务，不支持图片 OCR",
+  },
   doubao_llm: API_KEY_ONLY,
+  doubao_vision_llm: {
+    showAdvanced: false,
+    credentialFields: [
+      {
+        storage: "api_key",
+        label: "API Key",
+        placeholder: "火山方舟 API Key（可留空，改用 DOUBAO_API_KEY / ARK_API_KEY）",
+        required: false,
+      },
+    ],
+    credentialHint:
+      "火山方舟 Chat API（OpenAI 兼容）。可选填推理接入点 ep-…（优先于模型 ID）。创建时选模型，名称自动为「豆包-模型名」",
+  },
+  qianfan_llm: {
+    showAdvanced: false,
+    credentialFields: [
+      {
+        storage: "api_key",
+        label: "API Key",
+        placeholder: "千帆 API Key（bce-v3/ALTAK-…；可留空改用 QIANFAN_API_KEY）",
+        required: false,
+      },
+    ],
+    credentialHint:
+      "百度千帆 OpenAI 兼容接口；控制台创建 API Key 后 Bearer 鉴权。创建服务商时请选择下方模型，名称将自动设为「百度千帆-模型名」",
+  },
   wenxin_llm: BAIDU_PAIR,
   hunyuan_llm: API_KEY_ONLY,
+  baidu_tts: {
+    ...BAIDU_PAIR,
+    credentialHint: "百度语音技术短文本在线合成，使用 API Key + Secret Key 换取 token 后调用 text2audio",
+  },
   custom: {
     showAdvanced: true,
     credentialFields: [{ storage: "api_key", label: "API Key / Token", placeholder: "可选", required: false }],

@@ -1,4 +1,5 @@
 import type { AiAuthType, AiProviderType } from "./types";
+import { DEFAULT_ASSISTANT_SCRIPTS } from "@/lib/merchant/assistant-defaults";
 
 export const DEFAULT_OCR_PROMPT =
   "精准识别进销存单据图片内所有文字、数字、规格、价格、数量相关内容，完整保留原始排版与数据，不遗漏任何单据信息";
@@ -60,6 +61,16 @@ export const AI_TEMPLATES: AiTemplateDef[] = [
     structPrompt: DEFAULT_STRUCT_PROMPT,
   },
   {
+    key: "doubao_ocr",
+    label: "豆包 OCR",
+    providerType: "ocr",
+    apiUrl: "https://ark.cn-beijing.volces.com/api/v3/chat/completions",
+    authType: "bearer",
+    modelName: "doubao-1-5-vision-pro-32k-250115",
+    ocrPrompt: DEFAULT_OCR_PROMPT,
+    structPrompt: DEFAULT_STRUCT_PROMPT,
+  },
+  {
     key: "qwen_llm",
     label: "通义千问 LLM",
     providerType: "llm",
@@ -86,6 +97,26 @@ export const AI_TEMPLATES: AiTemplateDef[] = [
     apiUrl: "https://ark.cn-beijing.volces.com/api/v3/chat/completions",
     authType: "bearer",
     modelName: "doubao-pro-32k",
+    ocrPrompt: DEFAULT_OCR_PROMPT,
+    structPrompt: DEFAULT_STRUCT_PROMPT,
+  },
+  {
+    key: "doubao_vision_llm",
+    label: "豆包 Vision LLM",
+    providerType: "llm",
+    apiUrl: "https://ark.cn-beijing.volces.com/api/v3/chat/completions",
+    authType: "bearer",
+    modelName: "doubao-1-5-vision-pro-32k-250115",
+    ocrPrompt: DEFAULT_OCR_PROMPT,
+    structPrompt: DEFAULT_STRUCT_PROMPT,
+  },
+  {
+    key: "qianfan_llm",
+    label: "百度千帆 LLM",
+    providerType: "llm",
+    apiUrl: "https://qianfan.baidubce.com/v2/chat/completions",
+    authType: "bearer",
+    modelName: "ernie-4.5-turbo-128k",
     ocrPrompt: DEFAULT_OCR_PROMPT,
     structPrompt: DEFAULT_STRUCT_PROMPT,
   },
@@ -118,6 +149,26 @@ export const AI_TEMPLATES: AiTemplateDef[] = [
     modelName: "",
     ocrPrompt: DEFAULT_OCR_PROMPT,
     structPrompt: DEFAULT_STRUCT_PROMPT,
+  },
+  {
+    key: "baidu_tts",
+    label: "百度短文本在线合成",
+    providerType: "tts",
+    apiUrl: "https://tsn.baidu.com/text2audio",
+    authType: "token",
+    modelName: "0",
+    ocrPrompt: "",
+    structPrompt: "",
+    extraConfig: {
+      spd: 5,
+      pit: 5,
+      vol: 5,
+      per: 0,
+      aue: 3,
+      cuid: "voiceila",
+      voice_library: "basic",
+      assistant_scripts: DEFAULT_ASSISTANT_SCRIPTS,
+    },
   },
 ];
 

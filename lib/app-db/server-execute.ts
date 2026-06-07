@@ -65,6 +65,11 @@ function buildWhere(
       parts.push(`${qIdent(f.column)} ILIKE $${i}`);
       values.push(f.value);
       i++;
+    } else if (f.kind === "orIlike") {
+      const orParts = f.columns.map((col) => `${qIdent(col)} ILIKE $${i}`);
+      parts.push(`(${orParts.join(" OR ")})`);
+      values.push(f.value);
+      i++;
     } else if (f.kind === "colcmp") {
       parts.push(`${qIdent(f.column)} ${f.op} ${qIdent(f.rhsColumn)}`);
     }

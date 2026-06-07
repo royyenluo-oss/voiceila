@@ -6,7 +6,7 @@ import { isValidCnMobile, normalizePhone } from "@/lib/auth/phone-utils";
 import { verifySmsCode } from "@/lib/auth/sms-memory";
 import { linkSessionUserToPhone } from "@/lib/auth/account-link";
 import { getBoundPhoneForUser } from "@/lib/auth/phone-binding";
-import { ensureMerchantForUser, getMerchantByOwner } from "@/lib/merchant/ensure";
+import { ensureMerchantContextForLogin, getMerchantByOwner } from "@/lib/merchant/ensure";
 import { sessionCookieOptions } from "@/lib/auth/cookie-options";
 import { MERCHANT_COOKIE_MAX_AGE, touchMerchantActivity } from "@/lib/auth/session-activity";
 import { writeAuditLog } from "@/lib/platform/audit-log";
@@ -44,7 +44,7 @@ export async function POST(req: NextRequest) {
     const { canonicalUserId } = await linkSessionUserToPhone(pool, userId, phone);
 
     try {
-      await ensureMerchantForUser(pool, canonicalUserId, phone);
+      await ensureMerchantContextForLogin(pool, canonicalUserId, phone);
       const m = await getMerchantByOwner(pool, canonicalUserId);
       if (m && !m.contact_phone?.trim()) {
         await pool.query(

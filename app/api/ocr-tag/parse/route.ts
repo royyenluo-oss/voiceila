@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getPool } from "@/lib/db/pool";
 import { isLoggedIn, getSessionUserId } from "@/lib/auth/session-user";
 import { resolveEffectiveEngines } from "@/lib/ai/resolve-config";
-import { invokeLlm } from "@/lib/ai/unified-client";
+import { invokeLlmWithFailover } from "@/lib/ai/engine-failover";
 import { mergeOcrTagResult } from "@/lib/ocr-tag/merge-tag-json";
 import { buildOcrTagDebug } from "@/lib/ocr-tag/pipeline-debug";
 import { buildInboundUserPrompt, resolveInboundLlmPrompts } from "@/lib/inbound-ocr-prompt";
@@ -44,18 +44,27 @@ export async function POST(req: NextRequest) {
     const { systemPrompt, userPromptTemplate } = resolveInboundLlmPrompts(engines.llm);
     const qwenUser = buildInboundUserPrompt(ocrText, userPromptTemplate);
 
-    const modelRaw = await invokeLlm(engines.llm, {
-      system: systemPrompt,
-      user: qwenUser,
-      timeoutMs: 90_000,
-    });
+    const llmOut = await invokeLlmWithFailover(
+      pool,
+      merchant?.id ?? null,
+      (provider) => {
+        const prompts = resolveInboundLlmPrompts(provider);
+        return {
+          system: prompts.systemPrompt,
+          user: buildInboundUserPrompt(ocrText, prompts.userPromptTemplate),
+        };
+      },
+      90_000,
+    );
+    const modelRaw = llmOut.result;
+    const llmProvider = llmOut.provider;
     const llm = parseOcrTagJsonFromModelText(modelRaw);
     const data = mergeOcrTagResult(llm, ocrText, modelRaw);
     const log = buildOcrTagDebug({
       step: "reparse-ocr-tag",
-      model: engines.llm.model_name,
+      model: llmProvider.model_name,
       ocrEngineName: engines.ocr.name,
-      llmEngineName: engines.llm.name,
+      llmEngineName: llmProvider.name,
       paddle: { fullText: ocrText, lines },
       qwen: { system: systemPrompt, user: qwenUser, raw: modelRaw, parsed: llm },
       final: data,

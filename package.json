@@ -5,9 +5,12 @@
   "scripts": {
     "dev": "next dev",
     "build": "next build",
+    "build:release": "NODE_ENV=development npm install && NODE_ENV=production npm run build",
     "start": "next start",
     "lint": "eslint",
     "db:migrate": "node scripts/migrate.mjs",
+    "map:snapshot": "bash scripts/map-snapshot.sh",
+    "verify:admin-session": "node scripts/verify-admin-session-token.mjs",
     "pm2:start": "pm2 start ecosystem.config.cjs",
     "pm2:reload": "pm2 reload ecosystem.config.cjs --update-env",
     "pm2:status": "pm2 status voiceila",
@@ -38,6 +41,7 @@
     "eslint-config-next": "16.2.4",
     "pm2": "^6.0.14",
     "tailwindcss": "^4",
+    "tsx": "^4.22.4",
     "typescript": "^5"
   }
 }

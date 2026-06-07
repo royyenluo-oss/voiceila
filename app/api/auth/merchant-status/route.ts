@@ -13,7 +13,7 @@ export async function GET(req: NextRequest) {
   const userId = getSessionUserId(req);
   if (!userId) return jsonErr("未登录", 401);
   const pool = getPool();
-  if (isPlatformAdminFromRequest(req)) {
+  if (await isPlatformAdminFromRequest(req)) {
     return jsonOk({ isAdmin: true, profileComplete: true, status: "active" });
   }
 

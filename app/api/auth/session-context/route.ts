@@ -7,15 +7,15 @@ import { isAdminPortalLoggedIn } from "@/lib/auth/admin-session";
 import { getUserRoleContext, seedMerchantRoles } from "@/lib/auth/rbac";
 import { OWNER_DEFAULT_PERMISSIONS } from "@/lib/auth/menu-permissions";
 import { getBoundPhoneForUser } from "@/lib/auth/phone-binding";
-import { getWechatOpenidForUser } from "@/lib/auth/wechat-user";
+import { getWechatAccountLabel, getWechatOpenidForUser } from "@/lib/auth/wechat-user";
 import {
-  getMerchantByOwner,
+  getMerchantForUser,
   getMerchantProfileMissing,
   isMerchantProfileComplete,
 } from "@/lib/merchant/ensure";
 
 export async function GET(req: NextRequest) {
-  if (isAdminPortalLoggedIn(req)) {
+  if (await isAdminPortalLoggedIn(req)) {
     const ctx = await getAdminContextFromRequest(req);
     const res = NextResponse.json({
       portal: "admin",
@@ -37,7 +37,7 @@ export async function GET(req: NextRequest) {
   }
 
   const pool = getPool();
-  const merchant = await getMerchantByOwner(pool, userId);
+  const merchant = await getMerchantForUser(pool, userId);
   if (merchant?.status === "disabled") {
     return NextResponse.json({
       portal: "merchant",
@@ -67,6 +67,7 @@ export async function GET(req: NextRequest) {
   }
   const boundPhone = await getBoundPhoneForUser(pool, userId);
   const wechatOpenid = await getWechatOpenidForUser(pool, userId);
+  const wechatAccountLabel = await getWechatAccountLabel(pool, userId);
   const profileMissing = merchant ? getMerchantProfileMissing(merchant) : ["shop_name", "contact_name", "contact_phone", "address"];
 
   const res = NextResponse.json({
@@ -75,6 +76,8 @@ export async function GET(req: NextRequest) {
     profileComplete: merchant ? isMerchantProfileComplete(merchant) : false,
     profileMissing,
     phoneBound: Boolean(boundPhone),
+    boundPhone: boundPhone ?? null,
+    wechatAccountLabel: wechatAccountLabel ?? null,
     requirePhoneBind: Boolean(wechatOpenid) && !boundPhone,
     merchant,
     roleName: roleCtx?.roleName ?? (merchant ? "商户老板" : "商户用户"),

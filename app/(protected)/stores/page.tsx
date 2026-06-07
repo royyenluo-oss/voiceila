@@ -1,5 +1,6 @@
 "use client";
 
+import { MerchantPageHeader } from "@/components/merchant/MerchantPageHeader";
 import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import { createAppDbClient } from "@/lib/app-db/client";
 import { getCurrentStoreCookie, setCurrentStoreCookie } from "@/lib/store-session";
@@ -158,13 +159,13 @@ export default function StoresPage() {
   }
 
   return (
-    <div className="space-y-6">
-      <header>
-        <h2 className="text-2xl font-bold text-gray-800">门店管理</h2>
-        <p className="mt-1 text-sm text-gray-500">可新增、编辑、删除门店；切换当前门店请使用页面右上角。</p>
-      </header>
+    <div className="merchant-page">
+      <MerchantPageHeader
+        title="门店管理"
+        subtitle="可新增、编辑、删除门店；切换当前门店请使用页面右上角。"
+      />
 
-      <form onSubmit={handleSubmit} className="grid gap-3 rounded-xl border border-gray-200 p-4 md:grid-cols-3">
+      <form onSubmit={handleSubmit} className="merchant-card grid gap-3 md:grid-cols-3">
         <input
           value={name}
           onChange={(event) => setName(event.target.value)}
@@ -230,11 +231,7 @@ export default function StoresPage() {
           className="rounded-lg border border-gray-300 px-3 py-2 text-sm"
         />
         <div className="md:col-span-3 flex gap-2">
-          <button
-            type="submit"
-            disabled={loading}
-            className="rounded-lg bg-indigo-600 px-4 py-2 text-sm text-white hover:bg-indigo-700 disabled:opacity-60"
-          >
+          <button type="submit" disabled={loading} className="merchant-btn-primary">
             {editingId ? "保存编辑" : "新增门店"}
           </button>
           {editingId ? (

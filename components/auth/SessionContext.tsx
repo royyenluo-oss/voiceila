@@ -20,6 +20,8 @@ export type SessionContextValue = {
   profileComplete: boolean;
   profileMissing: MerchantProfileField[];
   phoneBound: boolean;
+  boundPhone: string | null;
+  wechatAccountLabel: string | null;
   requirePhoneBind: boolean;
   blocked: boolean;
   merchant: {
@@ -40,6 +42,8 @@ const defaultValue: SessionContextValue = {
   profileComplete: true,
   profileMissing: [],
   phoneBound: true,
+  boundPhone: null,
+  wechatAccountLabel: null,
   requirePhoneBind: false,
   blocked: false,
   merchant: null,
@@ -66,6 +70,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         profileComplete?: boolean;
         profileMissing?: MerchantProfileField[];
         phoneBound?: boolean;
+        boundPhone?: string | null;
+        wechatAccountLabel?: string | null;
         requirePhoneBind?: boolean;
         blocked?: boolean;
         merchant?: SessionContextValue["merchant"];
@@ -80,6 +86,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
           profileComplete: true,
           profileMissing: [],
           phoneBound: true,
+          boundPhone: null,
+          wechatAccountLabel: null,
           requirePhoneBind: false,
           blocked: false,
           merchant: null,
@@ -96,6 +104,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         profileComplete: j.profileComplete ?? false,
         profileMissing: j.profileMissing ?? [],
         phoneBound: j.phoneBound ?? false,
+        boundPhone: j.boundPhone ?? null,
+        wechatAccountLabel: j.wechatAccountLabel ?? null,
         requirePhoneBind: j.requirePhoneBind ?? false,
         blocked: j.blocked ?? false,
         merchant: j.merchant ?? null,

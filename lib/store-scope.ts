@@ -1,5 +1,4 @@
 import type { AppDbClient } from "@/lib/app-db/client";
-import { getOwnerUserId } from "@/lib/owner-session";
 import { getCurrentStoreCookie, setCurrentStoreCookie } from "@/lib/store-session";
 
 export type OwnedStore = { id: string; name: string };
@@ -12,15 +11,12 @@ export function notifyStoreChanged(storeId: string) {
   }
 }
 
-/** 仅返回当前登录账号有权管理的门店（owner_user_id 匹配） */
+/** 返回当前账号可访问门店（由 /api/db/execute 租户隔离自动过滤） */
 export async function fetchOwnedStores(client: AppDbClient): Promise<OwnedStore[]> {
-  const oid = await getOwnerUserId(client);
-  if (!oid) return [];
-  const { data, error } = await client
-    .from("stores")
-    .select("id,name")
-    .eq("owner_user_id", oid)
-    .order("created_at", { ascending: true });
+  const { data: userRes } = await client.auth.getUser();
+  if (!userRes.user?.id) return [];
+
+  const { data, error } = await client.from("stores").select("id,name").order("created_at", { ascending: true });
   if (error) return [];
   return (data as OwnedStore[]) ?? [];
 }

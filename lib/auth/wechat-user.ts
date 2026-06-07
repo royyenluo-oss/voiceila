@@ -60,6 +60,25 @@ async function upsertWechatUser(pool: Pool, userId: string, openid: string, nick
   );
 }
 
+/** 账号安全页展示：有微信绑定时返回昵称，无绑定返回 null */
+export async function getWechatAccountLabel(pool: Pool, userId: string): Promise<string | null> {
+  const wxR = await pool.query<{ nickname: string | null; openid: string | null }>(
+    `SELECT nickname, openid FROM wechat_users WHERE user_id = $1::uuid LIMIT 1`,
+    [userId]
+  );
+  const wx = wxR.rows[0];
+  if (wx?.openid?.trim()) {
+    const nick = wx.nickname?.trim();
+    return nick || "微信已绑定";
+  }
+  const mR = await pool.query<{ wechat_openid: string | null }>(
+    `SELECT wechat_openid FROM merchants WHERE owner_user_id = $1::uuid LIMIT 1`,
+    [userId]
+  );
+  if (mR.rows[0]?.wechat_openid?.trim()) return "微信已绑定";
+  return null;
+}
+
 export async function getWechatOpenidForUser(pool: Pool, userId: string): Promise<string | null> {
   const r = await pool.query<{ openid: string | null }>(
     `SELECT openid FROM wechat_users WHERE user_id = $1::uuid LIMIT 1`,

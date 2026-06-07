@@ -1,7 +1,6 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useRouter } from "next/navigation";
 import { createAppDbClient } from "@/lib/app-db/client";
 import { getCurrentStoreCookie } from "@/lib/store-session";
 import { parseInboundExcel } from "@/lib/inbound-excel";
@@ -10,13 +9,33 @@ import {
   emptyDictFieldsFromConfig,
   sortDictItems,
   syncLineLegacyFromDict,
-  validateDictValue,
   type InboundFieldDictItem,
 } from "@/lib/inbound-field-dict";
+import { AI_CODE_FILL_ANNOUNCEMENT, applyAiCodeFillToLines, readAiCodeFillEnabled, writeAiCodeFillEnabled } from "@/lib/inbound-ai-code-fill";
+import {
+  enrichAllLinesInOrder,
+  enrichIncomingLines,
+  INBOUND_SAME_NAME_MERGE_HINT,
+} from "@/lib/inbound-recognition-enrich";
+import {
+  codeDonorsFromDraftLines,
+  loadInboundCodeDonorsForStore,
+  mergeCodeDonorMaps,
+  type InboundCodeDonor,
+} from "@/lib/inbound-code-donors";
+import {
+  formatInboundSubmitUserMessage,
+  formatInboundSystemErrorMessage,
+  inboundFieldDomId,
+  scrollToInboundFieldError,
+  validateInboundSubmit,
+  type InboundFieldError,
+} from "@/lib/inbound-submit-validation";
 import { learnInboundFieldPools, loadInboundFieldDict } from "@/lib/inbound-dict-db";
 import { mergeDraftLines } from "@/lib/inbound-merge";
 import { persistInboundLines } from "@/lib/inbound-persist";
-import { STOCK_SIZES, newInboundLine, type InboundLineDraft, type SizeKey } from "@/lib/inbound-types";
+import { STOCK_SIZES, LETTER_SIZES, newInboundLine, type InboundLineDraft, type SizeKey, type LetterSizeKey, type InboundSizeMode } from "@/lib/inbound-types";
+import { lineHasInboundQty, switchLineSizeMode, totalInboundQty } from "@/lib/inbound-size-grid";
 import {
   buildInboundLinePatchFromOcrTag,
   matchProductTypeId,
@@ -24,10 +43,14 @@ import {
 import type { OcrTagPipelineDebug } from "@/lib/ocr-tag/pipeline-debug";
 import type { OcrTagJson } from "@/lib/ocr-tag/tag-json";
 import { sanitizeColorField } from "@/lib/ocr-tag/color-sanitize";
-import { flattenLinesForSave } from "@/lib/inbound-merge";
 import { normalizeImageFileForUpload, pickImageDisplayUrl } from "@/lib/product-images/client-normalize";
+import { MerchantPageHeader } from "@/components/merchant/MerchantPageHeader";
 import { ComboboxField } from "./ComboboxField";
 import { useOcrTagLog } from "./OcrTagLogContext";
+import { buildInboundLinesFromPurchaseItems } from "@/lib/inbound-purchase-list";
+import type { PurchaseListItem } from "@/lib/inbound-purchase-list/types";
+import { useUiHint } from "@/lib/merchant/use-ui-hint";
+import { useVoiceAssistantOptional } from "@/components/merchant/VoiceAssistantContext";
 
 type ProductType = { id: string; name: string };
 type Platform = "pc" | "mobile" | "miniprogram";
@@ -35,6 +58,9 @@ type Platform = "pc" | "mobile" | "miniprogram";
 const OCR_MAX_EDGE = 1024;
 const OCR_JPEG_QUALITY = 0.85;
 const OCR_FETCH_TIMEOUT_MS = 300_000;
+
+/** 下方有专用控件，不在字典网格重复展示 */
+const INBOUND_DICT_SKIP_KEYS = new Set(["size", "cost_price", "sale_price", "member_sale_price"]);
 
 function detectPlatform(): Platform {
   if (typeof window === "undefined") return "pc";
@@ -73,17 +99,18 @@ async function prepareTagImageForOcr(file: File): Promise<Blob> {
 function lineHasContent(line: InboundLineDraft): boolean {
   if (line.productCode.trim() || line.productName.trim() || line.style.trim()) return true;
   if (Object.values(line.dictFields).some((v) => String(v).trim())) return true;
-  return STOCK_SIZES.some((sz) => (line.sizeQty[sz] ?? 0) > 0);
+  return lineHasInboundQty(line);
 }
 
 function totalQty(line: InboundLineDraft) {
-  return STOCK_SIZES.reduce((s, k) => s + (line.sizeQty[k] ?? 0), 0);
+  return totalInboundQty(line);
 }
 
 export function InboundAiPage() {
-  const router = useRouter();
   const supabase = useMemo(() => createAppDbClient(), []);
   const { pushLog, openPanel } = useOcrTagLog();
+  const { hintClick } = useUiHint();
+  const assistant = useVoiceAssistantOptional();
   const [storeId] = useState<string | null>(() => getCurrentStoreCookie());
   const [storeName, setStoreName] = useState("");
   const [dictConfig, setDictConfig] = useState<InboundFieldDictItem[]>([]);
@@ -92,12 +119,16 @@ export function InboundAiPage() {
   const [recognizing, setRecognizing] = useState(false);
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState("");
+  const [fieldErrors, setFieldErrors] = useState<InboundFieldError[]>([]);
+  const [aiCodeFillEnabled, setAiCodeFillEnabled] = useState(true);
   const [platform, setPlatform] = useState<Platform>("pc");
   const [dragOver, setDragOver] = useState(false);
 
   const imageInputRef = useRef<HTMLInputElement>(null);
   const cameraInputRef = useRef<HTMLInputElement>(null);
   const excelInputRef = useRef<HTMLInputElement>(null);
+  const recognitionEnrichStatsRef = useRef({ sameNameFilledCount: 0 });
+  const storeCodeDonorsRef = useRef<Map<string, InboundCodeDonor>>(new Map());
 
   const hasData = lines.some(lineHasContent);
   const sortedDict = useMemo(() => sortDictItems(dictConfig), [dictConfig]);
@@ -123,7 +154,54 @@ export function InboundAiPage() {
 
   useEffect(() => {
     setPlatform(detectPlatform());
+    setAiCodeFillEnabled(readAiCodeFillEnabled());
   }, []);
+
+  const refreshStoreCodeDonors = useCallback(async () => {
+    if (!storeId) return;
+    storeCodeDonorsRef.current = await loadInboundCodeDonorsForStore(supabase, storeId);
+  }, [storeId, supabase]);
+
+  const donorsForEnrich = useCallback((prev: InboundLineDraft[]) => {
+    return mergeCodeDonorMaps(storeCodeDonorsRef.current, codeDonorsFromDraftLines(prev));
+  }, []);
+
+  useEffect(() => {
+    void refreshStoreCodeDonors();
+  }, [refreshStoreCodeDonors]);
+
+  const fieldErrorFor = useCallback(
+    (rowId: string, fieldKey: string) =>
+      fieldErrors.find((e) => e.rowId === rowId && e.fieldKey === fieldKey)?.message ?? null,
+    [fieldErrors]
+  );
+
+  const announceInboundTip = useCallback(
+    (text: string, kind: "error" | "success" = "error") => {
+      if (kind === "success") {
+        void assistant?.speakInboundSuccess();
+        return;
+      }
+      const tip = text.trim();
+      if (!tip) return;
+      void assistant?.speakAction(tip, "actionError");
+    },
+    [assistant]
+  );
+
+  const applyAiCodeFillIfEnabled = useCallback(
+    (prev: InboundLineDraft[]): InboundLineDraft[] => {
+      if (!aiCodeFillEnabled) return prev;
+      const { lines: filled, filledRowCount } = applyAiCodeFillToLines(prev);
+      if (filledRowCount > 0) {
+        queueMicrotask(() => {
+          void assistant?.speakIntro(AI_CODE_FILL_ANNOUNCEMENT, "uiHint", "intro:aiCodeFill");
+        });
+      }
+      return filled;
+    },
+    [aiCodeFillEnabled, assistant]
+  );
 
   useEffect(() => {
     if (!storeId) {
@@ -165,9 +243,28 @@ export function InboundAiPage() {
       });
       Object.assign(line, patch);
       syncLineLegacyFromDict(line);
-      setLines((prev) => mergeDraftLines([...prev, line]));
+      setLines((prev) => {
+        const donors = donorsForEnrich(prev);
+        const { lines: enriched, sameNameFilledCount } = enrichIncomingLines(prev, [line], donors);
+        recognitionEnrichStatsRef.current.sameNameFilledCount += sameNameFilledCount;
+        return mergeDraftLines([...prev, ...enriched]);
+      });
     },
-    [defaultTypeId, productTypes, sortedDict]
+    [defaultTypeId, productTypes, sortedDict, donorsForEnrich]
+  );
+
+  const applyPurchaseItems = useCallback(
+    (items: PurchaseListItem[]) => {
+      const built = buildInboundLinesFromPurchaseItems(items, productTypes, defaultTypeId, sortedDict);
+      setLines((prev) => {
+        const donors = donorsForEnrich(prev);
+        const { lines: enriched, sameNameFilledCount } = enrichIncomingLines(prev, built, donors);
+        recognitionEnrichStatsRef.current.sameNameFilledCount += sameNameFilledCount;
+        for (const row of enriched) syncLineLegacyFromDict(row);
+        return mergeDraftLines([...prev, ...enriched]);
+      });
+    },
+    [defaultTypeId, productTypes, sortedDict, donorsForEnrich]
   );
 
   const runOcrOnFile = useCallback(
@@ -183,18 +280,27 @@ export function InboundAiPage() {
       window.clearTimeout(timer);
       const payload = (await res.json().catch(() => null)) as {
         ok?: boolean;
+        docType?: "tag" | "purchase_list";
         data?: OcrTagJson;
+        purchaseItems?: PurchaseListItem[];
         log?: OcrTagPipelineDebug;
         error?: string;
       } | null;
-      if (!res.ok || !payload?.ok || !payload.data) {
+      if (!res.ok || !payload?.ok) {
         recordLog(payload?.log, payload?.error ?? `识别失败 HTTP ${res.status}`);
         throw new Error(payload?.error ?? `识别失败 HTTP ${res.status}`);
       }
       recordLog(payload.log);
+      if (payload.docType === "purchase_list" && payload.purchaseItems?.length) {
+        applyPurchaseItems(payload.purchaseItems);
+        return;
+      }
+      if (!payload.data) {
+        throw new Error("识别结果为空");
+      }
       applyOcrJson(payload.data);
     },
-    [applyOcrJson, recordLog]
+    [applyOcrJson, applyPurchaseItems, recordLog, storeId]
   );
 
   const processFiles = useCallback(
@@ -205,11 +311,31 @@ export function InboundAiPage() {
       }
       setRecognizing(true);
       setMessage("识别中，请稍候…");
+      recognitionEnrichStatsRef.current.sameNameFilledCount = 0;
       try {
+        await refreshStoreCodeDonors();
         for (const img of images) {
           await runOcrOnFile(img);
         }
-        if (excel) {
+        if (images.length > 0) {
+          setLines((prev) => {
+            const donors = donorsForEnrich(prev);
+            const enriched = enrichAllLinesInOrder(prev, donors);
+            recognitionEnrichStatsRef.current.sameNameFilledCount += enriched.sameNameFilledCount;
+            const codeFilled = applyAiCodeFillIfEnabled(enriched.lines);
+            const showSameNameHint = recognitionEnrichStatsRef.current.sameNameFilledCount > 0;
+            const completeBase = "识别完成，请核对后入库";
+            queueMicrotask(() => {
+              if (showSameNameHint) {
+                setMessage(`${completeBase}。${INBOUND_SAME_NAME_MERGE_HINT}`);
+                void assistant?.speakAction(INBOUND_SAME_NAME_MERGE_HINT, "actionSuccess");
+              } else {
+                setMessage(completeBase);
+              }
+            });
+            return codeFilled;
+          });
+        } else if (excel) {
           const buf = await excel.arrayBuffer();
           const parsed = parseInboundExcel(buf, defaultTypeId);
           const withDict = parsed.lines.map((line) => {
@@ -226,8 +352,8 @@ export function InboundAiPage() {
           });
           setLines((prev) => mergeDraftLines([...prev, ...withDict]));
           if (parsed.warnings.length) setMessage(parsed.warnings.join("；"));
+          else setMessage("识别完成，请核对后入库");
         }
-        if (!message || message.startsWith("识别中")) setMessage("识别完成，请核对后入库");
       } catch (e) {
         const msg =
           e instanceof DOMException && e.name === "AbortError"
@@ -240,7 +366,7 @@ export function InboundAiPage() {
         setRecognizing(false);
       }
     },
-    [defaultTypeId, message, runOcrOnFile, sortedDict, storeId, productTypes]
+    [defaultTypeId, runOcrOnFile, sortedDict, storeId, productTypes, applyAiCodeFillIfEnabled, assistant, donorsForEnrich, refreshStoreCodeDonors]
   );
 
   const onPickImages = useCallback(
@@ -294,7 +420,9 @@ export function InboundAiPage() {
 
   async function submitInbound(mode: "continue" | "home") {
     if (!storeId) {
-      setMessage("未选择门店");
+      const tip = "请先在顶部选择门店，再完成入库。";
+      setMessage(tip);
+      announceInboundTip(tip);
       return;
     }
     const prepared = await Promise.all(
@@ -306,27 +434,16 @@ export function InboundAiPage() {
       })
     );
 
-    for (const cfg of sortedDict) {
-      for (const line of prepared) {
-        const err = validateDictValue(cfg.data_type, String(line.dictFields[cfg.field_key] ?? ""));
-        if (err) {
-          setMessage(`${cfg.field_label}：${err}`);
-          return;
-        }
-      }
-    }
-
-    const expanded = flattenLinesForSave(prepared);
-    if (expanded.length === 0) {
-      setMessage("请至少填写一条有数量的商品");
+    const errors = validateInboundSubmit(prepared, sortedDict);
+    if (errors.length > 0) {
+      setFieldErrors(errors);
+      const tip = formatInboundSubmitUserMessage(errors, sortedDict, prepared);
+      setMessage(tip);
+      announceInboundTip(tip);
+      requestAnimationFrame(() => scrollToInboundFieldError(errors));
       return;
     }
-    for (const item of expanded) {
-      if (!item.productCode.trim()) {
-        setMessage("请填写商品编号 SKU");
-        return;
-      }
-    }
+    setFieldErrors([]);
 
     setLoading(true);
     try {
@@ -342,16 +459,20 @@ export function InboundAiPage() {
       } else {
         setMessage("入库成功");
         resetUpload();
-        router.push("/dashboard");
       }
+      announceInboundTip("ok", "success");
+      void refreshStoreCodeDonors();
     } catch (e) {
-      setMessage(e instanceof Error ? e.message : "入库失败");
+      const tip = formatInboundSystemErrorMessage(e instanceof Error ? e.message : "入库失败");
+      setMessage(tip);
+      announceInboundTip(tip);
     } finally {
       setLoading(false);
     }
   }
 
   function updateLine(rowId: string, patch: Partial<InboundLineDraft>) {
+    setFieldErrors((prev) => prev.filter((e) => e.rowId !== rowId));
     setLines((prev) =>
       prev.map((line) => {
         if (line.rowId !== rowId) return line;
@@ -407,12 +528,30 @@ export function InboundAiPage() {
   }
 
   function updateSizeQty(rowId: string, size: SizeKey, value: number) {
+    setFieldErrors((prev) => prev.filter((e) => e.rowId !== rowId));
     setLines((prev) =>
       prev.map((line) => {
         if (line.rowId !== rowId) return line;
         const n = Math.max(0, Math.floor(Number.isFinite(value) ? value : 0));
         return { ...line, sizeQty: { ...line.sizeQty, [size]: n } };
       })
+    );
+  }
+
+  function updateLetterSizeQty(rowId: string, size: LetterSizeKey, value: number) {
+    setFieldErrors((prev) => prev.filter((e) => e.rowId !== rowId));
+    setLines((prev) =>
+      prev.map((line) => {
+        if (line.rowId !== rowId) return line;
+        const n = Math.max(0, Math.floor(Number.isFinite(value) ? value : 0));
+        return { ...line, letterSizeQty: { ...line.letterSizeQty, [size]: n } };
+      })
+    );
+  }
+
+  function toggleLineSizeMode(rowId: string, mode: InboundSizeMode) {
+    setLines((prev) =>
+      prev.map((line) => (line.rowId === rowId ? switchLineSizeMode(line, mode) : line))
     );
   }
 
@@ -430,16 +569,16 @@ export function InboundAiPage() {
           <button
             type="button"
             disabled={recognizing}
-            onClick={() => imageInputRef.current?.click()}
-            className="rounded-lg bg-indigo-600 px-4 py-2 text-sm text-white disabled:opacity-50"
+            onClick={hintClick("inbound.photo", () => imageInputRef.current?.click())}
+            className="rounded-lg bg-[#ff6b00] px-4 py-2 text-sm text-white disabled:opacity-50"
           >
-            {recognizing ? "识别中…" : "上传吊牌图片"}
+            {recognizing ? "识别中…" : "上传图片"}
           </button>
           <button
             type="button"
             disabled={recognizing}
-            onClick={() => excelInputRef.current?.click()}
-            className="rounded-lg border border-indigo-300 bg-white px-4 py-2 text-sm text-indigo-800 disabled:opacity-50"
+            onClick={hintClick("inbound.excel", () => excelInputRef.current?.click())}
+            className="rounded-lg border border-orange-300 bg-white px-4 py-2 text-sm text-orange-800 disabled:opacity-50"
           >
             导入 Excel 入库单
           </button>
@@ -451,7 +590,7 @@ export function InboundAiPage() {
             type="button"
             disabled={recognizing}
             onClick={() => cameraInputRef.current?.click()}
-            className="rounded-lg bg-indigo-600 px-4 py-2 text-sm text-white disabled:opacity-50"
+            className="rounded-lg bg-[#ff6b00] px-4 py-2 text-sm text-white disabled:opacity-50"
           >
             拍照识别
           </button>
@@ -459,7 +598,7 @@ export function InboundAiPage() {
             type="button"
             disabled={recognizing}
             onClick={() => imageInputRef.current?.click()}
-            className="rounded-lg border border-indigo-300 px-4 py-2 text-sm disabled:opacity-50"
+            className="rounded-lg border border-orange-300 px-4 py-2 text-sm disabled:opacity-50"
           >
             相册上传
           </button>
@@ -467,7 +606,7 @@ export function InboundAiPage() {
             type="button"
             disabled={recognizing}
             onClick={() => excelInputRef.current?.click()}
-            className="rounded-lg border border-indigo-300 px-4 py-2 text-sm disabled:opacity-50"
+            className="rounded-lg border border-orange-300 px-4 py-2 text-sm disabled:opacity-50"
           >
             {platform === "miniprogram" ? "微信文件选 Excel" : "导入 Excel"}
           </button>
@@ -477,17 +616,35 @@ export function InboundAiPage() {
   );
 
   return (
-    <div className={`space-y-6 ${hasData ? "pb-28" : ""}`}>
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 className="text-2xl font-bold text-gray-800">商品AI入库</h2>
-        <button type="button" onClick={openPanel} className="rounded-lg border border-gray-300 px-3 py-2 text-sm">
-          查看识别日志
-        </button>
-      </div>
+    <div className={`merchant-page merchant-page--h5 ${hasData ? "pb-28" : ""}`}>
+      <MerchantPageHeader
+        title="商品入库"
+        subtitle="拍照识别吊牌或采购清单，AI 自动填充入库信息"
+        actions={
+          <div className="hidden flex-wrap items-center justify-end gap-3 md:flex">
+            <label className="flex cursor-pointer items-center gap-2 text-sm text-gray-700">
+              <input
+                type="checkbox"
+                className="h-4 w-4 rounded border-gray-300 accent-[#ff6b00]"
+                checked={aiCodeFillEnabled}
+                onChange={(e) => {
+                  const on = e.target.checked;
+                  setAiCodeFillEnabled(on);
+                  writeAiCodeFillEnabled(on);
+                }}
+              />
+              <span>AI补全条码/商品编号</span>
+            </label>
+            <button type="button" onClick={openPanel} className="merchant-btn-outline">
+              查看识别日志
+            </button>
+          </div>
+        }
+      />
 
       <section
-        className={`rounded-xl border p-4 transition ${
-          dragOver ? "border-indigo-400 bg-indigo-50/60" : "border-indigo-100 bg-indigo-50/30"
+        className={`mx-3 rounded-xl border p-4 transition md:mx-0 ${
+          dragOver ? "border-orange-400 bg-[#fff3eb]/60" : "border-orange-100 bg-[#fff3eb]"
         }`}
         onDragOver={(e) => {
           if (platform !== "pc") return;
@@ -503,11 +660,38 @@ export function InboundAiPage() {
           if (files?.length) void onPickImages(files);
         }}
       >
-        {recognizing ? (
-          <p className="mb-3 text-sm font-medium text-indigo-700">正在识别，请勿关闭页面…</p>
+        {platform !== "pc" ? (
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-orange-200/80 pb-3">
+            <h2 className="text-base font-bold text-gray-900">商品入库</h2>
+            <div className="flex flex-wrap items-center gap-2">
+              <label className="flex cursor-pointer items-center gap-1.5 text-xs text-gray-700">
+                <input
+                  type="checkbox"
+                  className="h-3.5 w-3.5 rounded border-gray-300 accent-[#ff6b00]"
+                  checked={aiCodeFillEnabled}
+                  onChange={(e) => {
+                    const on = e.target.checked;
+                    setAiCodeFillEnabled(on);
+                    writeAiCodeFillEnabled(on);
+                  }}
+                />
+                <span>AI补编号</span>
+              </label>
+              <button type="button" onClick={openPanel} className="rounded-lg border border-orange-200 px-2 py-1 text-xs text-orange-800">
+                识别日志
+              </button>
+            </div>
+          </div>
         ) : null}
-        {!hasData && platform === "pc" ? (
-          <p className="mb-3 text-center text-sm text-gray-500">拖拽吊牌图片到此处，或点击下方按钮（图片非必填）</p>
+        {recognizing ? (
+          <p className="mb-3 text-sm font-medium text-[#ff6b00]">正在识别，请勿关闭页面…</p>
+        ) : null}
+        {!hasData && !recognizing ? (
+          <p className="mb-3 text-center text-sm text-gray-500">
+            {platform === "pc"
+              ? "拖拽吊牌、采购清单等图片到此处，或点击下方按钮"
+              : "上传吊牌、采购清单等图片，或点击下方按钮"}
+          </p>
         ) : null}
         <div className={!hasData ? "flex flex-wrap justify-center gap-2 py-6" : ""}>{uploadButtons}</div>
         <input
@@ -540,13 +724,13 @@ export function InboundAiPage() {
       </section>
 
       {hasData ? (
-        <section className="space-y-4">
+        <section className="mx-3 space-y-4 md:mx-0">
           <div className="flex items-center justify-between">
             <h3 className="text-lg font-semibold text-gray-800">识别结果</h3>
             <button
               type="button"
               onClick={addManualLine}
-              className="rounded-lg border border-indigo-300 px-3 py-1.5 text-sm text-indigo-800"
+              className="rounded-lg border border-orange-300 px-3 py-1.5 text-sm text-orange-800"
             >
               + 添加一行
             </button>
@@ -566,6 +750,7 @@ export function InboundAiPage() {
               <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-3">
                 {sortedDict.map((cfg) => {
                   if (cfg.data_type === "image" || cfg.field_key === "image") return null;
+                  if (INBOUND_DICT_SKIP_KEYS.has(cfg.field_key)) return null;
                   const val = String(line.dictFields[cfg.field_key] ?? "");
                   const onDict = (v: string) => {
                     const patch: Partial<InboundLineDraft> = {
@@ -580,27 +765,34 @@ export function InboundAiPage() {
                     updateLine(line.rowId, patch);
                   };
                   if (cfg.control_type === "input" || cfg.field_key === "barcode") {
+                    const fieldKey = cfg.field_key;
+                    const err = fieldErrorFor(line.rowId, fieldKey);
                     return (
                       <label key={cfg.field_key} className="block text-xs text-gray-600">
                         {cfg.field_label}
                         <input
+                          id={inboundFieldDomId(line.rowId, fieldKey)}
                           value={cfg.field_key === "barcode" ? line.barcode || val : val}
                           onChange={(e) => onDict(e.target.value)}
                           inputMode={cfg.data_type === "number" ? "decimal" : "text"}
-                          className="mt-1 w-full rounded-lg border border-gray-300 px-2 py-1.5 text-sm font-mono"
+                          className={`mt-1 w-full rounded-lg border px-2 py-1.5 text-sm font-mono ${
+                            err ? "border-red-400" : "border-gray-300"
+                          }`}
                         />
+                        {err ? <span className="mt-0.5 block text-[11px] text-red-600">{err}</span> : null}
                       </label>
                     );
                   }
                   return (
                     <ComboboxField
                       key={cfg.field_key}
-                      id={`${line.rowId}-${cfg.field_key}`}
+                      id={inboundFieldDomId(line.rowId, cfg.field_key)}
                       label={cfg.field_label}
                       value={val}
                       optionPool={cfg.option_pool}
                       dataType={cfg.data_type === "number" ? "number" : "text"}
                       onChange={onDict}
+                      error={fieldErrorFor(line.rowId, cfg.field_key)}
                     />
                   );
                 })}
@@ -639,52 +831,125 @@ export function InboundAiPage() {
                   ) : null}
                 </div>
               </div>
-              <div className="mt-3 grid grid-cols-3 gap-2 sm:grid-cols-6">
-                {STOCK_SIZES.map((sz) => (
-                  <label key={sz} className="text-xs text-gray-600">
-                    {sz}
-                    <input
-                      type="number"
-                      min={0}
-                      value={line.sizeQty[sz] ?? 0}
-                      onChange={(e) => updateSizeQty(line.rowId, sz, Number(e.target.value))}
-                      className="mt-0.5 w-full rounded border border-gray-300 px-2 py-1 text-sm"
-                    />
-                  </label>
-                ))}
+              <div className="mt-3" id={inboundFieldDomId(line.rowId, "size_qty")}>
+                <div className="mb-2 flex flex-wrap items-center gap-2">
+                  <span className="text-xs font-medium text-gray-700">尺码</span>
+                  <div className="inline-flex overflow-hidden rounded-lg border border-orange-200 text-xs">
+                    <button
+                      type="button"
+                      onClick={() => toggleLineSizeMode(line.rowId, "numeric")}
+                      className={`px-2.5 py-1 ${line.sizeMode !== "letter" ? "bg-[#ff6b00] text-white" : "bg-white text-gray-600"}`}
+                    >
+                      数字
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => toggleLineSizeMode(line.rowId, "letter")}
+                      className={`px-2.5 py-1 ${line.sizeMode === "letter" ? "bg-[#ff6b00] text-white" : "bg-white text-gray-600"}`}
+                    >
+                      字母
+                    </button>
+                  </div>
+                </div>
+                {line.sizeMode === "letter" ? (
+                  <div className="grid grid-cols-4 gap-2 sm:grid-cols-8">
+                    {LETTER_SIZES.map((sz) => (
+                      <label key={sz} className="text-xs text-gray-600">
+                        {sz}
+                        <input
+                          type="number"
+                          min={0}
+                          value={line.letterSizeQty?.[sz] ?? 0}
+                          onChange={(e) => updateLetterSizeQty(line.rowId, sz, Number(e.target.value))}
+                          className={`mt-0.5 w-full rounded border px-2 py-1 text-sm ${
+                            fieldErrorFor(line.rowId, "size_qty") ? "border-red-400" : "border-gray-300"
+                          }`}
+                        />
+                      </label>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-3 gap-2 sm:grid-cols-6">
+                    {STOCK_SIZES.map((sz) => (
+                      <label key={sz} className="text-xs text-gray-600">
+                        {sz}
+                        <input
+                          type="number"
+                          min={0}
+                          value={line.sizeQty[sz] ?? 0}
+                          onChange={(e) => updateSizeQty(line.rowId, sz, Number(e.target.value))}
+                          className={`mt-0.5 w-full rounded border px-2 py-1 text-sm ${
+                            fieldErrorFor(line.rowId, "size_qty") ? "border-red-400" : "border-gray-300"
+                          }`}
+                        />
+                      </label>
+                    ))}
+                  </div>
+                )}
+                {fieldErrorFor(line.rowId, "size_qty") ? (
+                  <p className="mt-1 text-[11px] text-red-600">{fieldErrorFor(line.rowId, "size_qty")}</p>
+                ) : null}
               </div>
               <div className="mt-3 grid gap-3 sm:grid-cols-3">
                 <label className="text-xs text-gray-600">
                   成本价
                   <input
+                    id={inboundFieldDomId(line.rowId, "cost_price")}
                     type="number"
                     min={0}
                     step="0.01"
                     value={line.costPrice || ""}
-                    onChange={(e) => updateLine(line.rowId, { costPrice: Number(e.target.value) })}
-                    className="mt-0.5 w-full rounded border px-2 py-1 text-sm"
+                    onChange={(e) => {
+                      const n = Number(e.target.value);
+                      updateLine(line.rowId, {
+                        costPrice: n,
+                        dictFields: { ...line.dictFields, cost_price: e.target.value },
+                      });
+                    }}
+                    className={`mt-0.5 w-full rounded border px-2 py-1 text-sm ${
+                      fieldErrorFor(line.rowId, "cost_price") ? "border-red-400" : "border-gray-300"
+                    }`}
                   />
+                  {fieldErrorFor(line.rowId, "cost_price") ? (
+                    <span className="mt-0.5 block text-[11px] text-red-600">
+                      {fieldErrorFor(line.rowId, "cost_price")}
+                    </span>
+                  ) : null}
                 </label>
                 <label className="text-xs text-gray-600">
                   售价
                   <input
+                    id={inboundFieldDomId(line.rowId, "sale_price")}
                     type="number"
                     min={0}
                     step="0.01"
                     value={line.salePrice || ""}
-                    onChange={(e) => updateLine(line.rowId, { salePrice: Number(e.target.value) })}
-                    className="mt-0.5 w-full rounded border px-2 py-1 text-sm"
+                    onChange={(e) => {
+                      const n = Number(e.target.value);
+                      updateLine(line.rowId, {
+                        salePrice: n,
+                        dictFields: { ...line.dictFields, sale_price: e.target.value },
+                      });
+                    }}
+                    className="mt-0.5 w-full rounded border border-gray-300 px-2 py-1 text-sm"
                   />
                 </label>
                 <label className="text-xs text-gray-600">
                   会员价
                   <input
+                    id={inboundFieldDomId(line.rowId, "member_sale_price")}
                     type="number"
                     min={0}
                     step="0.01"
                     value={line.memberSalePrice || ""}
-                    onChange={(e) => updateLine(line.rowId, { memberSalePrice: Number(e.target.value) })}
-                    className="mt-0.5 w-full rounded border px-2 py-1 text-sm"
+                    onChange={(e) => {
+                      const n = Number(e.target.value);
+                      updateLine(line.rowId, {
+                        memberSalePrice: n,
+                        dictFields: { ...line.dictFields, member_sale_price: e.target.value },
+                      });
+                    }}
+                    className="mt-0.5 w-full rounded border border-gray-300 px-2 py-1 text-sm"
                   />
                 </label>
               </div>
@@ -696,8 +961,12 @@ export function InboundAiPage() {
 
       {message ? (
         <p
-          className={`rounded-lg px-3 py-2 text-sm ${
-            message.includes("成功") ? "bg-emerald-50 text-emerald-900" : "bg-amber-50 text-amber-900"
+          className={`mx-3 rounded-lg px-3 py-2 text-sm md:mx-0 ${
+            message.includes("成功")
+              ? "bg-emerald-50 text-emerald-900"
+              : fieldErrors.length > 0
+                ? "bg-red-50 text-red-800"
+                : "bg-amber-50 text-amber-900"
           }`}
         >
           {message}
@@ -714,15 +983,15 @@ export function InboundAiPage() {
               type="button"
               disabled={loading}
               onClick={() => void submitInbound("continue")}
-              className="flex-1 rounded-xl border border-indigo-300 bg-indigo-50 py-2.5 text-sm font-medium text-indigo-800 disabled:opacity-50"
+              className="flex-1 rounded-xl border border-orange-300 bg-[#fff3eb] py-2.5 text-sm font-medium text-orange-800 disabled:opacity-50"
             >
               {loading ? "处理中…" : "入库并继续添加"}
             </button>
             <button
               type="button"
               disabled={loading}
-              onClick={() => void submitInbound("home")}
-              className="flex-1 rounded-xl bg-indigo-600 py-2.5 text-sm font-semibold text-white disabled:opacity-50"
+              onClick={hintClick("inbound.submit", () => void submitInbound("home"))}
+              className="flex-1 rounded-xl bg-[#ff6b00] py-2.5 text-sm font-semibold text-white disabled:opacity-50"
             >
               完成入库
             </button>

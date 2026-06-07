@@ -8,7 +8,7 @@ export type PaddleOcrLineItem = {
 
 export type OcrTagPipelineDebug = {
   at: string;
-  step: "upload-ocr-tag" | "reparse-ocr-tag";
+  step: "upload-ocr-tag" | "reparse-ocr-tag" | "upload-ocr-purchase-list";
   model: string;
   ocrEngineName?: string;
   llmEngineName?: string;
@@ -20,7 +20,7 @@ export type OcrTagPipelineDebug = {
     system: string;
     user: string;
     raw?: string;
-    parsed?: OcrTagJson;
+    parsed?: OcrTagJson | Record<string, unknown>;
     ruleFallback?: boolean;
   };
   final: OcrTagJson;

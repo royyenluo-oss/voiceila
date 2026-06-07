@@ -44,6 +44,15 @@ fi
 CODE=$(curl -s -o /dev/null -w "%{http_code}" --connect-timeout 5 http://127.0.0.1:3000/login || echo "000")
 if [ "$CODE" = "200" ]; then ok "Local http://127.0.0.1:3000/login → $CODE"; else bad "Local /login → $CODE"; fi
 
+HEALTH=$(curl -s --connect-timeout 5 http://127.0.0.1:3000/api/health || echo "")
+if echo "$HEALTH" | grep -q '"ok":true'; then ok "Local /api/health → db up"; else warn "Local /api/health failed: $HEALTH"; fi
+
+if node "$ROOT/scripts/verify-admin-session-token.mjs" >/dev/null 2>&1; then
+  ok "Admin session token (Web Crypto HMAC)"
+else
+  warn "Admin session token verify failed (run: npm run verify:admin-session)"
+fi
+
 PUBLIC_CODE=$(curl -s -o /dev/null -w "%{http_code}" --connect-timeout 8 https://www.zhihongxuan.com/login || echo "000")
 if [ "$PUBLIC_CODE" = "200" ]; then ok "Public https://www.zhihongxuan.com/login → $PUBLIC_CODE"; else warn "Public /login → $PUBLIC_CODE"; fi
 

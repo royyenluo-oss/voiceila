@@ -1,0 +1,36 @@
+---
+description: 功能地图 system-function-map.xml 版本维护规则（每次功能/安全/架构迭代必更新）
+globs: map/**/*.xml,app/**/*.tsx,app/**/*.ts,lib/**/*.ts,components/**/*.tsx
+alwaysApply: true
+---
+
+# 功能地图维护（map/system-function-map.xml）
+
+完成**功能、路由、API、权限、部署或安全**相关改动后，在同一任务内同步更新功能地图，并生成快照。
+
+## 必做五步
+
+1. **版本号 +1**：`<system version="V1.x">` 小版本递增（如 V1.7 → V1.8），`updateTime` 改为当天 `YYYY-MM-DD`，`desc` 简述本版要点。
+2. **changeLogs 追加**：在 `<changeLogs>` **末尾**新增一条 `<log version="..." time="..." content="..."/>`，**禁止删除**历史 log。
+3. **functionTree**：按实际页面/模块增删 `<feature>` / `<item>`；路由、Middleware、公开 API 变更必须反映到树中。
+4. **functionExplain**：新增或变更的功能补充 `<explain name="...">`；过时说明要改或删。
+5. **快照**：将整文件复制为 `map/snapshots/V{x}-system-function-map.xml`（与 `<system version>` 一致），并更新 `<extend><deploy><snapshot>` 路径。
+
+快捷命令：`npm run map:snapshot`（复制当前主文件到 snapshots）。
+
+## 写作要求
+
+- changeLog `content`：中文编号列表，写**用户可见变化**与**关键文件/路由**，一行内用分号分隔。
+- functionTree 层级：`module` → `feature` → `item`，与 `(protected)` 菜单、admin 菜单、公开页一致。
+- `<extend>` 中的 `api` / `router` / `env` 节点随本次改动同步。
+
+## 不必更新地图的情况
+
+- 纯文案、样式微调且无行为变化
+- 仅测试、注释、依赖版本升级且不影响功能树
+
+## 参考
+
+- 主文件：`map/system-function-map.xml`
+- 历史快照：`map/snapshots/`
+- 对外只读：`GET /map/system-function-map.xml`（见 `app/map/[...path]/route.ts`）

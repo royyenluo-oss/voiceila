@@ -1,5 +1,6 @@
 import type { Pool } from "pg";
 import type { DbFilter, DbRequest } from "./types";
+import { getAccessibleStoreIds } from "@/lib/auth/store-access";
 
 export type TenantContext = {
   userId: string;
@@ -65,18 +66,19 @@ async function loadTenantContext(pool: Pool, userId: string): Promise<TenantCont
   const hit = cache.get(userId);
   if (hit && now - hit.at < CACHE_MS) return hit.ctx;
 
-  const storesR = await pool.query<{ id: string }>(
-    `SELECT id FROM stores WHERE owner_user_id = $1::uuid`,
-    [userId]
-  );
+  const storeIds = await getAccessibleStoreIds(pool, userId);
   const merchantR = await pool.query<{ id: string }>(
-    `SELECT id FROM merchants WHERE owner_user_id = $1::uuid LIMIT 1`,
+    `SELECT id FROM merchants
+     WHERE owner_user_id = $1::uuid
+        OR id IN (SELECT merchant_id FROM merchant_user_roles WHERE user_id = $1::uuid)
+     ORDER BY created_at ASC
+     LIMIT 1`,
     [userId]
   );
   const ctx: TenantContext = {
     userId,
     merchantId: merchantR.rows[0]?.id ?? null,
-    storeIds: storesR.rows.map((r) => r.id),
+    storeIds,
   };
   cache.set(userId, { at: now, ctx });
   return ctx;
@@ -117,6 +119,16 @@ function injectStoreScope(filters: DbFilter[], storeIds: string[]): DbFilter[] {
     return [{ kind: "eq", column: "store_id", value: storeIds[0] }, ...filters];
   }
   return [{ kind: "in", column: "store_id", values: [...storeIds] }, ...filters];
+}
+
+function injectIdScope(filters: DbFilter[], ids: string[]): DbFilter[] {
+  if (ids.length === 0) {
+    return [{ kind: "eq", column: "id", value: "00000000-0000-0000-0000-000000000000" }];
+  }
+  if (ids.length === 1) {
+    return [{ kind: "eq", column: "id", value: ids[0] }, ...filters];
+  }
+  return [{ kind: "in", column: "id", values: [...ids] }, ...filters];
 }
 
 function injectOwnerFilter(filters: DbFilter[], column: string, userId: string): DbFilter[] {
@@ -248,12 +260,32 @@ export async function enforceTenantScope(pool: Pool, userId: string, req: DbRequ
   if (ownerCol) {
     const filters = [...req.filters];
 
+    if (req.table === "stores") {
+      if (req.operation === "select") {
+        const sid = filterEqValue(filters, "id");
+        if (sid) assertUuidInSet(sid, tenant.storeIds, "门店");
+        req.filters = injectIdScope(filters, tenant.storeIds);
+        return req;
+      }
+      if (req.operation === "update" || req.operation === "delete") {
+        req.filters = injectOwnerFilter(filters, ownerCol, userId);
+        const sid = filterEqValue(filters, "id");
+        if (sid) assertUuidInSet(sid, tenant.storeIds, "门店");
+        return req;
+      }
+    }
+
+    if (req.table === "merchants" && req.operation === "select") {
+      const mid = filterEqValue(filters, "id");
+      if (mid !== undefined) {
+        assertUuidInSet(mid, tenant.merchantId ? [tenant.merchantId] : [], "商户");
+      }
+      req.filters = injectIdScope(filters, tenant.merchantId ? [tenant.merchantId] : []);
+      return req;
+    }
+
     if (req.operation === "select" || req.operation === "update" || req.operation === "delete") {
       req.filters = injectOwnerFilter(filters, ownerCol, userId);
-      if (req.table === "stores") {
-        const sid = filterEqValue(req.filters, "id");
-        if (sid) assertUuidInSet(sid, tenant.storeIds, "门店");
-      }
     }
 
     if (req.operation === "insert" || req.operation === "upsert") {

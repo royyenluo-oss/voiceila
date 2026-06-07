@@ -26,6 +26,7 @@ export function smsDebugEnabled(): boolean {
 export const SMS_CODE_TTL_MS = 360_000; // 6 分钟有效
 
 export function storeSmsCode(phone: string, code: string, ttlMs = SMS_CODE_TTL_MS) {
+  pruneSmsMaps();
   map().set(phone, { code, exp: Date.now() + ttlMs });
   verifyMap().delete(phone);
 }
@@ -53,6 +54,7 @@ function recordSmsVerifyFailure(key: string) {
 }
 
 export function verifySmsCode(phone: string, code: string): boolean {
+  pruneSmsMaps();
   const gate = checkSmsVerifyAllowed(phone);
   if (!gate.ok) return false;
 
@@ -74,7 +76,26 @@ export function verifySmsCode(phone: string, code: string): boolean {
 const lastSend = new Map<string, number>();
 const SEND_INTERVAL_MS = 50_000;
 
+let lastPruneAt = 0;
+const PRUNE_INTERVAL_MS = 10 * 60 * 1000;
+
+function pruneSmsMaps() {
+  const now = Date.now();
+  if (now - lastPruneAt < PRUNE_INTERVAL_MS) return;
+  lastPruneAt = now;
+  for (const [k, v] of map()) {
+    if (now > v.exp) map().delete(k);
+  }
+  for (const [k, v] of verifyMap()) {
+    if (v.lockedUntil > 0 && now >= v.lockedUntil) verifyMap().delete(k);
+  }
+  for (const [k, t] of lastSend) {
+    if (now - t > SEND_INTERVAL_MS * 3) lastSend.delete(k);
+  }
+}
+
 export function canSendSms(phone: string): { ok: boolean; waitSec?: number } {
+  pruneSmsMaps();
   const t = lastSend.get(phone) ?? 0;
   const elapsed = Date.now() - t;
   if (elapsed < SEND_INTERVAL_MS) {

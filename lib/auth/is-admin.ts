@@ -6,7 +6,7 @@ import {
   type PlatformAdminRole,
 } from "@/lib/platform/admin-registry";
 
-export function isPlatformAdminFromRequest(req: NextRequest): boolean {
+export async function isPlatformAdminFromRequest(req: NextRequest): Promise<boolean> {
   return isAdminPortalLoggedIn(req);
 }
 
@@ -15,8 +15,8 @@ export async function getAdminContextFromRequest(req: NextRequest): Promise<{
   role: PlatformAdminRole;
   isSuper: boolean;
 } | null> {
-  if (!isAdminPortalLoggedIn(req)) return null;
-  const phone = getAdminPhoneFromRequest(req);
+  if (!(await isAdminPortalLoggedIn(req))) return null;
+  const phone = await getAdminPhoneFromRequest(req);
   if (!phone) return null;
   try {
     const pool = getPool();

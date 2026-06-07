@@ -1,8 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getPool } from "@/lib/db/pool";
 import { isLoggedIn, getSessionUserId } from "@/lib/auth/session-user";
-import { resolveEffectiveEngines } from "@/lib/ai/resolve-config";
-import { invokeOcr } from "@/lib/ai/unified-client";
+import { invokeOcrWithFailover } from "@/lib/ai/engine-failover";
+import { logOcrApiUsage } from "@/lib/ai/ocr-usage";
 import { getMerchantByOwner } from "@/lib/merchant/ensure";
 
 export const maxDuration = 120;
@@ -25,11 +25,37 @@ export async function POST(req: NextRequest) {
     const pool = getPool();
     const userId = getSessionUserId(req);
     const merchant = userId ? await getMerchantByOwner(pool, userId) : null;
-    const engines = await resolveEffectiveEngines(pool, merchant?.id ?? null);
+    const merchantId = merchant?.id ?? null;
     const parts: string[] = [];
     for (const f of files) {
-      const paddle = await invokeOcr(engines.ocr, f, 55_000);
-      parts.push(`--- ${f.name} ---\n${paddle.text}`);
+      try {
+        const ocrOut = await invokeOcrWithFailover(pool, merchantId, f, 55_000);
+        parts.push(`--- ${f.name} ---\n${ocrOut.result.text}`);
+        void logOcrApiUsage(pool, {
+          provider: ocrOut.provider,
+          merchantId,
+          status: "ok",
+          requestSummary: `migrate-ocr:${f.name}${ocrOut.switched ? ":failover" : ""}`,
+        }).catch(() => undefined);
+        for (const err of ocrOut.errors) {
+          void logOcrApiUsage(pool, {
+            provider: err.provider,
+            merchantId,
+            status: "error",
+            errorMessage: err.message,
+            requestSummary: `migrate-ocr:${f.name}:failover-attempt`,
+          }).catch(() => undefined);
+        }
+      } catch (ocrErr) {
+        void logOcrApiUsage(pool, {
+          provider: { id: "", name: "OCR" },
+          merchantId,
+          status: "error",
+          errorMessage: ocrErr instanceof Error ? ocrErr.message : "OCR 失败",
+          requestSummary: `migrate-ocr:${f.name}`,
+        }).catch(() => undefined);
+        throw ocrErr;
+      }
     }
     return NextResponse.json({ ok: true, ocrText: parts.join("\n\n") });
   } catch (e) {

@@ -8,6 +8,21 @@ import {
   mergeExtraConfigOnUpdate,
   validateCredentials,
 } from "@/lib/ai/credential-schema";
+import { normalizeBaiduTtsFields } from "@/lib/ai/baidu-tts-voices";
+
+function applyBaiduTtsNormalization(
+  body: Record<string, unknown>,
+  templateKey: string
+): Record<string, unknown> {
+  if (templateKey !== "baidu_tts") return body;
+  const extra = (body.extra_config as Record<string, unknown>) ?? {};
+  const normalized = normalizeBaiduTtsFields(String(body.model_name ?? ""), extra);
+  return {
+    ...body,
+    model_name: normalized.model_name,
+    extra_config: normalized.extra_config,
+  };
+}
 import { getMerchantByOwner } from "@/lib/merchant/ensure";
 import { getGlobalConfig } from "@/lib/ai/resolve-config";
 
@@ -18,7 +33,7 @@ async function canManageProvider(
   req: NextRequest,
   providerId: string
 ): Promise<{ ok: boolean; error?: string }> {
-  const admin = isPlatformAdminFromRequest(req);
+  const admin = await isPlatformAdminFromRequest(req);
   const row = await pool.query(`SELECT merchant_id, is_system FROM ai_provider WHERE id = $1::uuid`, [providerId]);
   if (!row.rows[0]) return { ok: false, error: "服务商不存在" };
   const p = row.rows[0] as { merchant_id: string | null; is_system: boolean };
@@ -57,7 +72,16 @@ export async function PUT(req: NextRequest, ctx: Ctx) {
   if (!apiKey || apiKey === "******") apiKey = String(prev.api_key ?? "");
 
   const templateKey = String(body.template_key ?? "").trim() || prev.template_key || "custom";
+  body = applyBaiduTtsNormalization(body, templateKey);
   const mergedExtra = mergeExtraConfigOnUpdate(body.extra_config as Record<string, unknown>, prev.extra_config);
+  if (templateKey === "baidu_tts") {
+    const normalized = normalizeBaiduTtsFields(
+      String(body.model_name ?? ""),
+      mergedExtra
+    );
+    body.model_name = normalized.model_name;
+    Object.assign(mergedExtra, normalized.extra_config);
+  }
   const credErr = validateCredentials(templateKey, apiKey, mergedExtra);
   if (credErr) return jsonErr(credErr);
 
@@ -95,7 +119,7 @@ export async function PUT(req: NextRequest, ctx: Ctx) {
       body.is_enabled != null ? Boolean(body.is_enabled) : null,
     ]
   );
-  const admin = isPlatformAdminFromRequest(req);
+  const admin = await isPlatformAdminFromRequest(req);
   const row = r.rows[0] as { api_key?: string; extra_config?: Record<string, unknown> };
   return jsonOk({ provider: maskProviderCredentials(row, admin) });
 }

@@ -84,6 +84,13 @@ export function LoginScreen() {
       setStatusNote("");
       setAgreementWarn("");
 
+      /* 确保主窗口 Cookie 与滑动续期已写入（扫码页在子窗口设置 Cookie 时主窗口可能尚未同步） */
+      try {
+        await fetch("/api/auth/session", { credentials: "include", cache: "no-store" });
+      } catch {
+        /* ignore */
+      }
+
       let next = "/store-select";
       try {
         const r = await fetch("/api/auth/bind-phone/status", { credentials: "include" });
@@ -266,7 +273,10 @@ export function LoginScreen() {
 
       if (!wechatPollState) return;
       try {
-        const res = await fetch(`/api/auth/wechat/poll?state=${encodeURIComponent(wechatPollState)}`);
+        const res = await fetch(`/api/auth/wechat/poll?state=${encodeURIComponent(wechatPollState)}`, {
+          credentials: "include",
+          cache: "no-store",
+        });
         const j = (await res.json()) as {
           status?: string;
           userId?: string;
@@ -274,12 +284,17 @@ export function LoginScreen() {
         };
         if (j.status === "ok" && j.userId && wechatPollState) {
           try {
-            await fetch("/api/auth/wechat/sync-session", {
+            const syncRes = await fetch("/api/auth/wechat/sync-session", {
               method: "POST",
               headers: { "Content-Type": "application/json" },
               credentials: "include",
+              cache: "no-store",
               body: JSON.stringify({ state: wechatPollState }),
             });
+            if (!syncRes.ok) {
+              /* 子窗口 Cookie 可能已写入，继续尝试 session 校验 */
+              await fetch("/api/auth/session", { credentials: "include", cache: "no-store" });
+            }
           } catch {
             /* ignore */
           }

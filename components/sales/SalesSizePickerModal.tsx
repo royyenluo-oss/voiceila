@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { ProductImageViewer } from "@/components/product/ProductImageViewer";
+import { useEffect, useMemo, useState } from "react";
+import "./sales-size-picker.css";
 
 export type SizePickerItem = {
   id: string;
@@ -25,97 +25,207 @@ type Props = {
 
 export function SalesSizePickerModal({ open, storeId, productCode, onClose, onConfirm }: Props) {
   const [items, setItems] = useState<SizePickerItem[]>([]);
-  const [qtyMap, setQtyMap] = useState<Record<string, number>>({});
   const [loading, setLoading] = useState(false);
+  const [selectedColor, setSelectedColor] = useState("");
+  const [selectedSize, setSelectedSize] = useState("");
+  const [quantity, setQuantity] = useState(1);
+  const [thumbUrl, setThumbUrl] = useState<string | null>(null);
 
   useEffect(() => {
     if (!open || !storeId || !productCode) return;
     setLoading(true);
+    setSelectedColor("");
+    setSelectedSize("");
+    setQuantity(1);
     void fetch(
       `/api/inventory/search?storeId=${encodeURIComponent(storeId)}&productCode=${encodeURIComponent(productCode)}&inStock=0`,
-      { credentials: "include" }
+      { credentials: "include" },
     )
       .then((r) => r.json())
       .then((j: { ok?: boolean; items?: SizePickerItem[] }) => {
         const list = (j.items ?? []).filter((x) => x.current_stock > 0);
         setItems(list);
-        const init: Record<string, number> = {};
-        for (const it of list) init[it.id] = 0;
-        setQtyMap(init);
+        const firstColor = list[0]?.color ?? "";
+        setSelectedColor(firstColor);
+        const firstSize = list.find((x) => x.color === firstColor)?.size ?? "";
+        setSelectedSize(firstSize);
       })
       .finally(() => setLoading(false));
+
+    void fetch(
+      `/api/product-images?storeId=${encodeURIComponent(storeId)}&productCode=${encodeURIComponent(productCode)}`,
+      { credentials: "include" },
+    )
+      .then((r) => r.json())
+      .then((j: { images?: { image_url?: string }[] }) => {
+        setThumbUrl(j.images?.[0]?.image_url ?? null);
+      })
+      .catch(() => setThumbUrl(null));
   }, [open, storeId, productCode]);
+
+  const colors = useMemo(() => [...new Set(items.map((i) => i.color).filter(Boolean))], [items]);
+
+  const sizesForColor = useMemo(
+    () => items.filter((i) => i.color === selectedColor),
+    [items, selectedColor],
+  );
+
+  const selectedItem = useMemo(
+    () => items.find((i) => i.color === selectedColor && i.size === selectedSize) ?? null,
+    [items, selectedColor, selectedSize],
+  );
+
+  useEffect(() => {
+    if (!selectedColor || sizesForColor.length === 0) return;
+    if (!sizesForColor.some((i) => i.size === selectedSize)) {
+      setSelectedSize(sizesForColor[0].size);
+    }
+  }, [selectedColor, selectedSize, sizesForColor]);
+
+  useEffect(() => {
+    if (!selectedItem) return;
+    setQuantity((q) => Math.min(Math.max(1, q), selectedItem.current_stock));
+  }, [selectedItem]);
 
   if (!open) return null;
 
   const styleName = items[0]?.style ?? productCode;
+  const memberPrice =
+    selectedItem?.member_sale_price != null && selectedItem.member_sale_price > 0
+      ? selectedItem.member_sale_price
+      : selectedItem?.sale_price ?? 0;
 
   function handleConfirm() {
-    const selections = items
-      .filter((it) => (qtyMap[it.id] ?? 0) > 0)
-      .map((it) => ({ item: it, quantity: qtyMap[it.id] ?? 0 }));
-    if (selections.length === 0) return;
-    onConfirm(selections);
+    if (!selectedItem || quantity < 1) return;
+    onConfirm([{ item: selectedItem, quantity }]);
     onClose();
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 p-4 sm:items-center" onClick={onClose}>
-      <div
-        className="max-h-[85vh] w-full max-w-lg overflow-y-auto rounded-2xl bg-white p-4 shadow-xl"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="flex items-start gap-3">
-          <ProductImageViewer storeId={storeId} productCode={productCode} title={styleName} size="md" />
-          <div>
-            <h3 className="font-semibold text-gray-900">{styleName}</h3>
-            <p className="text-sm text-gray-500">货号 {productCode}</p>
-            <p className="mt-1 text-xs text-gray-400">选择码段并填写开单数量</p>
+    <div className="sales-picker-overlay" onClick={onClose} role="presentation">
+      <div className="sales-picker" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true">
+        <div className="sales-picker__head">
+          <div className="flex gap-3 min-w-0">
+            <div className="sales-picker__thumb">
+              {thumbUrl ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={thumbUrl} alt="" />
+              ) : (
+                styleName.slice(0, 2)
+              )}
+            </div>
+            <div className="min-w-0">
+              <h3 className="sales-picker__title">{styleName}</h3>
+              <p className="sales-picker__code">款号: {productCode}</p>
+            </div>
           </div>
+          <button type="button" className="sales-picker__close" onClick={onClose} aria-label="关闭">
+            ×
+          </button>
         </div>
+
         {loading ? (
-          <p className="mt-4 text-sm text-gray-500">加载码段…</p>
+          <p className="sales-picker__loading">加载规格…</p>
         ) : items.length === 0 ? (
-          <p className="mt-4 text-sm text-amber-700">该商品暂无库存码段</p>
+          <p className="sales-picker__empty">该商品暂无库存</p>
         ) : (
-          <ul className="mt-4 space-y-2">
-            {items.map((it) => (
-              <li key={it.id} className="flex items-center gap-2 rounded-lg border border-gray-100 px-3 py-2">
-                <div className="min-w-0 flex-1">
-                  <p className="text-sm font-medium text-gray-800">
-                    {it.color} / {it.size}
-                  </p>
-                  <p className="text-xs text-gray-500">
-                    库存 {it.current_stock} · ¥{Number(it.sale_price).toFixed(2)}
-                    {it.barcode ? ` · 条码 ${it.barcode}` : ""}
-                  </p>
+          <>
+            <div className="sales-picker__section">
+              <p className="sales-picker__label">颜色</p>
+              <div className="sales-picker__pills">
+                {colors.map((c) => (
+                  <button
+                    key={c}
+                    type="button"
+                    className={`sales-picker__pill ${selectedColor === c ? "sales-picker__pill--active" : ""}`}
+                    onClick={() => setSelectedColor(c)}
+                  >
+                    {c}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="sales-picker__section">
+              <p className="sales-picker__label">尺码 / 库存</p>
+              <div className="sales-picker__pills">
+                {sizesForColor.map((it) => (
+                  <button
+                    key={it.id}
+                    type="button"
+                    className={`sales-picker__pill sales-picker__pill--size ${selectedSize === it.size ? "sales-picker__pill--active" : ""}`}
+                    onClick={() => setSelectedSize(it.size)}
+                  >
+                    {it.size} {it.current_stock}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {selectedItem ? (
+              <>
+                <div className="sales-picker__stats">
+                  <div className="sales-picker__stat">
+                    <span className="sales-picker__stat-label">零售价</span>
+                    <span className="sales-picker__stat-value">¥{Number(selectedItem.sale_price).toFixed(2)}</span>
+                  </div>
+                  <div className="sales-picker__stat">
+                    <span className="sales-picker__stat-label">会员价</span>
+                    <span className="sales-picker__stat-value sales-picker__stat-value--accent">
+                      ¥{Number(memberPrice).toFixed(2)}
+                    </span>
+                  </div>
+                  <div className="sales-picker__stat">
+                    <span className="sales-picker__stat-label">库存</span>
+                    <span className="sales-picker__stat-value">{selectedItem.current_stock}件</span>
+                  </div>
                 </div>
-                <input
-                  type="number"
-                  min={0}
-                  max={it.current_stock}
-                  value={qtyMap[it.id] ?? 0}
-                  onChange={(e) =>
-                    setQtyMap((m) => ({
-                      ...m,
-                      [it.id]: Math.min(it.current_stock, Math.max(0, Number(e.target.value) || 0)),
-                    }))
-                  }
-                  className="w-16 rounded border px-2 py-1 text-sm"
-                />
-              </li>
-            ))}
-          </ul>
+
+                <div className="sales-picker__qty-row">
+                  <span className="sales-picker__label" style={{ margin: 0 }}>
+                    数量
+                  </span>
+                  <div className="sales-picker__stepper">
+                    <button
+                      type="button"
+                      disabled={quantity <= 1}
+                      onClick={() => setQuantity((q) => Math.max(1, q - 1))}
+                    >
+                      −
+                    </button>
+                    <input
+                      type="number"
+                      min={1}
+                      max={selectedItem.current_stock}
+                      value={quantity}
+                      onChange={(e) => {
+                        const v = Math.max(1, Math.min(selectedItem.current_stock, Number(e.target.value) || 1));
+                        setQuantity(v);
+                      }}
+                    />
+                    <button
+                      type="button"
+                      disabled={quantity >= selectedItem.current_stock}
+                      onClick={() => setQuantity((q) => Math.min(selectedItem.current_stock, q + 1))}
+                    >
+                      +
+                    </button>
+                  </div>
+                </div>
+              </>
+            ) : null}
+          </>
         )}
-        <div className="mt-4 flex gap-2">
-          <button type="button" onClick={onClose} className="flex-1 rounded-xl border py-2 text-sm">
+
+        <div className="sales-picker__actions">
+          <button type="button" className="sales-picker__btn-cancel" onClick={onClose}>
             取消
           </button>
           <button
             type="button"
+            className="sales-picker__btn-primary"
             onClick={handleConfirm}
-            disabled={loading || items.length === 0}
-            className="flex-1 rounded-xl bg-indigo-600 py-2 text-sm font-medium text-white disabled:opacity-50"
+            disabled={loading || !selectedItem || quantity < 1}
           >
             加入开单
           </button>

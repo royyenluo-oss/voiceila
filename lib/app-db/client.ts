@@ -113,6 +113,12 @@ class QueryBuilder implements PromiseLike<DbResult<any>> {
     return this;
   }
 
+  orIlike(columns: string[], pattern: string) {
+    for (const column of columns) assertCol(column);
+    this.r.filters.push({ kind: "orIlike", columns, value: pattern });
+    return this;
+  }
+
   /** Compare column to another column (e.g. current_stock &lt; safe_stock). */
   filter(column: string, op: "lt" | "gt" | "lte" | "gte", rhsColumn: string) {
     assertCol(column);

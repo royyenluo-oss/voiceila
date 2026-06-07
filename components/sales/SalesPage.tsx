@@ -11,11 +11,15 @@ import {
 import { createAppDbClient } from "@/lib/app-db/client";
 import { useCurrentStore } from "@/hooks/useCurrentStore";
 import { groupSearchResultsByProductCode } from "@/lib/product-code-aggregate";
-import { consumeFifoBatches, addReturnBatch } from "@/lib/fifo-batches";
 import { printProductBarcodes } from "@/lib/barcode-print";
 import { ProductThumb } from "@/components/sales/ProductThumb";
+import { MerchantPageHeader } from "@/components/merchant/MerchantPageHeader";
+import { IconCameraScan, IconUploadImage } from "@/components/sales/SalesToolbarIcons";
 import { SalesSizePickerModal, type SizePickerItem } from "@/components/sales/SalesSizePickerModal";
 import { useSessionContext } from "@/components/auth/SessionContext";
+import { useUiHint } from "@/lib/merchant/use-ui-hint";
+import { useVoiceAssistantOptional } from "@/components/merchant/VoiceAssistantContext";
+import "./sales-page.css";
 
 const STAFF_STORAGE_KEY = "voiceila_sales_staff_name";
 const POINTS_PER_YUAN = 1;
@@ -53,17 +57,6 @@ type MemberRow = {
   balance: number;
 };
 
-type RoundingPreset = "none" | "round_yuan" | "floor_yuan" | "ceil_yuan";
-
-function applyReceivableRounding(amount: number, preset: RoundingPreset): number {
-  const x = Math.max(0, Math.round(amount * 100) / 100);
-  if (preset === "none") return x;
-  if (preset === "round_yuan") return Math.round(x);
-  if (preset === "floor_yuan") return Math.floor(x + 1e-6);
-  if (preset === "ceil_yuan") return Math.ceil(x - 1e-6);
-  return x;
-}
-
 type SalesDraftPayload = {
   lines: OrderLine[];
   customerType: "walk_in" | "member";
@@ -78,7 +71,6 @@ type SalesDraftPayload = {
   paidAlipay: number;
   paidWechat: number;
   paidCard: number;
-  roundingPreset: RoundingPreset;
   balanceToUse: number;
 };
 
@@ -94,6 +86,8 @@ function generateOrderNo(prefix: string) {
 export default function SalesPage() {
   const supabase = useMemo(() => createAppDbClient(), []);
   const { storeId, storeName } = useCurrentStore();
+  const { hintFocus, hintClick } = useUiHint();
+  const assistant = useVoiceAssistantOptional();
   const [message, setMessage] = useState("");
   const [loading, setLoading] = useState(false);
 
@@ -104,6 +98,7 @@ export default function SalesPage() {
   const [searchingImage, setSearchingImage] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
   const [refundExpanded, setRefundExpanded] = useState(false);
+  const moreMenuRef = useRef<HTMLDivElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
   const imageSearchRef = useRef<HTMLInputElement>(null);
   const searchDebounceRef = useRef<number | null>(null);
@@ -133,7 +128,6 @@ export default function SalesPage() {
   const [paidAlipay, setPaidAlipay] = useState(0);
   const [paidWechat, setPaidWechat] = useState(0);
   const [paidCard, setPaidCard] = useState(0);
-  const [roundingPreset, setRoundingPreset] = useState<RoundingPreset>("none");
   const [balanceToUse, setBalanceToUse] = useState(0);
   const [draftNameInput, setDraftNameInput] = useState("");
   const [draftsList, setDraftsList] = useState<{ id: string; draft_name: string; updated_at: string }[]>([]);
@@ -148,7 +142,6 @@ export default function SalesPage() {
     couponDiscount: number;
     pointsDeduct: number;
     receivableRaw: number;
-    roundingDelta: number;
     receivableRounded: number;
     balanceDeduct: number;
     paidCash: number;
@@ -221,13 +214,9 @@ export default function SalesPage() {
   const pointsDeductAmount = member
     ? Math.min(pointsToUse * POINTS_PER_YUAN, afterCoupon, maxPointsValue)
     : 0;
-  /** 优惠与积分抵扣后、抹零/凑整前的应收 */
+  /** 优惠与积分抵扣后的应收 */
   const receivableRaw = Math.max(0, Math.round((afterCoupon - pointsDeductAmount) * 100) / 100);
-  const receivableRounded = Math.max(
-    0,
-    Math.round(applyReceivableRounding(receivableRaw, roundingPreset) * 100) / 100
-  );
-  const roundingDelta = Math.round((receivableRounded - receivableRaw) * 100) / 100;
+  const receivableRounded = receivableRaw;
   const maxBalanceUse =
     member && customerType === "member"
       ? Math.min(Math.max(0, Number(member.balance) || 0), receivableRounded)
@@ -241,6 +230,17 @@ export default function SalesPage() {
 
   const { roleKey } = useSessionContext();
   const canSeeStaffPerf = roleKey !== "staff";
+
+  useEffect(() => {
+    if (!moreOpen) return;
+    const onPointerDown = (e: MouseEvent) => {
+      if (moreMenuRef.current && !moreMenuRef.current.contains(e.target as Node)) {
+        setMoreOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", onPointerDown);
+    return () => document.removeEventListener("mousedown", onPointerDown);
+  }, [moreOpen]);
 
   useEffect(() => {
     if (searchDebounceRef.current) window.clearTimeout(searchDebounceRef.current);
@@ -378,6 +378,7 @@ export default function SalesPage() {
       return;
     }
     setMessage(`已添加：${row.style} ${row.color} ${row.size}`);
+    void assistant?.speakAddProduct(row.style, row.color, row.size);
     setSearchOpen(false);
     setSearchInput("");
     searchRef.current?.focus();
@@ -591,7 +592,6 @@ export default function SalesPage() {
       paidAlipay,
       paidWechat,
       paidCard,
-      roundingPreset,
       balanceToUse,
     };
     const name = draftNameInput.trim() || `挂单 ${new Date().toLocaleString("zh-CN", { hour: "2-digit", minute: "2-digit" })}`;
@@ -612,7 +612,6 @@ export default function SalesPage() {
     setPaidAlipay(0);
     setPaidWechat(0);
     setPaidCard(0);
-    setRoundingPreset("none");
     setBalanceToUse(0);
     setDraftNameInput("");
     setMessage("挂单成功");
@@ -644,7 +643,6 @@ export default function SalesPage() {
     setPaidAlipay(p.paidAlipay);
     setPaidWechat(p.paidWechat);
     setPaidCard(p.paidCard);
-    setRoundingPreset(p.roundingPreset ?? "none");
     setBalanceToUse(p.balanceToUse ?? 0);
     setMember(null);
     if (p.customerType === "member" && p.memberId) {
@@ -685,7 +683,6 @@ export default function SalesPage() {
       <p>小计 ¥${j.subtotal.toFixed(2)}</p>
       <p>优惠券 -¥${j.couponDiscount.toFixed(2)}</p>
       <p>积分抵扣 -¥${j.pointsDeduct.toFixed(2)}</p>
-      <p>应收(抹零前) ¥${j.receivableRaw.toFixed(2)}${j.roundingDelta !== 0 ? ` · 抹零/凑整 ${j.roundingDelta >= 0 ? "+" : ""}${j.roundingDelta.toFixed(2)}` : ""}</p>
       <p><strong>应收 ¥${j.receivableRounded.toFixed(2)}</strong></p>
       ${j.balanceDeduct > 0 ? `<p>余额抵扣 ¥${j.balanceDeduct.toFixed(2)}</p>` : ""}
       <p>现金¥${j.paidCash.toFixed(2)} 支付宝¥${j.paidAlipay.toFixed(2)} 微信¥${j.paidWechat.toFixed(2)} 银行卡¥${j.paidCard.toFixed(2)}</p>
@@ -753,168 +750,51 @@ export default function SalesPage() {
 
     setLoading(true);
     const orderNo = generateOrderNo("S");
-    const orderStoreName = storeName || "";
-    const { data: orderRow, error: orderErr } = await supabase
-      .from("sales_orders")
-      .insert({
-        store_id: storeId,
-        order_no: orderNo,
-        customer_type: customerType,
-        member_id: customerType === "member" ? member?.id ?? null : null,
-        sales_mode: salesMode,
-        sales_staff: salesStaff || "店员",
+
+    const checkoutRes = await fetch("/api/sales/checkout", {
+      method: "POST",
+      credentials: "include",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        storeId,
+        orderNo,
+        customerType,
+        memberId: customerType === "member" ? member?.id ?? null : null,
+        salesMode,
+        salesStaff: salesStaff || "店员",
         subtotal,
-        points_used: pointsToUse,
-        points_deduct_amount: pointsDeductAmount,
-        coupon_id: appliedCoupon?.id ?? null,
-        coupon_discount: couponDiscount,
-        total_amount: actualPaidTotal,
-        balance_deduct_amount: effectiveBalanceUse,
-        rounding_delta: roundingDelta,
-        receivable_raw: receivableRaw,
-        paid_cash: paidCash,
-        paid_alipay: paidAlipay,
-        paid_wechat: paidWechat,
-        paid_card: paidCard,
-        order_kind: "sale",
-        ref_order_id: null,
-        status: "completed",
-      })
-      .select("id")
-      .single();
-
-    if (orderErr || !orderRow) {
+        pointsUsed: pointsToUse,
+        pointsDeductAmount,
+        couponId: appliedCoupon?.id ?? null,
+        couponDiscount,
+        totalAmount: actualPaidTotal,
+        balanceDeductAmount: effectiveBalanceUse,
+        roundingDelta: 0,
+        receivableRaw,
+        paidCash,
+        paidAlipay,
+        paidWechat,
+        paidCard,
+        lines: lines.map((l) => ({
+          inventory_item_id: l.inventory_item_id,
+          product_code: l.product_code,
+          style: l.style,
+          color: l.color,
+          size: l.size,
+          quantity: l.quantity,
+          unit_price: l.unit_price,
+          discount_percent: l.discount_percent,
+          line_total: lineSubtotal(l),
+        })),
+      }),
+    });
+    const checkoutJson = (await checkoutRes.json()) as { ok?: boolean; message?: string; orderNo?: string };
+    if (!checkoutRes.ok || !checkoutJson.ok) {
       setLoading(false);
-      setMessage(`开单失败：${orderErr?.message ?? "未知错误"}`);
+      const errMsg = checkoutJson.message ?? `开单失败（HTTP ${checkoutRes.status}）`;
+      setMessage(errMsg);
+      void assistant?.speakAction(errMsg, "actionError");
       return;
-    }
-
-    const orderId = (orderRow as { id: string }).id;
-
-    const itemRows = lines.map((l) => ({
-      store_id: storeId,
-      order_id: orderId,
-      inventory_item_id: l.inventory_item_id,
-      product_code: l.product_code,
-      style: l.style,
-      color: l.color,
-      size: l.size,
-      quantity: l.quantity,
-      unit_price: l.unit_price,
-      discount_percent: l.discount_percent,
-      line_total: lineSubtotal(l),
-    }));
-
-    const { error: itemsErr } = await supabase.from("sales_order_items").insert(itemRows);
-    if (itemsErr) {
-      setLoading(false);
-      setMessage(`保存明细失败：${itemsErr.message}`);
-      return;
-    }
-
-    for (const l of lines) {
-      const { data: inv, error: invErr } = await supabase
-        .from("inventory_items")
-        .select("current_stock")
-        .eq("id", l.inventory_item_id)
-        .single();
-      if (invErr || !inv) {
-        setLoading(false);
-        setMessage(`扣减库存失败：${invErr?.message ?? "无库存记录"}`);
-        return;
-      }
-      const cur = Number((inv as { current_stock: number }).current_stock);
-      const next = cur - l.quantity;
-      if (next < 0) {
-        setLoading(false);
-        setMessage(`「${l.style}」并发扣减导致库存为负，已中止（请人工核对库存）`);
-        return;
-      }
-      const nowIso = new Date().toISOString();
-      const { error: upErr } = await supabase
-        .from("inventory_items")
-        .update({ current_stock: next, updated_at: nowIso, last_sale_at: nowIso })
-        .eq("id", l.inventory_item_id);
-      if (upErr) {
-        setLoading(false);
-        setMessage(`扣减库存失败：${upErr.message}`);
-        return;
-      }
-      const fifo = await consumeFifoBatches(supabase, l.inventory_item_id, l.quantity);
-      if (!fifo.ok) {
-        setLoading(false);
-        setMessage(`批次扣减失败：${fifo.error ?? ""}`);
-        return;
-      }
-    }
-
-    if (member && customerType === "member" && effectiveBalanceUse > 0) {
-      const nb = Math.round((Number(member.balance) - effectiveBalanceUse) * 100) / 100;
-      if (nb < -0.01) {
-        setLoading(false);
-        setMessage("会员余额不足");
-        return;
-      }
-      const { error: be } = await supabase.from("members").update({ balance: nb }).eq("id", member.id);
-      if (be) {
-        setLoading(false);
-        setMessage(`扣减余额失败：${be.message}`);
-        return;
-      }
-      await supabase.from("member_transactions").insert({
-        store_id: storeId,
-        member_id: member.id,
-        txn_type: "balance_sub",
-        points_delta: 0,
-        amount_delta: -effectiveBalanceUse,
-        related_order_id: orderId,
-        note: `订单${orderNo} 余额抵扣`,
-      });
-    }
-
-    if (member && pointsToUse > 0) {
-      const newPoints = member.points_balance - pointsToUse;
-      const { error: ptErr } = await supabase
-        .from("members")
-        .update({ points_balance: newPoints })
-        .eq("id", member.id);
-      if (ptErr) {
-        setLoading(false);
-        setMessage(`扣减积分失败：${ptErr.message}`);
-        return;
-      }
-      await supabase.from("member_transactions").insert({
-        store_id: storeId,
-        member_id: member.id,
-        txn_type: "points_sub",
-        points_delta: -pointsToUse,
-        amount_delta: 0,
-        related_order_id: orderId,
-        note: `订单${orderNo} 积分抵扣`,
-      });
-    }
-
-    if (member && customerType === "member") {
-      await supabase.from("member_transactions").insert({
-        store_id: storeId,
-        member_id: member.id,
-        txn_type: "consume",
-        points_delta: 0,
-        amount_delta: actualPaidTotal,
-        related_order_id: orderId,
-        note: `消费单 ${orderNo}`,
-      });
-      await supabase.from("members").update({ last_purchase_at: new Date().toISOString() }).eq("id", member.id);
-    }
-
-    if (appliedCoupon) {
-      const { data: c } = await supabase
-        .from("coupons")
-        .select("used_count")
-        .eq("id", appliedCoupon.id)
-        .single();
-      const uc = Number((c as { used_count?: number })?.used_count ?? 0);
-      await supabase.from("coupons").update({ used_count: uc + 1 }).eq("id", appliedCoupon.id);
     }
 
     setPrintJob({
@@ -933,7 +813,6 @@ export default function SalesPage() {
       couponDiscount,
       pointsDeduct: pointsDeductAmount,
       receivableRaw,
-      roundingDelta,
       receivableRounded,
       balanceDeduct: effectiveBalanceUse,
       paidCash,
@@ -946,6 +825,7 @@ export default function SalesPage() {
 
     setLoading(false);
     setMessage(`开单成功，单号：${orderNo} · 可点击下方「打印小票」`);
+    void assistant?.speakCheckoutSuccess(orderNo);
     setLines([]);
     setPointsToUse(0);
     setAppliedCoupon(null);
@@ -954,7 +834,6 @@ export default function SalesPage() {
     setPaidAlipay(0);
     setPaidWechat(0);
     setPaidCard(0);
-    setRoundingPreset("none");
     setBalanceToUse(0);
     if (member) {
       setMember({
@@ -1046,89 +925,46 @@ export default function SalesPage() {
 
     setLoading(true);
     const orderNo = generateOrderNo("R");
-    let refundTotal = 0;
-    const itemPayload = active.map((l) => {
+    const refundTotal = active.reduce((sum, l) => {
       const linePortion =
         Math.round(l.returnQty * l.unit_price * (1 - Math.min(100, l.discount_percent) / 100) * 100) / 100;
-      refundTotal += linePortion;
-      return {
-        store_id: storeId,
-        order_id: "",
-        inventory_item_id: l.inventory_item_id,
-        product_code: l.product_code,
-        style: l.style,
-        color: l.color,
-        size: l.size,
-        quantity: l.returnQty,
-        unit_price: l.unit_price,
-        discount_percent: l.discount_percent,
-        line_total: linePortion,
-      };
+      return sum + linePortion;
+    }, 0);
+
+    const refundRes = await fetch("/api/sales/refund", {
+      method: "POST",
+      credentials: "include",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        storeId,
+        orderNo,
+        refOrderId: refundOriginalId,
+        salesStaff: salesStaff || "店员",
+        refundTotal,
+        lines: active.map((l) => ({
+          inventory_item_id: l.inventory_item_id,
+          product_code: l.product_code,
+          style: l.style,
+          color: l.color,
+          size: l.size,
+          return_qty: l.returnQty,
+          max_qty: l.maxQty,
+          unit_price: l.unit_price,
+          discount_percent: l.discount_percent,
+          line_total:
+            Math.round(l.returnQty * l.unit_price * (1 - Math.min(100, l.discount_percent) / 100) * 100) / 100,
+        })),
+      }),
     });
-
-    const { data: orderRow, error: orderErr } = await supabase
-      .from("sales_orders")
-      .insert({
-        store_id: storeId,
-        order_no: orderNo,
-        customer_type: "walk_in",
-        member_id: null,
-        sales_mode: "retail",
-        sales_staff: salesStaff || "店员",
-        subtotal: refundTotal,
-        points_used: 0,
-        points_deduct_amount: 0,
-        coupon_id: null,
-        coupon_discount: 0,
-        total_amount: refundTotal,
-        paid_cash: refundTotal,
-        paid_alipay: 0,
-        paid_wechat: 0,
-        paid_card: 0,
-        order_kind: "refund",
-        ref_order_id: refundOriginalId,
-        status: "completed",
-      })
-      .select("id")
-      .single();
-
-    if (orderErr || !orderRow) {
+    const refundJson = (await refundRes.json()) as { ok?: boolean; message?: string; orderNo?: string };
+    if (!refundRes.ok || !refundJson.ok) {
       setLoading(false);
-      setMessage(`退货单创建失败：${orderErr?.message ?? ""}`);
+      setMessage(refundJson.message ?? `退货失败（HTTP ${refundRes.status}）`);
       return;
-    }
-    const newOrderId = (orderRow as { id: string }).id;
-
-    const { error: itemsErr } = await supabase.from("sales_order_items").insert(
-      itemPayload.map((row) => ({
-        ...row,
-        order_id: newOrderId,
-      }))
-    );
-    if (itemsErr) {
-      setLoading(false);
-      setMessage(`退货明细失败：${itemsErr.message}`);
-      return;
-    }
-
-    for (const l of active) {
-      if (!l.inventory_item_id) continue;
-      const { data: inv } = await supabase
-        .from("inventory_items")
-        .select("current_stock,cost_price")
-        .eq("id", l.inventory_item_id)
-        .single();
-      const cur = Number((inv as { current_stock?: number })?.current_stock ?? 0);
-      const cost = Number((inv as { cost_price?: number })?.cost_price ?? 0);
-      await supabase
-        .from("inventory_items")
-        .update({ current_stock: cur + l.returnQty })
-        .eq("id", l.inventory_item_id);
-      await addReturnBatch(supabase, storeId!, l.inventory_item_id, l.returnQty, cost, `退货入库 ${orderNo}`);
     }
 
     setLoading(false);
-    setMessage(`退货成功，退款单号：${orderNo}，已回补库存`);
+    setMessage(`退货成功，退款单号：${refundJson.orderNo ?? orderNo}，已回补库存`);
     setRefundOrderNo("");
     setRefundOriginalId(null);
     setRefundLines([]);
@@ -1397,44 +1233,49 @@ export default function SalesPage() {
   }
 
   return (
-    <div className="flex min-h-[calc(100vh-10rem)] flex-col gap-4">
-      <header>
-        <h2 className="text-2xl font-bold text-gray-800">销售开单</h2>
-        <p className="mt-1 text-sm text-gray-500">扫码或搜索添加商品</p>
-      </header>
-      <div className="flex flex-wrap items-center gap-3">
-        <div className="relative min-w-[240px] flex-1">
+    <div className="merchant-page sales-page merchant-page--h5 merchant-page--h5-focus">
+      <MerchantPageHeader
+        title="销售开单"
+        subtitle="扫码或搜索添加商品，Enter 聚焦搜索 · F5 刷新库存"
+        tag={storeName ?? undefined}
+      />
+
+      <div className="sales-page__toolbar">
+        <div className="sales-page__search-wrap">
+          <img src="/dashboard/icon-search.png" alt="" className="sales-page__search-icon" aria-hidden />
           <input
             ref={searchRef}
             value={searchInput}
             onChange={(e) => setSearchInput(e.target.value)}
             onKeyDown={handleSearchKeyDown}
-            onFocus={() => searchInput.trim().length >= 2 && setSearchOpen(true)}
+            onFocus={hintFocus("dashboard.search", () => {
+              if (searchInput.trim().length >= 2) setSearchOpen(true);
+            })}
             placeholder="搜索条码 / 款号 / 品名，或扫码枪直接扫"
-            className="w-full rounded-xl border border-gray-200 bg-white px-4 py-3 text-sm shadow-sm outline-none focus:border-indigo-400 focus:ring-2 focus:ring-indigo-100"
+            className="sales-page__search"
             autoComplete="off"
           />
           {searchOpen && groupedSearchResults.length > 0 ? (
-            <ul className="absolute z-40 mt-1 max-h-80 w-full overflow-y-auto rounded-xl border border-gray-200 bg-white py-1 shadow-lg">
+            <ul className="sales-page__search-dropdown">
               {groupedSearchResults.map((g) => (
                 <li key={g.productCode || g.style}>
                   <button
                     type="button"
-                    className="flex w-full items-center gap-3 px-3 py-2 text-left hover:bg-indigo-50"
+                    className="sales-page__search-item"
                     onClick={() => {
                       openSizePicker(g.productCode);
                       setSearchOpen(false);
                       setSearchInput("");
                     }}
                   >
-                    <ProductThumb title={g.style} storeId={storeId} productCode={g.productCode} />
+                    <ProductThumb title={g.style} storeId={storeId} productCode={g.productCode} brandPlaceholder />
                     <div className="min-w-0 flex-1">
-                      <p className="truncate text-sm font-medium text-gray-900">{g.style}</p>
+                      <p className="truncate text-sm font-semibold">{g.style}</p>
                       <p className="truncate text-xs text-gray-500">
                         {g.productCode} · {g.variantCount} 个规格 · 总库存 {g.totalStock}
                       </p>
                     </div>
-                    <span className="shrink-0 text-sm font-semibold text-indigo-700">
+                    <span className="shrink-0 text-sm font-bold" style={{ color: "var(--sales-accent)" }}>
                       ¥{g.samplePrice.toFixed(2)}
                     </span>
                   </button>
@@ -1443,152 +1284,137 @@ export default function SalesPage() {
             </ul>
           ) : null}
         </div>
-        <button
-          type="button"
-          title="摄像头扫码"
-          onClick={() => (cameraOn ? stopCameraScan() : void startCameraScan())}
-          className="rounded-xl border border-gray-200 bg-white px-3 py-3 text-sm hover:bg-gray-50"
-        >
-          {cameraOn ? "关摄像头" : "📷"}
-        </button>
-        <button
-          type="button"
-          title="图片识图搜商品"
-          disabled={searchingImage}
-          onClick={() => imageSearchRef.current?.click()}
-          className="rounded-xl border border-gray-200 bg-white px-3 py-3 text-sm hover:bg-gray-50 disabled:opacity-50"
-        >
-          {searchingImage ? "…" : "🖼"}
-        </button>
-        <input
-          ref={imageSearchRef}
-          type="file"
-          accept="image/*"
-          className="hidden"
-          onChange={(e) => {
-            const f = e.target.files?.[0];
-            e.target.value = "";
-            if (f) void searchByImage(f);
-          }}
-        />
-        <button
-          type="button"
-          onClick={() => void hangOrder()}
-          className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm font-medium text-amber-900"
-        >
-          挂单
-        </button>
-        <button
-          type="button"
-          onClick={() => {
-            setDraftsOpen((v) => !v);
-            void loadDraftsList();
-          }}
-          className="rounded-xl border border-gray-200 bg-white px-4 py-3 text-sm font-medium"
-        >
-          取单{draftsList.length ? ` (${draftsList.length})` : ""}
-        </button>
-        <div className="relative">
+        <div className="sales-page__tool-group">
           <button
             type="button"
-            onClick={() => setMoreOpen((v) => !v)}
-            className="rounded-xl border border-gray-200 bg-white px-4 py-3 text-sm text-gray-700"
+            title={cameraOn ? "关闭摄像头" : "摄像头扫码"}
+            onClick={hintClick("dashboard.camera-scan", () => (cameraOn ? stopCameraScan() : void startCameraScan()))}
+            className="sales-page__icon-btn sales-page__icon-btn--camera"
           >
-            更多 ▾
+            <IconCameraScan />
           </button>
-          {moreOpen ? (
-            <div className="absolute right-0 z-50 mt-1 min-w-[11rem] rounded-xl border border-gray-200 bg-white py-1 shadow-lg">
-              <button
-                type="button"
-                className="block w-full px-4 py-2 text-left text-sm hover:bg-gray-50"
-                onClick={() => {
-                  setMoreOpen(false);
-                  void openCopyOrderModal();
-                }}
-              >
-                复制订单
-              </button>
-              <button
-                type="button"
-                className="block w-full px-4 py-2 text-left text-sm hover:bg-gray-50"
-                onClick={() => {
-                  setMoreOpen(false);
-                  printSkuBarcodes();
-                }}
-              >
-                条码打印
-              </button>
-              {canSeeStaffPerf ? (
+          <button
+            type="button"
+            title="上传图片识图搜商品"
+            disabled={searchingImage}
+            onClick={hintClick("dashboard.image-search", () => imageSearchRef.current?.click())}
+            className="sales-page__icon-btn"
+          >
+            <IconUploadImage />
+          </button>
+          <input
+            ref={imageSearchRef}
+            type="file"
+            accept="image/*"
+            className="hidden"
+            onChange={(e) => {
+              const f = e.target.files?.[0];
+              e.target.value = "";
+              if (f) void searchByImage(f);
+            }}
+          />
+          <button type="button" onClick={hintClick("dashboard.hang-order", () => void hangOrder())} className="sales-page__btn sales-page__btn--amber">
+            挂单
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setDraftsOpen((v) => !v);
+              void loadDraftsList();
+            }}
+            className="sales-page__btn sales-page__btn--ghost"
+          >
+            取单{draftsList.length ? ` (${draftsList.length})` : ""}
+          </button>
+          <div className="relative" ref={moreMenuRef}>
+            <button
+              type="button"
+              onClick={() => setMoreOpen((v) => !v)}
+              className="sales-page__btn sales-page__btn--ghost sales-page__btn--more"
+            >
+              更多 ▾
+            </button>
+            {moreOpen ? (
+              <div className="sales-page__dropdown">
                 <button
                   type="button"
-                  className="block w-full px-4 py-2 text-left text-sm hover:bg-gray-50"
                   onClick={() => {
                     setMoreOpen(false);
-                    void loadStaffPerformance();
+                    void openCopyOrderModal();
                   }}
                 >
-                  员工业绩
+                  复制订单
                 </button>
-              ) : null}
-              {printJob ? (
                 <button
                   type="button"
-                  className="block w-full px-4 py-2 text-left text-sm hover:bg-gray-50"
                   onClick={() => {
                     setMoreOpen(false);
-                    printReceipt();
+                    printSkuBarcodes();
                   }}
                 >
-                  打印小票
+                  条码打印
                 </button>
-              ) : null}
-              <div className="border-t border-gray-100 px-3 py-2">
-                <label className="block text-xs text-gray-500">
-                  销售方式
-                  <select
-                    value={salesMode}
-                    onChange={(e) => setSalesMode(e.target.value as "retail" | "wholesale")}
-                    className="mt-1 w-full rounded border px-2 py-1 text-sm"
+                {canSeeStaffPerf ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMoreOpen(false);
+                      void loadStaffPerformance();
+                    }}
                   >
-                    <option value="retail">零售</option>
-                    <option value="wholesale">批发</option>
-                  </select>
-                </label>
-                <label className="mt-2 block text-xs text-gray-500">
-                  店员
-                  <input
-                    value={salesStaff}
-                    onChange={(e) => persistStaff(e.target.value)}
-                    className="mt-1 w-full rounded border px-2 py-1 text-sm"
-                  />
-                </label>
+                    员工业绩
+                  </button>
+                ) : null}
+                {printJob ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMoreOpen(false);
+                      printReceipt();
+                    }}
+                  >
+                    打印小票
+                  </button>
+                ) : null}
+                <div className="sales-page__dropdown-divider">
+                  <label className="block text-xs text-gray-500">
+                    销售方式
+                    <select
+                      value={salesMode}
+                      onChange={(e) => setSalesMode(e.target.value as "retail" | "wholesale")}
+                      className="sales-page__input mt-1"
+                    >
+                      <option value="retail">零售</option>
+                      <option value="wholesale">批发</option>
+                    </select>
+                  </label>
+                  <label className="mt-2 block text-xs text-gray-500">
+                    店员
+                    <input
+                      value={salesStaff}
+                      onChange={(e) => persistStaff(e.target.value)}
+                      className="sales-page__input mt-1"
+                    />
+                  </label>
+                </div>
               </div>
-            </div>
-          ) : null}
+            ) : null}
+          </div>
         </div>
       </div>
 
-      <video
-        ref={videoRef}
-        className={`max-h-28 w-full max-w-xs rounded-lg border ${cameraOn ? "block" : "hidden"}`}
-        playsInline
-        muted
-      />
+      <video ref={videoRef} className={`sales-page__camera ${cameraOn ? "block" : "hidden"}`} playsInline muted />
 
       {draftsOpen ? (
-        <div className="rounded-xl border border-amber-100 bg-amber-50/60 p-3 text-sm">
+        <div className="sales-page__panel sales-page__panel--amber text-sm">
           {draftsList.length === 0 ? (
             <p className="text-gray-500">暂无挂单</p>
           ) : (
             <ul className="space-y-1">
               {draftsList.map((d) => (
-                <li key={d.id} className="flex items-center justify-between gap-2 rounded-lg bg-white px-3 py-2">
+                <li key={d.id} className="flex items-center justify-between gap-2 rounded-xl bg-white px-3 py-2">
                   <span className="truncate">{d.draft_name}</span>
-                  <button
-                    type="button"
-                    onClick={() => void takeDraft(d.id)}
-                    className="shrink-0 rounded-lg bg-indigo-600 px-3 py-1 text-xs text-white"
-                  >
+                  <button type="button" onClick={() => void takeDraft(d.id)} className="sales-page__btn--primary-sm">
                     取单
                   </button>
                 </li>
@@ -1599,24 +1425,20 @@ export default function SalesPage() {
       ) : null}
 
       {copyOpen ? (
-        <div className="max-h-48 overflow-y-auto rounded-xl border border-indigo-100 bg-indigo-50/50 p-3 text-sm">
-          <div className="mb-2 flex justify-between">
-            <span className="font-medium">复制历史单</span>
+        <div className="sales-page__panel sales-page__panel--accent max-h-48 overflow-y-auto text-sm">
+          <div className="sales-page__panel-head">
+            <span>复制历史单</span>
             <button type="button" onClick={() => setCopyOpen(false)} className="text-xs text-gray-500">
               关闭
             </button>
           </div>
           <ul className="space-y-1">
             {copyOrders.map((o) => (
-              <li key={o.id} className="flex items-center justify-between gap-2 rounded bg-white px-2 py-1.5">
+              <li key={o.id} className="flex items-center justify-between gap-2 rounded-lg bg-white px-2 py-1.5">
                 <span className="truncate text-xs">
                   {o.order_no} · ¥{Number(o.total_amount).toFixed(2)}
                 </span>
-                <button
-                  type="button"
-                  onClick={() => void applyCopyFromOrder(o.id)}
-                  className="shrink-0 rounded bg-indigo-600 px-2 py-0.5 text-xs text-white"
-                >
+                <button type="button" onClick={() => void applyCopyFromOrder(o.id)} className="sales-page__btn--primary-sm">
                   合并
                 </button>
               </li>
@@ -1626,9 +1448,9 @@ export default function SalesPage() {
       ) : null}
 
       {perfOpen && canSeeStaffPerf ? (
-        <div className="rounded-xl border border-green-100 bg-green-50/50 p-3 text-sm">
-          <div className="mb-2 flex justify-between">
-            <span className="font-medium">员工业绩</span>
+        <div className="sales-page__panel text-sm">
+          <div className="sales-page__panel-head">
+            <span>员工业绩（近 {perfDays} 天）</span>
             <button type="button" onClick={() => setPerfOpen(false)} className="text-xs">
               关闭
             </button>
@@ -1643,7 +1465,7 @@ export default function SalesPage() {
             </thead>
             <tbody>
               {perfRows.map((r) => (
-                <tr key={r.name} className="border-t border-green-100">
+                <tr key={r.name} className="border-t border-gray-100">
                   <td>{r.name}</td>
                   <td className="text-center">¥{r.amount.toFixed(2)}</td>
                   <td className="text-center">{r.orders}</td>
@@ -1654,36 +1476,45 @@ export default function SalesPage() {
         </div>
       ) : null}
 
-      <div className="grid flex-1 gap-6 lg:grid-cols-[1fr_300px]">
-        <div className="min-h-[280px] rounded-2xl border border-gray-100 bg-white p-2 shadow-sm">
+      <div className="sales-page__main">
+        <div className="sales-page__cart">
           {lines.length === 0 ? (
-            <p className="flex h-40 items-center justify-center text-sm text-gray-400">扫码或搜索添加商品</p>
+            <div className="sales-page__cart-empty">
+              <img src="/dashboard/icon-cart.png" alt="" />
+              <p className="text-sm">扫码或搜索添加商品</p>
+            </div>
           ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-[520px] text-sm">
+            <div className="sales-page__table-wrap">
+              <table className="sales-page__table">
                 <thead>
-                  <tr className="border-b text-xs text-gray-400">
-                    <th className="w-12 py-2 pl-1" />
-                    <th className="py-2 text-left">商品</th>
-                    <th className="w-20 py-2">数量</th>
-                    <th className="w-24 py-2">单价</th>
-                    <th className="w-20 py-2">小计</th>
-                    <th className="w-10 py-2" />
+                  <tr>
+                    <th className="w-12 pl-2" />
+                    <th>商品</th>
+                    <th className="w-20">数量</th>
+                    <th className="w-24">单价</th>
+                    <th className="w-20">小计</th>
+                    <th className="w-10" />
                   </tr>
                 </thead>
                 <tbody>
                   {lines.map((l) => (
-                    <tr key={l.rowId} className="border-b border-gray-50">
-                      <td className="py-2 pl-1">
-                        <ProductThumb title={l.style} subtitle={`${l.color}/${l.size}`} storeId={storeId} productCode={l.product_code} />
+                    <tr key={l.rowId}>
+                      <td className="pl-2">
+                        <ProductThumb
+                          title={l.style}
+                          subtitle={`${l.color}/${l.size}`}
+                          storeId={storeId}
+                          productCode={l.product_code}
+                          brandPlaceholder
+                        />
                       </td>
-                      <td className="py-2 pr-2">
-                        <p className="font-medium text-gray-900">{l.style}</p>
+                      <td className="pr-2">
+                        <p className="font-semibold">{l.style}</p>
                         <p className="text-xs text-gray-500">
                           {l.product_code} · {l.color}/{l.size} · 库存{l.stock}
                         </p>
                       </td>
-                      <td className="py-2">
+                      <td>
                         <input
                           type="number"
                           min={1}
@@ -1694,10 +1525,10 @@ export default function SalesPage() {
                             const v = Math.max(1, parseInt(e.target.value, 10) || 1);
                             updateLine(l.rowId, { quantity: Math.min(v, l.stock) });
                           }}
-                          className="w-16 rounded-lg border border-gray-200 px-2 py-1.5 text-center"
+                          className="sales-page__input sales-page__input--qty"
                         />
                       </td>
-                      <td className="py-2">
+                      <td>
                         <input
                           type="number"
                           min={0}
@@ -1705,12 +1536,14 @@ export default function SalesPage() {
                           tabIndex={0}
                           value={l.unit_price}
                           onChange={(e) => updateLine(l.rowId, { unit_price: parseFloat(e.target.value) || 0 })}
-                          className="w-20 rounded-lg border border-gray-200 px-2 py-1.5"
+                          className="sales-page__input sales-page__input--price"
                         />
                       </td>
-                      <td className="py-2 font-medium">¥{lineSubtotal(l).toFixed(2)}</td>
-                      <td className="py-2">
-                        <button type="button" onClick={() => removeLine(l.rowId)} className="text-gray-400 hover:text-red-600">
+                      <td className="font-semibold" style={{ color: "var(--sales-accent)" }}>
+                        ¥{lineSubtotal(l).toFixed(2)}
+                      </td>
+                      <td>
+                        <button type="button" onClick={() => removeLine(l.rowId)} className="sales-page__remove">
                           ×
                         </button>
                       </td>
@@ -1722,8 +1555,8 @@ export default function SalesPage() {
           )}
         </div>
 
-        <aside className="space-y-4 rounded-2xl border border-gray-100 bg-white p-4 shadow-sm">
-          <div className="flex gap-2">
+        <aside className="sales-page__checkout">
+          <div className="sales-page__tabs">
             <button
               type="button"
               onClick={() => {
@@ -1732,14 +1565,14 @@ export default function SalesPage() {
                 setPointsToUse(0);
                 setBalanceToUse(0);
               }}
-              className={`flex-1 rounded-lg py-2 text-sm ${customerType === "walk_in" ? "bg-indigo-600 text-white" : "border border-gray-200"}`}
+              className={`sales-page__tab ${customerType === "walk_in" ? "sales-page__tab--active" : ""}`}
             >
               散客
             </button>
             <button
               type="button"
-              onClick={() => setCustomerType("member")}
-              className={`flex-1 rounded-lg py-2 text-sm ${customerType === "member" ? "bg-indigo-600 text-white" : "border border-gray-200"}`}
+              onClick={hintClick("dashboard.member-tab", () => setCustomerType("member"))}
+              className={`sales-page__tab ${customerType === "member" ? "sales-page__tab--active" : ""}`}
             >
               会员
             </button>
@@ -1751,15 +1584,16 @@ export default function SalesPage() {
                   value={memberSearch}
                   onChange={(e) => setMemberSearch(e.target.value)}
                   onKeyDown={(e) => e.key === "Enter" && (e.preventDefault(), void loadMember())}
-                  placeholder="会员编号"
-                  className="flex-1 rounded-lg border border-gray-200 px-3 py-2 text-sm"
+                  onFocus={hintFocus("dashboard.member-search")}
+                  placeholder="会员编号 / 手机号"
+                  className="sales-page__input flex-1"
                 />
-                <button type="button" onClick={() => void loadMember()} className="rounded-lg bg-gray-800 px-3 py-2 text-sm text-white">
+                <button type="button" onClick={() => void loadMember()} className="sales-page__btn--dark-sm">
                   加载
                 </button>
               </div>
               {member ? (
-                <div className="rounded-lg bg-gray-50 px-3 py-2 text-xs text-gray-600">
+                <div className="sales-page__member-box">
                   {member.name ?? member.member_no} · 积分 {member.points_balance} · 余额 ¥
                   {Number(member.balance).toFixed(2)}
                   <div className="mt-2 grid grid-cols-2 gap-2">
@@ -1769,8 +1603,9 @@ export default function SalesPage() {
                       max={member.points_balance}
                       value={pointsToUse}
                       onChange={(e) => setPointsToUse(Math.max(0, parseInt(e.target.value, 10) || 0))}
+                      onFocus={hintFocus("dashboard.member-points")}
                       placeholder="用积分"
-                      className="rounded border px-2 py-1"
+                      className="sales-page__input"
                     />
                     <input
                       type="number"
@@ -1781,18 +1616,20 @@ export default function SalesPage() {
                       onChange={(e) =>
                         setBalanceToUse(Math.max(0, Math.min(maxBalanceUse, parseFloat(e.target.value) || 0)))
                       }
+                      onFocus={hintFocus("dashboard.member-balance")}
                       placeholder="用余额"
-                      className="rounded border px-2 py-1"
+                      className="sales-page__input"
                     />
                   </div>
                   <div className="mt-2 flex gap-2">
                     <input
                       value={couponCode}
                       onChange={(e) => setCouponCode(e.target.value)}
+                      onFocus={hintFocus("dashboard.coupon")}
                       placeholder="优惠券"
-                      className="flex-1 rounded border px-2 py-1"
+                      className="sales-page__input flex-1"
                     />
-                    <button type="button" onClick={() => void applyCoupon()} className="rounded bg-indigo-100 px-2 py-1 text-indigo-800">
+                    <button type="button" onClick={() => void applyCoupon()} className="sales-page__btn--coupon">
                       核销
                     </button>
                   </div>
@@ -1800,26 +1637,7 @@ export default function SalesPage() {
               ) : null}
             </div>
           ) : null}
-          <div className="flex flex-wrap gap-1">
-            {(
-              [
-                ["none", "不抹零"],
-                ["round_yuan", "四舍五入"],
-                ["floor_yuan", "抹零"],
-                ["ceil_yuan", "凑整"],
-              ] as const
-            ).map(([id, label]) => (
-              <button
-                key={id}
-                type="button"
-                onClick={() => setRoundingPreset(id)}
-                className={`rounded-lg px-2 py-1 text-xs ${roundingPreset === id ? "bg-indigo-600 text-white" : "border border-gray-200 text-gray-600"}`}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-          <div className="grid grid-cols-2 gap-2">
+          <div className="sales-page__pay-grid">
             {(
               [
                 ["现金", paidCash, setPaidCash],
@@ -1828,77 +1646,74 @@ export default function SalesPage() {
                 ["刷卡", paidCard, setPaidCard],
               ] as const
             ).map(([label, val, setVal]) => (
-              <label key={label} className="text-xs text-gray-500">
-                {label}
+              <label key={label}>
+                <span className="sales-page__pay-label">{label}</span>
                 <input
                   type="number"
                   min={0}
                   step="0.01"
                   value={val || ""}
                   onChange={(e) => setVal(parseFloat(e.target.value) || 0)}
-                  className="mt-0.5 w-full rounded-lg border border-gray-200 px-2 py-1.5 text-sm"
+                  onFocus={hintFocus("dashboard.payment")}
+                  className="sales-page__input mt-0.5"
                 />
               </label>
             ))}
           </div>
-          <div className="space-y-1 border-t border-gray-100 pt-3 text-sm">
-            <div className="flex justify-between text-gray-600">
+          <div className="sales-page__totals">
+            <div className="sales-page__totals-row">
               <span>小计</span>
               <span>¥{subtotal.toFixed(2)}</span>
             </div>
             {couponDiscount > 0 || pointsDeductAmount > 0 ? (
-              <div className="flex justify-between text-xs text-gray-500">
+              <div className="sales-page__totals-row text-xs">
                 <span>优惠/积分</span>
                 <span>-¥{(couponDiscount + pointsDeductAmount).toFixed(2)}</span>
               </div>
             ) : null}
-            <div className="flex justify-between font-semibold text-gray-900">
+            <div className="sales-page__totals-row sales-page__totals-row--strong">
               <span>应收</span>
               <span>¥{receivableRounded.toFixed(2)}</span>
             </div>
-            <div className="flex justify-between text-gray-700">
+            <div className="sales-page__totals-row sales-page__totals-row--accent">
               <span>实收</span>
               <span>¥{actualPaidTotal.toFixed(2)}</span>
             </div>
             {changeAmount > 0 ? (
-              <div className="flex justify-between text-emerald-700">
+              <div className="sales-page__totals-row sales-page__totals-row--change">
                 <span>找零</span>
                 <span>¥{changeAmount.toFixed(2)}</span>
               </div>
             ) : null}
           </div>
+          <form onSubmit={submitSale} className="sales-page__submit-wrap">
+            <button
+              type="submit"
+              disabled={loading || lines.length === 0}
+              className="sales-page__submit"
+              onClick={hintClick("dashboard.checkout")}
+            >
+              {loading ? "提交中…" : "确认收款并出库"}
+            </button>
+          </form>
         </aside>
       </div>
 
-      <form onSubmit={submitSale} className="sticky bottom-0 z-10 -mx-2 bg-gradient-to-t from-indigo-50/90 to-transparent px-2 pb-2 pt-4">
-        <button
-          type="submit"
-          disabled={loading || lines.length === 0}
-          className="w-full rounded-2xl bg-indigo-600 py-4 text-base font-semibold text-white shadow-lg disabled:opacity-50"
-        >
-          {loading ? "提交中…" : "确认收款并出库"}
-        </button>
-      </form>
-
-      <section className="rounded-xl border border-gray-100 bg-white">
-        <button
-          type="button"
-          onClick={() => setRefundExpanded((v) => !v)}
-          className="flex w-full items-center justify-between px-4 py-3 text-sm font-medium text-gray-700"
-        >
+      <section className="sales-page__refund">
+        <button type="button" onClick={hintClick("dashboard.refund", () => setRefundExpanded((v) => !v))} className="sales-page__refund-toggle">
           退货退款
           <span className="text-gray-400">{refundExpanded ? "▴" : "▾"}</span>
         </button>
         {refundExpanded ? (
-          <div className="border-t border-gray-100 px-4 pb-4 pt-2">
+          <div className="sales-page__refund-body">
             <div className="flex gap-2">
               <input
                 value={refundOrderNo}
                 onChange={(e) => setRefundOrderNo(e.target.value)}
                 placeholder="原销售单号"
-                className="flex-1 rounded-lg border border-gray-200 px-3 py-2 text-sm"
+                className="sales-page__input flex-1"
               />
-              <button type="button" onClick={() => void loadRefundOrder()} className="rounded-lg bg-gray-800 px-3 py-2 text-sm text-white">
+              <button type="button" onClick={() => void loadRefundOrder()} className="sales-page__btn--dark-sm">
                 加载
               </button>
             </div>
@@ -1918,11 +1733,11 @@ export default function SalesPage() {
                         const v = parseInt(e.target.value, 10) || 0;
                         setRefundLines((prev) => prev.map((x) => (x.id === l.id ? { ...x, returnQty: v } : x)));
                       }}
-                      className="w-16 rounded border px-2 py-1"
+                      className="sales-page__input sales-page__input--qty"
                     />
                   </div>
                 ))}
-                <button type="submit" disabled={loading} className="rounded-lg bg-red-600 px-4 py-2 text-sm text-white">
+                <button type="submit" disabled={loading} className="sales-page__btn--danger-sm">
                   提交退货
                 </button>
               </form>
@@ -1932,9 +1747,7 @@ export default function SalesPage() {
       </section>
 
       {message ? (
-        <p
-          className={`rounded-lg px-3 py-2 text-sm ${message.includes("成功") ? "bg-green-50 text-green-800" : "bg-amber-50 text-amber-900"}`}
-        >
+        <p className={`sales-page__message ${message.includes("成功") ? "sales-page__message--ok" : "sales-page__message--warn"}`}>
           {message}
         </p>
       ) : null}

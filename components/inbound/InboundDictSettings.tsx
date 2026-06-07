@@ -160,10 +160,10 @@ export function InboundDictSettings() {
                   <td className="p-2">
                     <div className="flex items-center gap-1">
                       <span>{row.sort_order}</span>
-                      <button type="button" className="text-xs text-indigo-600" onClick={() => moveItem(index, -1)}>
+                      <button type="button" className="text-xs text-[#ff6b00]" onClick={() => moveItem(index, -1)}>
                         ↑
                       </button>
-                      <button type="button" className="text-xs text-indigo-600" onClick={() => moveItem(index, 1)}>
+                      <button type="button" className="text-xs text-[#ff6b00]" onClick={() => moveItem(index, 1)}>
                         ↓
                       </button>
                     </div>
@@ -262,7 +262,7 @@ export function InboundDictSettings() {
           type="button"
           disabled={saving}
           onClick={() => void handleSave()}
-          className="rounded-lg bg-indigo-600 px-4 py-1.5 text-sm text-white disabled:opacity-50"
+          className="rounded-lg bg-[#ff6b00] px-4 py-1.5 text-sm text-white disabled:opacity-50"
         >
           {saving ? "保存中…" : "保存配置"}
         </button>

@@ -7,10 +7,9 @@ import { checkSmsVerifyAllowed, verifySmsCode } from "@/lib/auth/sms-memory";
 import { getPool } from "@/lib/db/pool";
 import { ensurePhoneAccountUserId, syncWechatUsersForPhoneLogin } from "@/lib/auth/account-link";
 import {
-  ensureDefaultStore,
-  ensureMerchantForUser,
-  getMerchantByOwner,
+  ensureMerchantContextForLogin,
   incrementMerchantLogin,
+  getMerchantForUser,
 } from "@/lib/merchant/ensure";
 import { MERCHANT_COOKIE_MAX_AGE, touchMerchantActivity } from "@/lib/auth/session-activity";
 import { writeAuditLog } from "@/lib/platform/audit-log";
@@ -74,13 +73,14 @@ export async function POST(req: NextRequest) {
   }
 
   try {
-    const merchant = await getMerchantByOwner(pool, userId);
+    await ensureMerchantContextForLogin(pool, userId, phone);
+    const merchant = await getMerchantForUser(pool, userId);
     if (merchant?.status === "disabled") {
       return NextResponse.json({ message: "商户账号已停用，请联系管理员" }, { status: 403 });
     }
-    await ensureMerchantForUser(pool, userId, phone);
-    await ensureDefaultStore(pool, userId);
-    await incrementMerchantLogin(pool, userId);
+    if (merchant?.owner_user_id === userId) {
+      await incrementMerchantLogin(pool, userId);
+    }
   } catch {
     /* ignore if tables missing */
   }

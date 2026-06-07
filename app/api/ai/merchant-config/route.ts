@@ -16,14 +16,17 @@ export async function GET(req: NextRequest) {
   const mc = await pool.query(`SELECT * FROM merchant_ai_config WHERE merchant_id = $1::uuid`, [merchant.id]);
   const allowedOcr = await listProviders(pool, "ocr", true);
   const allowedLlm = await listProviders(pool, "llm", true);
+  const allowedTts = await listProviders(pool, "tts", true);
   const ocrIds = new Set(global?.merchant_allowed_ocr_ids ?? []);
   const llmIds = new Set(global?.merchant_allowed_llm_ids ?? []);
+  const ttsIds = new Set(global?.merchant_allowed_tts_ids ?? []);
 
   return jsonOk({
     configMode: global?.config_mode ?? "platform",
     merchantConfig: mc.rows[0] ?? null,
     allowedOcr: allowedOcr.filter((p) => ocrIds.size === 0 || ocrIds.has(p.id)),
     allowedLlm: allowedLlm.filter((p) => llmIds.size === 0 || llmIds.has(p.id)),
+    allowedTts: allowedTts.filter((p) => ttsIds.size === 0 || ttsIds.has(p.id)),
   });
 }
 
@@ -37,7 +40,7 @@ export async function PUT(req: NextRequest) {
   const merchant = await getMerchantByOwner(pool, userId);
   if (!merchant) return jsonErr("商户不存在", 404);
 
-  let body: { ocr_provider_id?: string; llm_provider_id?: string };
+  let body: { ocr_provider_id?: string; llm_provider_id?: string; tts_provider_id?: string };
   try {
     body = await req.json();
   } catch {
@@ -46,8 +49,10 @@ export async function PUT(req: NextRequest) {
 
   const ocrId = body.ocr_provider_id ? String(body.ocr_provider_id) : null;
   const llmId = body.llm_provider_id ? String(body.llm_provider_id) : null;
+  const ttsId = body.tts_provider_id ? String(body.tts_provider_id) : null;
   const allowedOcr = new Set(global?.merchant_allowed_ocr_ids ?? []);
   const allowedLlm = new Set(global?.merchant_allowed_llm_ids ?? []);
+  const allowedTts = new Set(global?.merchant_allowed_tts_ids ?? []);
 
   if (ocrId) {
     if (allowedOcr.size && !allowedOcr.has(ocrId)) return jsonErr("所选 OCR 不在授权范围内");
@@ -63,15 +68,23 @@ export async function PUT(req: NextRequest) {
       return jsonErr("请选择有效的结构化引擎");
     }
   }
+  if (ttsId) {
+    if (allowedTts.size && !allowedTts.has(ttsId)) return jsonErr("所选 TTS 不在授权范围内");
+    const t = await pool.query(`SELECT provider_type FROM ai_provider WHERE id = $1::uuid AND is_enabled`, [ttsId]);
+    if (!t.rows[0] || (t.rows[0] as { provider_type: string }).provider_type !== "tts") {
+      return jsonErr("请选择有效的语音合成引擎");
+    }
+  }
 
   await pool.query(
-    `INSERT INTO merchant_ai_config (merchant_id, ocr_provider_id, llm_provider_id, updated_at)
-     VALUES ($1::uuid, $2::uuid, $3::uuid, now())
+    `INSERT INTO merchant_ai_config (merchant_id, ocr_provider_id, llm_provider_id, tts_provider_id, updated_at)
+     VALUES ($1::uuid, $2::uuid, $3::uuid, $4::uuid, now())
      ON CONFLICT (merchant_id) DO UPDATE SET
        ocr_provider_id = EXCLUDED.ocr_provider_id,
        llm_provider_id = EXCLUDED.llm_provider_id,
+       tts_provider_id = EXCLUDED.tts_provider_id,
        updated_at = now()`,
-    [merchant.id, ocrId, llmId]
+    [merchant.id, ocrId, llmId, ttsId]
   );
   return jsonOk({});
 }

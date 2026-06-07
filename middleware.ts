@@ -7,18 +7,18 @@ import {
   pageHostForbiddenResponse,
 } from "@/lib/auth/allowed-host";
 import { getMerchantActivityValid, getAdminActivityValid } from "@/lib/auth/session-activity";
+import { getVerifiedAdminPhone } from "@/lib/auth/admin-session";
 
 const SENSITIVE_AUTH_API = [
   "/api/auth/send-code",
   "/api/auth/admin-send-code",
   "/api/auth/phone-login",
   "/api/auth/admin-login",
-  "/api/auth/wechat/qrcode",
-  "/api/auth/wechat/poll",
-  "/api/auth/wechat/sync-session",
-  "/api/auth/wechat/mp-login",
   "/api/auth/bind-phone",
+  "/api/auth/wechat/mp-login",
 ];
+
+/** 微信扫码链路：Host 白名单即可（state 防 CSRF），勿强制 Origin 以免部分浏览器/微信内置页不带 Referer */
 
 const MERCHANT_BIND_PHONE = "/bind-phone";
 /** 商户登录后默认业务首页：销售开单 */
@@ -54,12 +54,12 @@ function isMerchantLoggedIn(req: NextRequest) {
   return getMerchantActivityValid(req);
 }
 
-function isAdminLoggedIn(req: NextRequest) {
-  if (req.cookies.get("voiceila_admin_session")?.value !== "1") return false;
+async function isAdminLoggedIn(req: NextRequest) {
+  if (!(await getVerifiedAdminPhone(req))) return false;
   return getAdminActivityValid(req);
 }
 
-export function middleware(request: NextRequest) {
+export async function middleware(request: NextRequest) {
   const pathname = request.nextUrl.pathname;
   const host = getRequestHost(request);
 
@@ -87,14 +87,14 @@ export function middleware(request: NextRequest) {
 
   if (isAdminArea) {
     if (isAdminLogin) {
-      if (isAdminLoggedIn(request)) {
+      if (await isAdminLoggedIn(request)) {
         const url = request.nextUrl.clone();
         url.pathname = "/admin/merchants";
         return NextResponse.redirect(url);
       }
       return NextResponse.next();
     }
-    if (!isAdminLoggedIn(request)) {
+    if (!(await isAdminLoggedIn(request))) {
       const url = request.nextUrl.clone();
       url.pathname = ADMIN_PUBLIC;
       return NextResponse.redirect(url);
@@ -125,7 +125,7 @@ export function middleware(request: NextRequest) {
 
   if (pathname === "/merchants") {
     const url = request.nextUrl.clone();
-    url.pathname = isAdminLoggedIn(request) ? "/admin/merchants" : "/";
+    url.pathname = (await isAdminLoggedIn(request)) ? "/admin/merchants" : "/";
     return NextResponse.redirect(url);
   }
 

@@ -1,0 +1,136 @@
+.merchant-account-menu {
+  position: relative;
+  font-size: 0.875rem;
+  color: var(--m-text, #111827);
+}
+
+.merchant-account-menu__avatar {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 107, 0, 0.35);
+  background: linear-gradient(135deg, #ffb380 0%, #ff6b00 100%);
+  color: #fff;
+  font-size: 0.875rem;
+  font-weight: 700;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  line-height: 1;
+}
+
+.merchant-account-menu__avatar-text {
+  transform: translateY(0.5px);
+}
+
+.merchant-account-menu__panel {
+  position: absolute;
+  top: calc(100% + 0.35rem);
+  right: 0;
+  z-index: 50;
+  min-width: 12rem;
+  padding: 0.35rem 0;
+  border-radius: 14px;
+  background: #fff;
+  border: 1px solid rgba(15, 23, 42, 0.08);
+  box-shadow: 0 12px 32px rgba(15, 23, 42, 0.12);
+  font-size: 0.875rem;
+}
+
+.merchant-account-menu__item {
+  display: block;
+  width: 100%;
+  border: none;
+  background: transparent;
+  text-align: left;
+  padding: 0.6rem 0.9rem;
+  font-size: 0.875rem;
+  line-height: 1.35;
+  color: #374151;
+  cursor: pointer;
+}
+
+.merchant-account-menu__item:hover {
+  background: #fff8f5;
+  color: #ff6b00;
+}
+
+.merchant-account-menu__item--danger {
+  color: #b91c1c;
+  border-top: 1px solid rgba(15, 23, 42, 0.06);
+  margin-top: 0.15rem;
+}
+
+.merchant-account-menu__item--danger:hover {
+  background: #fef2f2;
+  color: #991b1b;
+}
+
+.merchant-account-menu__meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.5rem 0.9rem;
+  font-size: 0.875rem;
+  color: #6b7280;
+  border-top: 1px solid rgba(15, 23, 42, 0.06);
+}
+
+.merchant-account-menu__meta-label {
+  color: #6b7280;
+}
+
+.merchant-account-menu__meta-value {
+  font-weight: 600;
+  color: #ff6b00;
+}
+
+.merchant-account-menu__security {
+  padding: 0.5rem 0.9rem 0.65rem;
+  min-width: 13rem;
+}
+
+.merchant-account-menu__back {
+  border: none;
+  background: transparent;
+  padding: 0;
+  font-size: 0.875rem;
+  color: #6b7280;
+  cursor: pointer;
+  margin-bottom: 0.35rem;
+}
+
+.merchant-account-menu__back:hover {
+  color: #ff6b00;
+}
+
+.merchant-account-menu__security-title {
+  margin: 0 0 0.5rem;
+  font-size: 0.875rem;
+  font-weight: 700;
+  color: #111827;
+}
+
+.merchant-account-menu__security-list {
+  margin: 0;
+}
+
+.merchant-account-menu__security-list div {
+  margin-bottom: 0.45rem;
+}
+
+.merchant-account-menu__security-list dt {
+  font-size: 0.8125rem;
+  color: #9ca3af;
+  margin-bottom: 0.1rem;
+}
+
+.merchant-account-menu__security-list dd {
+  margin: 0;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: #374151;
+}

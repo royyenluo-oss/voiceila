@@ -244,7 +244,7 @@ export function MerchantProfileGate({ children }: { children: React.ReactNode })
           <button
             type="submit"
             disabled={saving}
-            className="mt-4 w-full rounded-lg bg-indigo-600 py-2 text-sm text-white disabled:opacity-60"
+            className="mt-4 w-full rounded-lg bg-[#ff6b00] py-2 text-sm text-white disabled:opacity-60"
           >
             {saving ? "保存中..." : "保存并进入系统"}
           </button>

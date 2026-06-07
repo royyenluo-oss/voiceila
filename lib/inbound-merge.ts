@@ -1,5 +1,13 @@
 import type { OcrInboundItem } from "@/lib/inbound-ocr";
-import { emptySizeQty, newInboundLine, type InboundLineDraft, type SizeKey, STOCK_SIZES } from "@/lib/inbound-types";
+import {
+  LETTER_SIZES,
+  STOCK_SIZES,
+  emptyLetterSizeQty,
+  emptySizeQty,
+  newInboundLine,
+  type InboundLineDraft,
+  type SizeKey,
+} from "@/lib/inbound-types";
 
 function norm(s: string) {
   return s.trim().replace(/\s+/g, " ").toLowerCase();
@@ -39,6 +47,18 @@ function mergeKey(line: InboundLineDraft) {
   );
 }
 
+function normStylePart(s: string): string {
+  return s.trim().replace(/\s+/g, " ").toLowerCase();
+}
+
+function combineStyleForSave(line: InboundLineDraft): string {
+  const name = (line.productName || line.dictFields?.name || "").trim();
+  const style = (line.style || line.dictFields?.style || "").trim();
+  if (!name) return style;
+  if (!style || normStylePart(name) === normStylePart(style)) return name;
+  return `${name} ${style}`.trim();
+}
+
 /** 同一 SKU+颜色+款式+类型 合并，尺码数量相加 */
 export function mergeDraftLines(lines: InboundLineDraft[]): InboundLineDraft[] {
   const map = new Map<string, InboundLineDraft>();
@@ -50,11 +70,16 @@ export function mergeDraftLines(lines: InboundLineDraft[]): InboundLineDraft[] {
         ...line,
         rowId: line.rowId,
         sizeQty: { ...line.sizeQty },
+        letterSizeQty: { ...(line.letterSizeQty ?? emptyLetterSizeQty()) },
+        sizeMode: line.sizeMode ?? "numeric",
       });
       continue;
     }
     for (const sz of STOCK_SIZES) {
       existing.sizeQty[sz] += line.sizeQty[sz];
+    }
+    for (const sz of LETTER_SIZES) {
+      existing.letterSizeQty[sz] = (existing.letterSizeQty[sz] ?? 0) + (line.letterSizeQty?.[sz] ?? 0);
     }
     if (!existing.costPrice && line.costPrice) existing.costPrice = line.costPrice;
     if (!existing.salePrice && line.salePrice) existing.salePrice = line.salePrice;
@@ -79,17 +104,22 @@ export function flattenLinesForSave(lines: InboundLineDraft[]) {
   }[] = [];
 
   for (const line of lines) {
-    const styleCombined = [line.productName, line.style].filter(Boolean).join(" ").trim() || line.style;
-    for (const sz of STOCK_SIZES) {
-      const q = Math.max(0, Math.floor(line.sizeQty[sz] ?? 0));
+    const styleCombined = combineStyleForSave(line);
+    const sizeEntries =
+      line.sizeMode === "letter"
+        ? LETTER_SIZES.map((sz) => ({ size: sz, qty: line.letterSizeQty?.[sz] ?? 0 }))
+        : STOCK_SIZES.map((sz) => ({ size: sz, qty: line.sizeQty[sz] ?? 0 }));
+
+    for (const { size, qty } of sizeEntries) {
+      const q = Math.max(0, Math.floor(qty));
       if (q === 0) continue;
       out.push({
-        rowId: line.rowId + "-" + sz,
+        rowId: line.rowId + "-" + size,
         productCode: line.productCode.trim(),
         style: styleCombined,
         productTypeId: line.productTypeId,
         color: line.color.trim() || "未填",
-        size: sz,
+        size,
         quantity: q,
         costPrice: line.costPrice,
         salePrice: line.salePrice,

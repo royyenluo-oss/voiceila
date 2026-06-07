@@ -35,6 +35,7 @@ import {
   precheckMemberDuplicates,
   precheckOrderDuplicates,
 } from "@/lib/migrate-precheck";
+import { MerchantPageHeader } from "@/components/merchant/MerchantPageHeader";
 
 type MainTab = "ocr" | "excel";
 type DataKind = "inventory" | "order" | "member";
@@ -278,12 +279,10 @@ export default function MigratePage() {
   }, [storeId, dataKind, conflictMode, invPreview, memPreview, ordPreview, mainTab, supabase, toast]);
 
   return (
-    <div className="space-y-5" onPaste={mainTab === "ocr" ? onPasteImages : undefined}>
-      <header>
-        <h2 className="text-2xl font-bold text-gray-800">一键搬家</h2>
-      </header>
+    <div className="merchant-page" onPaste={mainTab === "ocr" ? onPasteImages : undefined}>
+      <MerchantPageHeader title="一键搬家" subtitle="OCR 或 Excel 批量导入库存、订单、会员数据" />
 
-      <div className="flex flex-col gap-3 rounded-xl border border-gray-200 bg-gray-50/50 p-3 sm:flex-row sm:flex-wrap sm:items-end">
+      <div className="merchant-filter-bar">
         <label className="text-xs text-gray-600">
           数据类型
           <select
@@ -312,18 +311,18 @@ export default function MigratePage() {
         </label>
       </div>
 
-      <div className="flex gap-2 border-b border-gray-200 pb-2">
+      <div className="merchant-tabs">
         <button
           type="button"
           onClick={() => setMainTab("ocr")}
-          className={`rounded-lg px-4 py-2 text-sm ${mainTab === "ocr" ? "bg-indigo-600 text-white" : "border border-gray-200 text-gray-700"}`}
+          className={`merchant-tab ${mainTab === "ocr" ? "merchant-tab--active" : ""}`}
         >
           图片 OCR 搬家
         </button>
         <button
           type="button"
           onClick={() => setMainTab("excel")}
-          className={`rounded-lg px-4 py-2 text-sm ${mainTab === "excel" ? "bg-indigo-600 text-white" : "border border-gray-200 text-gray-700"}`}
+          className={`merchant-tab ${mainTab === "excel" ? "merchant-tab--active" : ""}`}
         >
           Excel 模板搬家
         </button>
@@ -335,7 +334,7 @@ export default function MigratePage() {
             支持拖拽/点击上传多张截图，或在页面内 <strong>Ctrl+V</strong> 粘贴剪贴板图片。使用本地 PaddleOCR 提取文字，通义千问按所选「数据类型」解析为表格行；失败时自动回退到规则解析。
           </p>
           <div
-            className="rounded-xl border-2 border-dashed border-indigo-200 bg-indigo-50/30 p-6 text-center"
+            className="rounded-xl border-2 border-dashed border-orange-200 bg-[#fff3eb] p-6 text-center"
             onDragOver={(e) => e.preventDefault()}
             onDrop={(e) => {
               e.preventDefault();
@@ -355,7 +354,7 @@ export default function MigratePage() {
                 e.target.value = "";
               }}
             />
-            <label htmlFor="ocr-files" className="cursor-pointer text-sm text-indigo-700 underline">
+            <label htmlFor="ocr-files" className="cursor-pointer text-sm text-[#ff6b00] underline">
               点击选择图片
             </label>
             <p className="mt-2 text-xs text-gray-500">已选 {ocrFiles.length} 张</p>
@@ -372,9 +371,9 @@ export default function MigratePage() {
               type="button"
               disabled={ocrBusy}
               onClick={() => void runOcrOnFiles()}
-              className="rounded-lg bg-indigo-600 px-4 py-2 text-sm text-white disabled:opacity-50"
+              className="rounded-lg bg-[#ff6b00] px-4 py-2 text-sm text-white disabled:opacity-50"
             >
-              {ocrBusy ? "识别中…" : "开始识别（PaddleOCR）"}
+              {ocrBusy ? "识别中…" : "开始识别"}
             </button>
             <button type="button" onClick={() => setOcrFiles([])} className="rounded-lg border border-gray-300 px-4 py-2 text-sm">
               清空图片
@@ -407,7 +406,7 @@ export default function MigratePage() {
               <button
                 type="button"
                 onClick={downloadMigrateInventoryTemplate}
-                className="mt-2 rounded-lg bg-indigo-600 px-3 py-1.5 text-xs text-white"
+                className="mt-2 rounded-lg bg-[#ff6b00] px-3 py-1.5 text-xs text-white"
               >
                 下载
               </button>
@@ -418,7 +417,7 @@ export default function MigratePage() {
               <button
                 type="button"
                 onClick={downloadMigrateOrderTemplate}
-                className="mt-2 rounded-lg bg-indigo-600 px-3 py-1.5 text-xs text-white"
+                className="mt-2 rounded-lg bg-[#ff6b00] px-3 py-1.5 text-xs text-white"
               >
                 下载
               </button>
@@ -429,7 +428,7 @@ export default function MigratePage() {
               <button
                 type="button"
                 onClick={downloadMigrateMemberTemplate}
-                className="mt-2 rounded-lg bg-indigo-600 px-3 py-1.5 text-xs text-white"
+                className="mt-2 rounded-lg bg-[#ff6b00] px-3 py-1.5 text-xs text-white"
               >
                 下载
               </button>
@@ -657,7 +656,7 @@ export default function MigratePage() {
           type="button"
           disabled={importBusy}
           onClick={() => void confirmImport()}
-          className="rounded-lg bg-green-600 px-5 py-2 text-sm text-white disabled:opacity-50"
+          className="merchant-btn-primary disabled:opacity-50"
         >
           {importBusy ? "导入中…" : "确认导入"}
         </button>
@@ -677,10 +676,6 @@ export default function MigratePage() {
         </div>
       ) : null}
 
-      <p className="text-xs text-gray-500">
-        首次使用请在本地 PostgreSQL 执行 <code className="rounded bg-gray-100 px-1">postgres/voiceila-init.sql</code>{" "}
-        创建导入日志表。导入历史可在「系统设置 → 搬家记录」查看完整报告与失败明细。
-      </p>
     </div>
   );
 }

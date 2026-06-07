@@ -1,10 +1,30 @@
 type Bucket = { count: number; resetAt: number };
 
-const g = globalThis as unknown as { __voiceilaRateLimit?: Map<string, Bucket> };
+const g = globalThis as unknown as {
+  __voiceilaRateLimit?: Map<string, Bucket>;
+  __voiceilaRateLimitPrune?: boolean;
+};
+
+const PRUNE_INTERVAL_MS = 10 * 60 * 1000;
 
 function map(): Map<string, Bucket> {
   if (!g.__voiceilaRateLimit) g.__voiceilaRateLimit = new Map();
   return g.__voiceilaRateLimit;
+}
+
+function pruneExpiredBuckets() {
+  const now = Date.now();
+  const buckets = map();
+  for (const [key, b] of buckets) {
+    if (now >= b.resetAt) buckets.delete(key);
+  }
+}
+
+function ensurePruneInterval() {
+  if (g.__voiceilaRateLimitPrune) return;
+  g.__voiceilaRateLimitPrune = true;
+  const timer = setInterval(pruneExpiredBuckets, PRUNE_INTERVAL_MS);
+  if (typeof timer === "object" && "unref" in timer) timer.unref();
 }
 
 export function consumeRateLimit(
@@ -12,6 +32,7 @@ export function consumeRateLimit(
   max: number,
   windowMs: number
 ): { ok: true } | { ok: false; retryAfterSec: number } {
+  ensurePruneInterval();
   const now = Date.now();
   const buckets = map();
   let b = buckets.get(key);

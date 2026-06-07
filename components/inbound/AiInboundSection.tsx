@@ -226,7 +226,7 @@ export function AiInboundSection({ isMobile, defaultProductTypeId, setLines, set
             type="button"
             disabled={aiLoading}
             onClick={() => setShowScanPicker(true)}
-            className="min-h-12 w-full rounded-xl bg-indigo-600 py-3 text-base font-semibold text-white shadow active:scale-[0.99] disabled:opacity-50"
+            className="min-h-12 w-full rounded-xl bg-[#ff6b00] py-3 text-base font-semibold text-white shadow active:scale-[0.99] disabled:opacity-50"
           >
             摄像头快速扫描
           </button>
@@ -234,7 +234,7 @@ export function AiInboundSection({ isMobile, defaultProductTypeId, setLines, set
             type="button"
             disabled={aiLoading}
             onClick={() => mobileFileRef.current?.click()}
-            className="min-h-12 w-full rounded-xl border-2 border-indigo-200 bg-indigo-50 py-3 text-base font-semibold text-indigo-800 disabled:opacity-50"
+            className="min-h-12 w-full rounded-xl border-2 border-orange-200 bg-[#fff3eb] py-3 text-base font-semibold text-orange-800 disabled:opacity-50"
           >
             选择文件快速入库
           </button>
@@ -289,7 +289,7 @@ export function AiInboundSection({ isMobile, defaultProductTypeId, setLines, set
           ) : null}
         </div>
       ) : (
-        <div className="mt-4 rounded-xl border border-dashed border-indigo-200 bg-indigo-50/50 p-4">
+        <div className="mt-4 rounded-xl border border-dashed border-orange-200 bg-[#fff3eb] p-4">
           <input
             ref={pcFileRef}
             type="file"
@@ -297,16 +297,16 @@ export function AiInboundSection({ isMobile, defaultProductTypeId, setLines, set
             multiple
             disabled={aiLoading}
             onChange={(e) => void processPcFiles(e.target.files)}
-            className="block w-full text-sm text-gray-700 file:mr-3 file:min-h-12 file:rounded-lg file:border-0 file:bg-indigo-600 file:px-4 file:py-3 file:text-white"
+            className="block w-full text-sm text-gray-700 file:mr-3 file:min-h-12 file:rounded-lg file:border-0 file:bg-[#ff6b00] file:px-4 file:py-3 file:text-white"
           />
           <p className="mt-2 text-xs text-gray-500">可同时选择多张图片 + 至多 1 个 Excel，自动合并识别结果。</p>
         </div>
       )}
 
       {aiLoading ? (
-        <div className="mt-4 flex items-center gap-3 rounded-lg border border-indigo-100 bg-indigo-50/80 px-4 py-3">
-          <span className="inline-block h-5 w-5 animate-spin rounded-full border-2 border-indigo-600 border-t-transparent" />
-          <span className="text-sm text-indigo-900">正在识别，请稍候…</span>
+        <div className="mt-4 flex items-center gap-3 rounded-lg border border-orange-100 bg-[#fff3eb] px-4 py-3">
+          <span className="inline-block h-5 w-5 animate-spin rounded-full border-2 border-[#ff6b00] border-t-transparent" />
+          <span className="text-sm text-orange-900">正在识别，请稍候…</span>
         </div>
       ) : null}
 

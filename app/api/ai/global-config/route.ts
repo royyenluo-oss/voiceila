@@ -8,7 +8,7 @@ import { maskProviderCredentials } from "@/lib/ai/credential-schema";
 
 export async function GET(req: NextRequest) {
   const userId = getSessionUserId(req);
-  const admin = isPlatformAdminFromRequest(req);
+  const admin = await isPlatformAdminFromRequest(req);
   if (!userId && !admin) return jsonErr("未登录", 401);
   const pool = getPool();
   const global = await getGlobalConfig(pool);
@@ -17,7 +17,7 @@ export async function GET(req: NextRequest) {
 }
 
 export async function PUT(req: NextRequest) {
-  if (!isPlatformAdminFromRequest(req)) return jsonErr("仅超级管理员可修改全局 AI 配置", 403);
+  if (!(await isPlatformAdminFromRequest(req))) return jsonErr("仅超级管理员可修改全局 AI 配置", 403);
   const pool = getPool();
 
   let body: Record<string, unknown>;
@@ -29,6 +29,7 @@ export async function PUT(req: NextRequest) {
 
   const ocrId = body.ocr_provider_id ? String(body.ocr_provider_id) : null;
   const llmId = body.llm_provider_id ? String(body.llm_provider_id) : null;
+  const ttsId = body.tts_provider_id ? String(body.tts_provider_id) : null;
 
   if (ocrId) {
     const o = await pool.query(`SELECT provider_type, is_enabled FROM ai_provider WHERE id = $1::uuid`, [ocrId]);
@@ -44,21 +45,34 @@ export async function PUT(req: NextRequest) {
     }
     if (!(l.rows[0] as { is_enabled: boolean }).is_enabled) return jsonErr("所选 LLM 引擎未启用");
   }
+  if (ttsId) {
+    const t = await pool.query(`SELECT provider_type, is_enabled FROM ai_provider WHERE id = $1::uuid`, [ttsId]);
+    if (!t.rows[0] || (t.rows[0] as { provider_type: string }).provider_type !== "tts") {
+      return jsonErr("语音合成引擎必须选择 TTS 类型且已配置的服务商");
+    }
+    if (!(t.rows[0] as { is_enabled: boolean }).is_enabled) return jsonErr("所选 TTS 引擎未启用");
+  }
 
   const mode = body.config_mode === "merchant" ? "merchant" : "platform";
   const allowedOcr = Array.isArray(body.merchant_allowed_ocr_ids) ? body.merchant_allowed_ocr_ids : null;
   const allowedLlm = Array.isArray(body.merchant_allowed_llm_ids) ? body.merchant_allowed_llm_ids : null;
+  const allowedTts = Array.isArray(body.merchant_allowed_tts_ids) ? body.merchant_allowed_tts_ids : null;
+  const autoFailover =
+    body.auto_failover_enabled === undefined ? null : Boolean(body.auto_failover_enabled);
 
   await pool.query(
     `UPDATE ai_global_config SET
       ocr_provider_id = COALESCE($1::uuid, ocr_provider_id),
       llm_provider_id = COALESCE($2::uuid, llm_provider_id),
-      config_mode = COALESCE($3, config_mode),
-      merchant_allowed_ocr_ids = COALESCE($4::uuid[], merchant_allowed_ocr_ids),
-      merchant_allowed_llm_ids = COALESCE($5::uuid[], merchant_allowed_llm_ids),
+      tts_provider_id = COALESCE($3::uuid, tts_provider_id),
+      config_mode = COALESCE($4, config_mode),
+      merchant_allowed_ocr_ids = COALESCE($5::uuid[], merchant_allowed_ocr_ids),
+      merchant_allowed_llm_ids = COALESCE($6::uuid[], merchant_allowed_llm_ids),
+      merchant_allowed_tts_ids = COALESCE($7::uuid[], merchant_allowed_tts_ids),
+      auto_failover_enabled = COALESCE($8, auto_failover_enabled),
       updated_at = now()
     WHERE id = 1`,
-    [ocrId, llmId, mode, allowedOcr, allowedLlm]
+    [ocrId, llmId, ttsId, mode, allowedOcr, allowedLlm, allowedTts, autoFailover]
   );
 
   const global = await getGlobalConfig(pool);

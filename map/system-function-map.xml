@@ -10,9 +10,9 @@
 -->
 <system 
   name="Voicella进销存系统" 
-  version="V1.7" 
+  version="V2.4" 
   updateTime="2026-06-02" 
-  desc="官网首页与登录导航：公开落地页 /、已登录直达 /dashboard 销售开单；快照见 map/snapshots/V1.7-system-function-map.xml">
+  desc="商户端 Voiceila AI 助手(形象/语音/TTS/口语化页面引导)+百度音库音色配置；快照 V2.4">
 
   <!-- 全局版本变更日志（永久累加，不可删除） -->
   <changeLogs>
@@ -24,6 +24,13 @@
     <log version="V1.5" time="2026-05-25" content="1.腾讯云短信：system_config+TENCENT_SMS_SDK_APP_ID，商户/超管发码，签名自动对齐DescribeSmsSignList；2.认证：取消开发号免验证码(默认关闭magic)；商户会话24h滑动续期(voiceila_merchant_activity)；微信扫码后须绑定手机(/bind-phone、wechat_users.bound_phone、PhoneBindGate)；微信轮询sync-session；小程序预留WECHAT_MP_*与getPhoneNumber(mp-login/mp-phone)；3.门店：顶栏StoreSwitcher仅授权门店，各业务页移除页内门店选择与副标题，库存/销售/统计/历史开单按款号聚合；4.商品图：/api/product-images/raw、HEIC转JPEG、ProductImageViewer兜底；5.超管：15分钟无操作退出；超级管理员(13817086508/13248369692)与普通管理员(platform_admins)；超管可见管理员列表/短信配置/运营日志/外部调用统计，普通管理员仅商户管理+全局AI；运营日志与API调用近30天可导出Excel"/>
     <log version="V1.6" time="2026-06-01" content="1.生产安全：lib/app-db/tenant-scope 对 /api/db/execute 强制 owner/store/merchant 隔离，封禁 ai_provider/ai_global_config/platform_admin_phones 泛型访问，移除 admin_demo_session；2.性能：PG 连接池超时与 PG_POOL_MAX，next.config 压缩与安全头，Middleware 商户路子前缀匹配，库存/会员服务端分页(offset+每页100)，SessionProvider 单例 session-context，微信轮询 2s，tesseract 动态 import；3.部署：scripts/deploy-production.sh、scripts/setup-node-ubuntu.sh、ecosystem.config.cjs(PM2)、DEPLOY-PRODUCTION.md，推荐 Ubuntu 4C8G 单机 Nginx+PostgreSQL+单实例 Next，不部署 Paddle；4.文档：本版快照 map/snapshots/V1.6-system-function-map.xml"/>
     <log version="V1.7" time="2026-06-02" content="1.官网：新增公开首页 /(OfficialSitePage)，Hero/数据条/六大核心功能/H5响应式，静态资源 public/official；未登录停留官网，已登录 Middleware 重定向 /dashboard；2.登录：/login 顶栏 OfficialSiteNav，右上角注册/登录，Logo 回官网 /；3.路由：销售开单迁至 /dashboard，/sales 重定向 /dashboard，退出回官网 /；4.文档：本版快照 map/snapshots/V1.7-system-function-map.xml"/>
+    <log version="V1.8" time="2026-06-02" content="1.认证：POST /api/auth/session 的 wechat_scan 仅开发或 VOICEILA_ALLOW_DEV_LOGIN=1；短信验证码 crypto.randomInt+验证失败锁定；生产 Origin/Referer 强制校验；Cookie sessionCookieOptions(HTTPS Secure)；admin-login 增加 guardSmsRelatedApi；getAdminContextFromRequest 数据库异常 fail-closed；2.超管：VOICEILA_SUPER_ADMIN_PHONES/CODE 环境变量，生产无硬编码固定码；3.数据：product-images/inventory/search 经 lib/auth/store-access 校验门店归属；AI global-config/providers 返回 maskProviderCredentials；4.公开：member-register IP 限流+邀请码原子 UPDATE；5.工具：lib/auth/rate-limit、sms-code、dev-login、cookie-options；6.规则：.cursor/rules/system-function-map.mdc + npm run map:snapshot；7.快照 map/snapshots/V1.8-system-function-map.xml"/>
+    <log version="V1.9" time="2026-06-02" content="1.销售开单：新增 POST /api/sales/checkout(lib/sales/checkout.ts) PostgreSQL 事务包裹订单/明细/库存/FIFO/会员/优惠券；库存原子 UPDATE current_stock >= qty；FIFO 批次 FOR UPDATE；SalesPage 改为单次 API 调用；2.快照 map/snapshots/V1.9-system-function-map.xml"/>
+    <log version="V2.0" time="2026-06-02" content="1.退货：POST /api/sales/refund 单事务回补库存与 FIFO 批次；2.运维：GET /api/health(DB ping)；next.config 生产 HSTS；scripts/health-check 检查 /api/health；3.安全：rate-limit 过期桶定时清理；dev-login 仅 VOICEILA_ALLOW_DEV_LOGIN=1；deploy/nginx 禁止公开 /uploads/(改走鉴权 raw API)；4.快照 map/snapshots/V2.0-system-function-map.xml"/>
+    <log version="V2.1" time="2026-06-02" content="1.历史开单：GET /api/orders/list 服务端分页(50/页)+退款汇总；详情退货改 POST /api/sales/refund；2.数据统计：GET /api/analytics/summary SQL 聚合替代浏览器全表扫描；3.超管：voiceila_admin_session HMAC 签名(VOICEILA_SESSION_SECRET)，Middleware 不再接受 =1；4.sms-memory 过期验证码定时清理；5.快照 map/snapshots/V2.1-system-function-map.xml"/>
+    <log version="V2.2" time="2026-06-02" content="1.权限：lib/auth/store-access + lib/app-db/tenant-scope + lib/store-scope 支持 owner + merchant_user_roles 店员可访问门店；2.历史开单：新增 POST /api/sales/void 与 lib/sales/void-order.ts，作废收拢服务端事务；3.快照 map/snapshots/V2.2-system-function-map.xml"/>
+    <log version="V2.3" time="2026-06-02" content="1.超管会话：admin-session-token 改用 Web Crypto HMAC，Middleware 可运行于 Edge 无 crypto 警告；2.鉴权 API 全面 await 异步校验；3.npm run verify:admin-session + health-check 回归；4.快照 map/snapshots/V2.3-system-function-map.xml"/>
+    <log version="V2.4" time="2026-06-02" content="1.AI助手：商户端左下角 SVG 形象(微笑/说话/聆听/眨眼/开心)；左上角语音开关；对话窗(历史/快捷问题/关键词返回门店真实数据)；2.语音合成：百度 TTS 模板(baidu_tts)+音库(基础/精品/臻品/大模型)与发音人 per 下拉；extra_config.assistant_scripts 可编辑欢迎语/菜单/控件话术；POST /api/tts/synthesize；3.交互：进入问候一次；菜单直接点击口语简介、悬停后点击详细引导；页面可点击控件 ui-hints 口语介绍(销售/会员/库存/入库/历史/统计等)；鼠标移助手随机招呼；切换功能打断播报；4.API：/api/ai/assistant/config|chat|tip；5.快照 map/snapshots/V2.4-system-function-map.xml"/>
   </changeLogs>
 
   <!-- 核心功能树：层级严格对应页面，Cursor自动维护增删改 -->
@@ -78,8 +85,29 @@
       <!-- 顶部全局导航 -->
       <module name="顶部操作栏">
         <item name="当前角色">展示登录角色名称(商户侧)</item>
+        <item name="语音开关">MerchantVoiceToggle 开启/关闭 TTS 播报</item>
         <item name="切换门店">StoreSwitcher仅展示账号授权门店</item>
         <item name="退出登录">清除会话并返回官网 /</item>
+      </module>
+
+      <!-- Voiceila AI 助手 -->
+      <module name="Voiceila AI助手">
+        <feature name="形象与对话">
+          <item>左下角 SVG 形象(public/assistant voiceila-smile/talking/listening/blink/happy)</item>
+          <item>对话窗：历史消息、快捷问题(今日销售/库存/会员/统计)、文字输入</item>
+          <item>POST /api/ai/assistant/chat 关键词优先返回门店真实数据再 LLM</item>
+        </feature>
+        <feature name="语音播报(TTS)">
+          <item>POST /api/tts/synthesize 百度短文本在线合成</item>
+          <item>AI 引擎配置：音库类型+发音人 per+语速/音调/音量</item>
+          <item>assistant_scripts 可配置欢迎语/菜单/页面控件话术</item>
+        </feature>
+        <feature name="交互规则">
+          <item>进入商户端延迟问候(仅一次)</item>
+          <item>侧栏/底栏菜单：直接点击口语简介；先悬停再点击详细引导</item>
+          <item>页面控件点击/聚焦：lib/merchant/ui-hints 口语介绍用法</item>
+          <item>鼠标移助手随机招呼；切换功能打断当前播报</item>
+        </feature>
       </module>
 
       <!-- 左侧全局菜单栏 -->
@@ -113,7 +141,7 @@
         </feature>
         <feature name="全局AI设置">
           <item>AI服务商CRUD</item>
-          <item>全局OCR/LLM引擎选择</item>
+          <item>全局OCR/LLM/TTS引擎选择</item>
           <item>平台统一配置/商户自主选配模式</item>
           <item>超级管理员与普通管理员均可访问</item>
         </feature>
@@ -188,9 +216,12 @@
           <item>现金/微信/支付宝/刷卡等多支付方式</item>
           <item>订单明细行编辑</item>
           <item>挂单与取单</item>
+          <item>POST /api/sales/checkout 单事务提交出库</item>
+          <item>库存原子扣减与 FIFO 批次锁定</item>
         </feature>
         <feature name="退货退款">
           <item>关联原单退货</item>
+          <item>POST /api/sales/refund 单事务回补库存</item>
           <item>退款处理</item>
         </feature>
         <feature name="数据范围">
@@ -276,18 +307,21 @@
 
       <module name="历史开单">
         <feature name="订单查询">
-          <item>当前门店/时间/关键词筛选</item>
+          <item>GET /api/orders/list 服务端分页(每页50)</item>
+          <item>当前门店/时间/会员/销售员筛选</item>
           <item>销售单与退货单列表</item>
           <item>详情按款号聚合明细</item>
         </feature>
         <feature name="订单详情">
           <item>订单明细与支付信息</item>
+          <item>POST /api/sales/void 服务端事务作废</item>
           <item>作废/状态查看</item>
         </feature>
       </module>
 
       <module name="数据统计">
         <feature name="经营报表">
+          <item>GET /api/analytics/summary SQL 聚合</item>
           <item>当前门店会员/销售/库存概览</item>
           <item>商品销售TOP10(款号维度)</item>
           <item>单品毛利分析</item>
@@ -355,8 +389,10 @@
           <item>导入详情报告</item>
         </feature>
         <feature name="AI引擎(商户自主选配)">
-          <item>在授权范围内选择本商户OCR/LLM</item>
+          <item>在授权范围内选择本商户OCR/LLM/TTS</item>
           <item>新增商户自有AI服务商</item>
+          <item>百度 TTS：音库(基础/精品/臻品/大模型)+发音人 per</item>
+          <item>AI 助手话术 assistant_scripts(欢迎语/菜单/控件 uiHints)</item>
         </feature>
         <feature name="角色权限">
           <item>商户老板新增/编辑角色</item>
@@ -371,11 +407,29 @@
           <item>scripts/deploy-production.sh 一键 npm ci + db:migrate + build + PM2</item>
           <item>ecosystem.config.cjs 单实例 max_memory_restart 约 1.8G</item>
           <item>DEPLOY-PRODUCTION.md Nginx/备份/环境变量说明</item>
+          <item>GET /api/health 健康检查与 DB 探活</item>
         </feature>
         <feature name="数据访问安全">
           <item>enforceTenantScope 注入 store_id/owner_user_id 过滤</item>
+          <item>门店范围 = owner + merchant_user_roles 店员授权</item>
           <item>禁止商户经 execute 访问平台 AI 配置表</item>
           <item>仅 voiceila_user_id 有效会话可调用 DB 代理</item>
+        </feature>
+        <feature name="应用层安全加固(V1.8)">
+          <item>wechat_scan 开发登录默认关(生产 VOICEILA_ALLOW_DEV_LOGIN=0)</item>
+          <item>短信验证码安全随机+10次失败锁定15分钟</item>
+          <item>生产敏感 API 无 Origin/Referer 拒绝</item>
+          <item>HTTPS Cookie Secure(sessionCookieOptions)</item>
+          <item>超管手机号/固定码仅环境变量</item>
+          <item>门店 API assertUserOwnsStore 防 IDOR</item>
+          <item>AI 配置 API 密钥脱敏(maskProviderCredentials)</item>
+          <item>公开会员注册 IP 限流+邀请码原子扣减</item>
+          <item>管理端 DB 异常不再默认超管权限</item>
+        </feature>
+        <feature name="功能地图维护">
+          <item>map/system-function-map.xml 版本与 changeLogs</item>
+          <item>npm run map:snapshot 生成 snapshots</item>
+          <item>规则 .cursor/rules/system-function-map.mdc</item>
         </feature>
         <feature name="性能与列表">
           <item>库存/会员分页 limit+offset</item>
@@ -387,16 +441,17 @@
 
   <!-- 功能详细解释文档，自动维护 -->
   <functionExplain>
-    <explain name="工作台">系统首页，仅展示顶栏当前门店的经营 KPI、会员提醒、快捷入口与最近操作；已移除全店汇总与页内切店。</explain>
-    <explain name="当前门店视图">current_store_id Cookie + StoreSwitcher；lib/store-scope 按 owner_user_id 过滤授权门店；各业务 API 严格 store_id 隔离。</explain>
+    <explain name="Voiceila AI助手">VoiceAssistantProvider 包裹商户 layout；MerchantAiAssistant 左下角形象+气泡+对话窗；VoiceAssistantContext 管理 TTS 队列与打断；menu-descriptions 口语菜单；ui-hints 页面控件 hintKey；GET /api/ai/assistant/config 读取 assistant_scripts。</explain>
+    <explain name="语音合成(TTS)">lib/ai/tts-client 百度 per 参数；resolveEffectiveTts；AiSettingsPanel 音库/发音人；model_name 与 extra_config.per 保存时同步。</explain>
+    <explain name="当前门店视图">current_store_id Cookie + StoreSwitcher；lib/store-scope 返回 owner + merchant_user_roles 店员授权门店；各业务 API 严格 store_id 隔离。</explain>
     <explain name="经营数据卡片">聚合当前门店 inventory_items、sales_orders、盘点等待办，形成四类 KPI。</explain>
     <explain name="官网首页">公开 / 落地页；middleware 已登录访问 / 重定向 MERCHANT_APP_HOME=/dashboard；components/official。</explain>
     <explain name="左侧功能菜单">登录后固定左侧导航；RBAC filterNavByPermissions 控制可见项；路由 /dashboard、/stores、/inbound、/inventory、/members、/orders、/analytics、/migrate、/settings。</explain>
     <explain name="认证与账号">/login 腾讯云短信验证码；微信 qrconnect 扫码后 sync-session 写 Cookie，未绑手机进 /bind-phone；PhoneBindGate 拦截业务区；商户 24h 滑动会话；小程序预留 WECHAT_MP_* 与 /api/auth/wechat/mp-login、mp-phone。</explain>
     <explain name="绑定手机号">POST /api/auth/bind-phone 校验短信码写入 wechat_users.bound_phone；MerchantProfileGate 仅补全缺失商户字段。</explain>
-    <explain name="销售开单">路由 /dashboard；当前门店开单；加购搜索按 product_code 聚合(lib/product-code-aggregate)。</explain>
+    <explain name="销售开单">路由 /dashboard；POST /api/sales/checkout 在单事务内写入订单、扣减库存(原子 SQL)、FIFO 批次、会员余额/积分与优惠券；SalesPage 单次 API 提交。</explain>
     <explain name="商品AI入库">配置驱动入库+统一 OCR/LLM；商品图经 product_images 与 raw API 展示，HEIC 转 JPEG。</explain>
-    <explain name="平台管理后台">/admin 分级：super(13817086508/13248369692) 与 regular(platform_admins)；15min 空闲退出；超管额外管理短信/管理员/日志/调用统计；会话 voiceila_admin_session。</explain>
+    <explain name="平台管理后台">/admin 分级：super 与 regular(platform_admins)；15min 空闲退出；会话 voiceila_admin_session 为 Web Crypto HMAC(VOICEILA_SESSION_SECRET)，Edge Middleware 可校验。</explain>
     <explain name="RBAC">merchant_roles/merchant_user_roles；老板配菜单权限，店员固定模块；顶栏角色名。</explain>
     <explain name="短信服务">system_config 表 + sendTencentSms；DescribeSmsSignList 自动对齐签名；platform_audit_logs 与 platform_api_usage_logs 记录收发与费用统计。</explain>
     <explain name="系统设置">店主级配置；自主选配含 AI 与角色权限；数据均限当前门店上下文。</explain>
@@ -405,20 +460,26 @@
     <explain name="会员管理">当前门店会员全生命周期运营。</explain>
     <explain name="一键搬家">当前门店维度 OCR/Excel 迁移。</explain>
     <explain name="数据统计">当前门店报表与 AI 总结；销售按款号聚合。</explain>
-    <explain name="DB租户隔离">POST /api/db/execute 经 lib/app-db/tenant-scope 校验；按表策略 owner/store/merchant 过滤；创建/删除门店时刷新租户缓存。</explain>
+    <explain name="DB租户隔离">POST /api/db/execute 经 lib/app-db/tenant-scope 校验；按表策略 owner/store/merchant 过滤；store 范围含 owner + 店员商户授权门店；创建/删除门店时刷新租户缓存。</explain>
     <explain name="生产部署">Ubuntu 4C8G：PostgreSQL 本机 + PM2 单进程 Next(3000) + Nginx HTTPS；OCR 使用云厂商 API，不跑 Paddle 本地服务。</explain>
     <explain name="SessionContext">商户 layout SessionProvider 单次拉取 /api/auth/session-context，SalesPage/MerchantProfileGate/设置页复用。</explain>
+    <explain name="应用层安全加固">lib/auth：store-access(门店归属)、sms-code/randomSmsCode、rate-limit、sms-memory 验证锁定、cookie-options(Secure)、dev-login、allowed-host 生产 Origin 校验；API 层 global-config/providers 脱敏、member-register 限流与事务邀请码。</explain>
+    <explain name="功能地图维护">每次功能/安全迭代：version+1、changeLogs 追加、functionTree/functionExplain 同步、npm run map:snapshot → map/snapshots/Vx.x-system-function-map.xml。</explain>
   </functionExplain>
 
   <!-- 预留扩展节点 -->
   <extend>
     <api>
-      <group name="认证">/api/auth/send-code, phone-login, bind-phone, bind-phone/status, admin-login, admin-send-code, wechat/qrcode, callback, poll, sync-session, wechat/mp-login, mp-phone, mp-config, session-context</group>
+      <group name="AI助手">/api/tts/synthesize, /api/ai/assistant/config, /api/ai/assistant/chat, /api/ai/assistant/tip</group>
+      <group name="销售">/api/sales/checkout, /api/sales/refund, /api/sales/void, /api/orders/list</group>
+      <group name="统计">/api/analytics/summary</group>
+      <group name="认证">/api/auth/send-code, phone-login, bind-phone, bind-phone/status, admin-login, admin-send-code, wechat/qrcode, callback, poll, sync-session, wechat/mp-login, mp-phone, mp-config, session-context, session(开发wechat_scan)</group>
+      <group name="公开">/api/public/member-register(限流), /api/public/legal</group>
       <group name="管理">/api/admin/merchants, /api/admin/admins, /api/admin/audit-logs, /api/admin/api-usage, /api/admin/system-config/sms</group>
       <group name="商品图">/api/product-images, /api/product-images/raw/[storeId]/[filename]</group>
     </api>
     <database>
-      <table>platform_admins, platform_audit_logs, platform_api_usage_logs, system_config, wechat_users.bound_phone, phone_accounts</table>
+      <table>platform_admins, platform_audit_logs, platform_api_usage_logs, system_config, wechat_users.bound_phone, phone_accounts, ai_provider(provider_type tts), ai_global_config(tts_provider_id), store_analytics_advice</table>
     </database>
     <permission>
       <rule>超管：merchants,ai,sms,admins,logs,api-usage</rule>
@@ -429,13 +490,13 @@
       <merchant>/, /login, /bind-phone, /store-select, /dashboard, /(protected)/*</merchant>
       <admin>/admin/login, /admin/merchants, /admin/ai, /admin/sms, /admin/admins, /admin/logs, /admin/api-usage</admin>
     </router>
-    <env>TENCENT_SMS_SDK_APP_ID, WECHAT_OPEN_*, WECHAT_MP_APP_ID, WECHAT_MP_APP_SECRET, DATABASE_URL, PG_POOL_MAX, NODE_ENV=production, NEXT_PUBLIC_ENABLE_MAGIC_LOGIN=0</env>
+    <env>TENCENT_SMS_SDK_APP_ID, WECHAT_OPEN_*, WECHAT_MP_APP_ID, WECHAT_MP_APP_SECRET, DATABASE_URL, PG_POOL_MAX, VOICEILA_SESSION_SECRET(超管会话签名), NODE_ENV=production, NEXT_PUBLIC_ENABLE_MAGIC_LOGIN=0, VOICEILA_ALLOW_DEV_LOGIN=0, VOICEILA_SMS_DEBUG=0, VOICEILA_SUPER_ADMIN_PHONES, VOICEILA_SUPER_ADMIN_CODE(生产勿设)</env>
     <deploy>
       <script>scripts/setup-node-ubuntu.sh</script>
       <script>scripts/deploy-production.sh</script>
       <config>ecosystem.config.cjs</config>
       <doc>DEPLOY-PRODUCTION.md</doc>
-      <snapshot>map/snapshots/V1.7-system-function-map.xml</snapshot>
+      <snapshot>map/snapshots/V2.4-system-function-map.xml</snapshot>
     </deploy>
   </extend>
 </system>

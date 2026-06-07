@@ -1,0 +1,461 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+文件路径：/map/system-function-map.xml
+版本控制规则：
+1. 每次迭代版本号+1，更新updateTime
+2. changeLogs新增本次迭代记录
+3. functionTree自动增删功能节点
+4. functionExplain同步更新功能说明
+5. 自动生成快照到 /map/snapshots/ 目录
+-->
+<system 
+  name="Voicella进销存系统" 
+  version="V1.8" 
+  updateTime="2026-06-02" 
+  desc="应用层安全加固：登录/短信/AI密钥/门店IDOR/公开注册限流；生产 env 与 Cookie Secure；快照见 map/snapshots/V1.8-system-function-map.xml">
+
+  <!-- 全局版本变更日志（永久累加，不可删除） -->
+  <changeLogs>
+    <log version="V1.0" time="2026-05-21" content="1.完成工作台首页布局；2.实现左侧全功能菜单栏；3.搭建门店切换、经营数据卡片、快捷入口、最近操作模块；4.顶部切换门店、退出登录功能"/>
+    <log version="V1.1" time="2026-05-21" content="全量功能地图初版：新增认证与门店选择(手机号登录/门店选择页/会员自助注册)；完善工作台(会员生日提醒/复购提醒/各分店库存)；落地门店管理(省市区三级地址)；销售开单(扫码/会员/多支付方式/退货退款)；商品入库(吊牌PaddleOCR+通义千问识别/识别日志/AI入库/多行尺码入库)；库存管理(盘点单/库存流水/FIFO批次/滞销提示/会员价/Excel导出)；会员管理(标签/优惠券/积分/储值/邀请码)；历史开单查询；数据统计(AI经营总结)；一键搬家(OCR截图+Excel导入/预览校验/冲突策略)；系统设置(店铺/门店启停/主数据/支付规则/备份/搬家记录)；公开页(隐私政策/服务条款)"/>
+    <log version="V1.2" time="2026-05-21" content="商品入库终极重构：新增系统设置-字典配置(商品入库字段/可录入选框/序号排序/导入导出/自动学习)；入库页改为配置驱动动态渲染(删除门店与类型管理冗余)；三端上传(PC多图+Excel/H5拍照+相册/小程序微信文件)；上传即自动PaddleOCR+通义千问；通用服装吊牌Prompt；识别日志完整保留；底部三按钮(取消/入库并继续/完成入库)；固定保留尺码80-130与成本售价会员价"/>
+    <log version="V1.3" time="2026-05-21" content="登录页改版：标题仅保留 Voiceila；手机号+验证码为主登录；其他登录方式居中展示微信图标(public/wechat-login.svg)；新标签打开微信官方 qrconnect 扫码；回调仅关标签+Cookie，主登录页轮询跳转；未勾选协议红色提示；页脚备案(©2026-现在)；移除开发测试文案与开发者入口"/>
+    <log version="V1.4" time="2026-05-24" content="1.拆分超级管理员后台(/admin/login、商户管理、全局AI)与商户后台，会话Cookie隔离(voiceila_admin_session / voiceila_user_id)；超管手机号13817086508、13248369692验证码888888，可同时注册为普通商户；2.RBAC：商户老板自定义角色与菜单权限、店员固定销售开单/商品入库/库存/历史开单，顶栏显示当前角色；3.AI：平台统一配置或商户自主选配，商户设置移除全局AI Tab；4.商品入库：PC拖拽上传、无商品仅上传吊牌+Excel、有商品才显示底部三按钮、移除门店与介绍文案；5.识别日志按当前OCR/LLM引擎筛选"/>
+    <log version="V1.5" time="2026-05-25" content="1.腾讯云短信：system_config+TENCENT_SMS_SDK_APP_ID，商户/超管发码，签名自动对齐DescribeSmsSignList；2.认证：取消开发号免验证码(默认关闭magic)；商户会话24h滑动续期(voiceila_merchant_activity)；微信扫码后须绑定手机(/bind-phone、wechat_users.bound_phone、PhoneBindGate)；微信轮询sync-session；小程序预留WECHAT_MP_*与getPhoneNumber(mp-login/mp-phone)；3.门店：顶栏StoreSwitcher仅授权门店，各业务页移除页内门店选择与副标题，库存/销售/统计/历史开单按款号聚合；4.商品图：/api/product-images/raw、HEIC转JPEG、ProductImageViewer兜底；5.超管：15分钟无操作退出；超级管理员(13817086508/13248369692)与普通管理员(platform_admins)；超管可见管理员列表/短信配置/运营日志/外部调用统计，普通管理员仅商户管理+全局AI；运营日志与API调用近30天可导出Excel"/>
+    <log version="V1.6" time="2026-06-01" content="1.生产安全：lib/app-db/tenant-scope 对 /api/db/execute 强制 owner/store/merchant 隔离，封禁 ai_provider/ai_global_config/platform_admin_phones 泛型访问，移除 admin_demo_session；2.性能：PG 连接池超时与 PG_POOL_MAX，next.config 压缩与安全头，Middleware 商户路子前缀匹配，库存/会员服务端分页(offset+每页100)，SessionProvider 单例 session-context，微信轮询 2s，tesseract 动态 import；3.部署：scripts/deploy-production.sh、scripts/setup-node-ubuntu.sh、ecosystem.config.cjs(PM2)、DEPLOY-PRODUCTION.md，推荐 Ubuntu 4C8G 单机 Nginx+PostgreSQL+单实例 Next，不部署 Paddle；4.文档：本版快照 map/snapshots/V1.6-system-function-map.xml"/>
+    <log version="V1.7" time="2026-06-02" content="1.官网：新增公开首页 /(OfficialSitePage)，Hero/数据条/六大核心功能/H5响应式，静态资源 public/official；未登录停留官网，已登录 Middleware 重定向 /dashboard；2.登录：/login 顶栏 OfficialSiteNav，右上角注册/登录，Logo 回官网 /；3.路由：销售开单迁至 /dashboard，/sales 重定向 /dashboard，退出回官网 /；4.文档：本版快照 map/snapshots/V1.7-system-function-map.xml"/>
+    <log version="V1.8" time="2026-06-02" content="1.认证：POST /api/auth/session 的 wechat_scan 仅开发或 VOICEILA_ALLOW_DEV_LOGIN=1；短信验证码 crypto.randomInt+验证失败锁定；生产 Origin/Referer 强制校验；Cookie sessionCookieOptions(HTTPS Secure)；admin-login 增加 guardSmsRelatedApi；getAdminContextFromRequest 数据库异常 fail-closed；2.超管：VOICEILA_SUPER_ADMIN_PHONES/CODE 环境变量，生产无硬编码固定码；3.数据：product-images/inventory/search 经 lib/auth/store-access 校验门店归属；AI global-config/providers 返回 maskProviderCredentials；4.公开：member-register IP 限流+邀请码原子 UPDATE；5.工具：lib/auth/rate-limit、sms-code、dev-login、cookie-options；6.规则：.cursor/rules/system-function-map.mdc + npm run map:snapshot；7.快照 map/snapshots/V1.8-system-function-map.xml"/>
+  </changeLogs>
+
+  <!-- 核心功能树：层级严格对应页面，Cursor自动维护增删改 -->
+  <functionTree>
+    <root name="Voicella进销存系统">
+      <!-- 认证与公开页 -->
+      <module name="认证与账号">
+        <feature name="官网首页">
+          <item>公开路由 /</item>
+          <item>未登录展示官网(Hero/统计/核心功能/CTA)</item>
+          <item>已登录自动跳转 /dashboard 销售开单</item>
+          <item>顶栏 Logo + 注册/登录 → /login</item>
+          <item>静态资源 public/official(hero/logo)</item>
+          <item>H5 响应式布局</item>
+        </feature>
+        <feature name="登录">
+          <item>顶栏 OfficialSiteNav(Logo 回 /)</item>
+          <item>品牌标题 Voiceila</item>
+          <item>手机号+腾讯云短信验证码登录(主流程)</item>
+          <item>取消开发测试号免验证码(NEXT_PUBLIC_ENABLE_MAGIC_LOGIN默认关)</item>
+          <item>超管号在商户端须短信验证码(与/admin隔离)</item>
+          <item>商户会话24小时滑动续期(有操作不退出)</item>
+          <item>其他登录方式-微信图标居中</item>
+          <item>微信官方页扫码(新标签 qrconnect)</item>
+          <item>扫码后主窗sync-session写Cookie+轮询进系统</item>
+          <item>微信登录未绑手机跳转/bind-phone</item>
+          <item>绑定页短信验证码确认(wechat_users.bound_phone)</item>
+          <item>小程序环境：wx.login + getPhoneNumber(预留WECHAT_MP_APP_ID/SECRET)</item>
+          <item>未勾选协议红色提示</item>
+          <item>用户协议与隐私政策确认</item>
+          <item>页脚备案信息</item>
+        </feature>
+        <feature name="绑定手机号">
+          <item>/bind-phone 微信用户强制绑定</item>
+          <item>已填商户资料不重复填写(MerchantProfileGate仅补缺失项)</item>
+        </feature>
+        <feature name="门店选择">
+          <item>登录后选择进入门店</item>
+          <item>写入当前门店 Cookie(current_store_id)</item>
+          <item>进入前校验是否需绑定手机</item>
+        </feature>
+        <feature name="会员自助注册(公开)">
+          <item>门店链接参数注册</item>
+          <item>生成会员编号</item>
+        </feature>
+        <feature name="公开文档">
+          <item>隐私政策页</item>
+          <item>服务条款页</item>
+        </feature>
+      </module>
+
+      <!-- 顶部全局导航 -->
+      <module name="顶部操作栏">
+        <item name="当前角色">展示登录角色名称(商户侧)</item>
+        <item name="切换门店">StoreSwitcher仅展示账号授权门店</item>
+        <item name="退出登录">清除会话并返回官网 /</item>
+      </module>
+
+      <!-- 左侧全局菜单栏 -->
+      <module name="左侧功能菜单">
+        <item name="工作台"/>
+        <item name="门店管理"/>
+        <item name="销售开单"/>
+        <item name="商品入库"/>
+        <item name="库存管理"/>
+        <item name="会员管理"/>
+        <item name="历史开单"/>
+        <item name="数据统计"/>
+        <item name="一键搬家"/>
+        <item name="系统设置"/>
+      </module>
+
+      <module name="平台管理后台(/admin)">
+        <feature name="独立登录">
+          <item>/admin/login 手机号+验证码</item>
+          <item>超级管理员：13817086508、13248369692(未开短信时888888)</item>
+          <item>普通管理员：超管添加姓名+手机号，首次短信登录生效</item>
+          <item>voiceila_admin_session + voiceila_admin_activity</item>
+          <item>15分钟无操作自动退出</item>
+          <item>与商户 voiceila_user_id 会话完全隔离</item>
+        </feature>
+        <feature name="商户管理">
+          <item>全平台商户列表与经营概况</item>
+          <item>停用/启用商户</item>
+          <item>修改商户基础信息</item>
+          <item>超级管理员与普通管理员均可访问</item>
+        </feature>
+        <feature name="全局AI设置">
+          <item>AI服务商CRUD</item>
+          <item>全局OCR/LLM引擎选择</item>
+          <item>平台统一配置/商户自主选配模式</item>
+          <item>超级管理员与普通管理员均可访问</item>
+        </feature>
+        <feature name="短信配置(仅超管)">
+          <item>/admin/sms 腾讯云 SecretId/Key/模板/签名</item>
+          <item>TENCENT_SMS_SDK_APP_ID 环境变量</item>
+          <item>启用后超管登录强制短信验证码</item>
+        </feature>
+        <feature name="管理员账号(仅超管)">
+          <item>/admin/admins 添加普通管理员</item>
+          <item>platform_admins 表(role=super|regular)</item>
+        </feature>
+        <feature name="运营日志(仅超管)">
+          <item>/admin/logs 近30天审计日志</item>
+          <item>短信/登录/账号/报错等分类筛选</item>
+          <item>导出 Excel</item>
+        </feature>
+        <feature name="外部调用统计(仅超管)">
+          <item>/admin/api-usage 短信与AI等调用记录</item>
+          <item>按服务类型/状态筛选与汇总次数</item>
+          <item>导出 Excel(便于费用统计)</item>
+        </feature>
+      </module>
+
+      <!-- 工作台首页模块 -->
+      <module name="工作台(首页)">
+        <feature name="当前门店视图">
+          <item>仅统计顶栏当前门店数据</item>
+          <item>移除页内门店切换与全店汇总</item>
+        </feature>
+        <feature name="经营数据卡片">
+          <item>总库存件数统计</item>
+          <item>今日开单数+今日销售额统计</item>
+          <item>待入库数量/待盘点数量</item>
+          <item>库存预警商品数量</item>
+        </feature>
+        <feature name="会员运营提醒">
+          <item>7天内生日会员提醒</item>
+          <item>90天未消费复购提醒</item>
+        </feature>
+        <feature name="快捷操作入口">
+          <item>快速进入销售开单</item>
+          <item>快速进入商品入库</item>
+          <item>快速进入库存管理</item>
+          <item>快速进入会员管理</item>
+        </feature>
+        <feature name="最近操作记录">
+          <item>展示系统最近操作行为日志</item>
+        </feature>
+      </module>
+
+      <module name="门店管理">
+        <feature name="门店档案">
+          <item>新增/编辑/删除门店</item>
+          <item>省市区三级联动地址</item>
+          <item>设为当前操作门店</item>
+        </feature>
+      </module>
+
+      <module name="销售开单">
+        <feature name="扫码录入">
+          <item>扫码枪/手动条码录入</item>
+          <item>摄像头条码识别(支持时)</item>
+          <item>副标题：扫码或搜索添加商品</item>
+        </feature>
+        <feature name="客户与会员">
+          <item>散客/会员选择</item>
+          <item>会员搜索绑定</item>
+        </feature>
+        <feature name="订单与支付">
+          <item>销售方式/店员/备注</item>
+          <item>现金/微信/支付宝/刷卡等多支付方式</item>
+          <item>订单明细行编辑</item>
+          <item>挂单与取单</item>
+        </feature>
+        <feature name="退货退款">
+          <item>关联原单退货</item>
+          <item>退款处理</item>
+        </feature>
+        <feature name="数据范围">
+          <item>仅当前门店</item>
+          <item>搜索按款号(product_code)聚合展示</item>
+        </feature>
+      </module>
+
+      <module name="商品AI入库">
+        <feature name="三端上传识别">
+          <item>PC拖拽/多图+Excel(图片非必填)</item>
+          <item>H5拍照/相册/Excel</item>
+          <item>小程序拍照/相册/微信文件Excel</item>
+          <item>图片长边≤1024 JPEG压缩</item>
+          <item>上传即统一OCR+LLM引擎识别</item>
+        </feature>
+        <feature name="识别结果动态渲染">
+          <item>按字典配置序号渲染可录入选框</item>
+          <item>固定尺码80-130/成本价/售价/会员价</item>
+          <item>删除行/有数据时添加一行</item>
+          <item>无商品信息时仅上传吊牌与导入Excel</item>
+        </feature>
+        <feature name="识别日志">
+          <item>查看识别日志弹窗</item>
+          <item>按当前OCR与LLM引擎筛选展示</item>
+          <item>OCR逐行与结构化提示词/JSON</item>
+          <item>清空日志</item>
+        </feature>
+        <feature name="入库操作">
+          <item>有商品数据时底部：取消/入库并继续/完成入库</item>
+          <item>无顶部取消按钮</item>
+          <item>自动学习写入字典可选值池</item>
+        </feature>
+        <feature name="商品缩略图">
+          <item>上传入库图存 product_images</item>
+          <item>登录后 /api/product-images/raw 读盘</item>
+          <item>HEIC 转 JPEG 入库</item>
+          <item>ProductImageViewer 加载失败占位</item>
+        </feature>
+      </module>
+
+      <module name="库存管理">
+        <feature name="库存列表">
+          <item>当前门店 SKU 查询筛选</item>
+          <item>列表按款号聚合展示</item>
+          <item>安全库存预警展示</item>
+          <item>滞销/慢动销提示</item>
+          <item>Excel导出</item>
+        </feature>
+        <feature name="库存调整">
+          <item>手工调整库存数量</item>
+        </feature>
+        <feature name="盘点">
+          <item>创建盘点单</item>
+          <item>扫码累加实盘数</item>
+          <item>完成盘点并调整差异</item>
+        </feature>
+        <feature name="库存详情">
+          <item>库存流水查询</item>
+          <item>入库批次(FIFO)查看</item>
+          <item>会员价设置</item>
+        </feature>
+      </module>
+
+      <module name="会员管理">
+        <feature name="会员档案">
+          <item>新增/编辑会员</item>
+          <item>会员列表搜索筛选(当前门店)</item>
+          <item>自助/邀请注册来源展示</item>
+        </feature>
+        <feature name="会员运营">
+          <item>会员标签管理</item>
+          <item>发放优惠券</item>
+          <item>积分奖励/扣减</item>
+          <item>储值/余额调整</item>
+          <item>消费与资产流水</item>
+          <item>生成邀请注册码</item>
+        </feature>
+        <feature name="注册推广">
+          <item>自助注册链接展示</item>
+        </feature>
+      </module>
+
+      <module name="历史开单">
+        <feature name="订单查询">
+          <item>当前门店/时间/关键词筛选</item>
+          <item>销售单与退货单列表</item>
+          <item>详情按款号聚合明细</item>
+        </feature>
+        <feature name="订单详情">
+          <item>订单明细与支付信息</item>
+          <item>作废/状态查看</item>
+        </feature>
+      </module>
+
+      <module name="数据统计">
+        <feature name="经营报表">
+          <item>当前门店会员/销售/库存概览</item>
+          <item>商品销售TOP10(款号维度)</item>
+          <item>单品毛利分析</item>
+          <item>库存周转天数</item>
+          <item>报表周期筛选与导出</item>
+        </feature>
+        <feature name="AI分析">
+          <item>通义千问经营总结与建议</item>
+        </feature>
+      </module>
+
+      <module name="一键搬家">
+        <feature name="数据类型">
+          <item>库存商品</item>
+          <item>历史订单</item>
+          <item>会员资料</item>
+        </feature>
+        <feature name="OCR导入">
+          <item>多图上传/拖拽/剪贴板粘贴</item>
+          <item>PaddleOCR识别原文</item>
+          <item>千问/规则解析为表格</item>
+          <item>预览校验与问题标注</item>
+        </feature>
+        <feature name="Excel导入">
+          <item>标准模板下载</item>
+          <item>Excel解析预览</item>
+          <item>重复预检</item>
+        </feature>
+        <feature name="导入执行">
+          <item>冲突策略(跳过/覆盖/仅新增)</item>
+          <item>正式导入与结果报告</item>
+          <item>预览问题工作簿导出</item>
+        </feature>
+        <feature name="数据范围">
+          <item>绑定当前门店操作</item>
+        </feature>
+      </module>
+
+      <module name="系统设置">
+        <feature name="字典配置">
+          <item>商品入库字段配置表</item>
+          <item>序号/标识/名称/控件/默认值/可选值池/数据类型</item>
+          <item>可录入选框增删改与排序</item>
+          <item>JSON批量导入导出</item>
+          <item>入库成功自动学习可选值</item>
+        </feature>
+        <feature name="店铺信息">
+          <item>店铺名称/电话/地址</item>
+        </feature>
+        <feature name="门店启停">
+          <item>门店启用/停用</item>
+        </feature>
+        <feature name="商品主数据">
+          <item>颜色/尺码/商品类型维护</item>
+        </feature>
+        <feature name="支付与会员规则">
+          <item>支付方式开关</item>
+          <item>积分兑换比例</item>
+        </feature>
+        <feature name="备份导出">
+          <item>门店数据Excel备份导出</item>
+        </feature>
+        <feature name="搬家记录">
+          <item>导入日志查看</item>
+          <item>导入详情报告</item>
+        </feature>
+        <feature name="AI引擎(商户自主选配)">
+          <item>在授权范围内选择本商户OCR/LLM</item>
+          <item>新增商户自有AI服务商</item>
+        </feature>
+        <feature name="角色权限">
+          <item>商户老板新增/编辑角色</item>
+          <item>勾选左侧菜单模块权限</item>
+          <item>店员固定权限不可改</item>
+        </feature>
+      </module>
+
+      <module name="运维与生产部署">
+        <feature name="Ubuntu 发布">
+          <item>scripts/setup-node-ubuntu.sh 安装 Node.js 20 LTS</item>
+          <item>scripts/deploy-production.sh 一键 npm ci + db:migrate + build + PM2</item>
+          <item>ecosystem.config.cjs 单实例 max_memory_restart 约 1.8G</item>
+          <item>DEPLOY-PRODUCTION.md Nginx/备份/环境变量说明</item>
+        </feature>
+        <feature name="数据访问安全">
+          <item>enforceTenantScope 注入 store_id/owner_user_id 过滤</item>
+          <item>禁止商户经 execute 访问平台 AI 配置表</item>
+          <item>仅 voiceila_user_id 有效会话可调用 DB 代理</item>
+        </feature>
+        <feature name="应用层安全加固(V1.8)">
+          <item>wechat_scan 开发登录默认关(生产 VOICEILA_ALLOW_DEV_LOGIN=0)</item>
+          <item>短信验证码安全随机+10次失败锁定15分钟</item>
+          <item>生产敏感 API 无 Origin/Referer 拒绝</item>
+          <item>HTTPS Cookie Secure(sessionCookieOptions)</item>
+          <item>超管手机号/固定码仅环境变量</item>
+          <item>门店 API assertUserOwnsStore 防 IDOR</item>
+          <item>AI 配置 API 密钥脱敏(maskProviderCredentials)</item>
+          <item>公开会员注册 IP 限流+邀请码原子扣减</item>
+          <item>管理端 DB 异常不再默认超管权限</item>
+        </feature>
+        <feature name="功能地图维护">
+          <item>map/system-function-map.xml 版本与 changeLogs</item>
+          <item>npm run map:snapshot 生成 snapshots</item>
+          <item>规则 .cursor/rules/system-function-map.mdc</item>
+        </feature>
+        <feature name="性能与列表">
+          <item>库存/会员分页 limit+offset</item>
+          <item>components/auth/SessionContext 减少重复鉴权请求</item>
+        </feature>
+      </module>
+    </root>
+  </functionTree>
+
+  <!-- 功能详细解释文档，自动维护 -->
+  <functionExplain>
+    <explain name="工作台">系统首页，仅展示顶栏当前门店的经营 KPI、会员提醒、快捷入口与最近操作；已移除全店汇总与页内切店。</explain>
+    <explain name="当前门店视图">current_store_id Cookie + StoreSwitcher；lib/store-scope 按 owner_user_id 过滤授权门店；各业务 API 严格 store_id 隔离。</explain>
+    <explain name="经营数据卡片">聚合当前门店 inventory_items、sales_orders、盘点等待办，形成四类 KPI。</explain>
+    <explain name="官网首页">公开 / 落地页；middleware 已登录访问 / 重定向 MERCHANT_APP_HOME=/dashboard；components/official。</explain>
+    <explain name="左侧功能菜单">登录后固定左侧导航；RBAC filterNavByPermissions 控制可见项；路由 /dashboard、/stores、/inbound、/inventory、/members、/orders、/analytics、/migrate、/settings。</explain>
+    <explain name="认证与账号">/login 腾讯云短信验证码；微信 qrconnect 扫码后 sync-session 写 Cookie，未绑手机进 /bind-phone；PhoneBindGate 拦截业务区；商户 24h 滑动会话；小程序预留 WECHAT_MP_* 与 /api/auth/wechat/mp-login、mp-phone。</explain>
+    <explain name="绑定手机号">POST /api/auth/bind-phone 校验短信码写入 wechat_users.bound_phone；MerchantProfileGate 仅补全缺失商户字段。</explain>
+    <explain name="销售开单">路由 /dashboard；当前门店开单；加购搜索按 product_code 聚合(lib/product-code-aggregate)。</explain>
+    <explain name="商品AI入库">配置驱动入库+统一 OCR/LLM；商品图经 product_images 与 raw API 展示，HEIC 转 JPEG。</explain>
+    <explain name="平台管理后台">/admin 分级：super(13817086508/13248369692) 与 regular(platform_admins)；15min 空闲退出；超管额外管理短信/管理员/日志/调用统计；会话 voiceila_admin_session。</explain>
+    <explain name="RBAC">merchant_roles/merchant_user_roles；老板配菜单权限，店员固定模块；顶栏角色名。</explain>
+    <explain name="短信服务">system_config 表 + sendTencentSms；DescribeSmsSignList 自动对齐签名；platform_audit_logs 与 platform_api_usage_logs 记录收发与费用统计。</explain>
+    <explain name="系统设置">店主级配置；自主选配含 AI 与角色权限；数据均限当前门店上下文。</explain>
+    <explain name="字典配置">动态入库字段与可选值池，入库自动学习。</explain>
+    <explain name="库存管理">当前门店 SKU；列表款号聚合；盘点/FIFO/会员价/导出。</explain>
+    <explain name="会员管理">当前门店会员全生命周期运营。</explain>
+    <explain name="一键搬家">当前门店维度 OCR/Excel 迁移。</explain>
+    <explain name="数据统计">当前门店报表与 AI 总结；销售按款号聚合。</explain>
+    <explain name="DB租户隔离">POST /api/db/execute 经 lib/app-db/tenant-scope 校验；按表策略 owner/store/merchant 过滤；创建/删除门店时刷新租户缓存。</explain>
+    <explain name="生产部署">Ubuntu 4C8G：PostgreSQL 本机 + PM2 单进程 Next(3000) + Nginx HTTPS；OCR 使用云厂商 API，不跑 Paddle 本地服务。</explain>
+    <explain name="SessionContext">商户 layout SessionProvider 单次拉取 /api/auth/session-context，SalesPage/MerchantProfileGate/设置页复用。</explain>
+    <explain name="应用层安全加固">lib/auth：store-access(门店归属)、sms-code/randomSmsCode、rate-limit、sms-memory 验证锁定、cookie-options(Secure)、dev-login、allowed-host 生产 Origin 校验；API 层 global-config/providers 脱敏、member-register 限流与事务邀请码。</explain>
+    <explain name="功能地图维护">每次功能/安全迭代：version+1、changeLogs 追加、functionTree/functionExplain 同步、npm run map:snapshot → map/snapshots/Vx.x-system-function-map.xml。</explain>
+  </functionExplain>
+
+  <!-- 预留扩展节点 -->
+  <extend>
+    <api>
+      <group name="认证">/api/auth/send-code, phone-login, bind-phone, bind-phone/status, admin-login, admin-send-code, wechat/qrcode, callback, poll, sync-session, wechat/mp-login, mp-phone, mp-config, session-context, session(开发wechat_scan)</group>
+      <group name="公开">/api/public/member-register(限流), /api/public/legal</group>
+      <group name="管理">/api/admin/merchants, /api/admin/admins, /api/admin/audit-logs, /api/admin/api-usage, /api/admin/system-config/sms</group>
+      <group name="商品图">/api/product-images, /api/product-images/raw/[storeId]/[filename]</group>
+    </api>
+    <database>
+      <table>platform_admins, platform_audit_logs, platform_api_usage_logs, system_config, wechat_users.bound_phone, phone_accounts</table>
+    </database>
+    <permission>
+      <rule>超管：merchants,ai,sms,admins,logs,api-usage</rule>
+      <rule>普通管理员：merchants,ai</rule>
+      <rule>商户：RBAC 菜单 + 授权门店数据隔离</rule>
+    </permission>
+    <router>
+      <merchant>/, /login, /bind-phone, /store-select, /dashboard, /(protected)/*</merchant>
+      <admin>/admin/login, /admin/merchants, /admin/ai, /admin/sms, /admin/admins, /admin/logs, /admin/api-usage</admin>
+    </router>
+    <env>TENCENT_SMS_SDK_APP_ID, WECHAT_OPEN_*, WECHAT_MP_APP_ID, WECHAT_MP_APP_SECRET, DATABASE_URL, PG_POOL_MAX, NODE_ENV=production, NEXT_PUBLIC_ENABLE_MAGIC_LOGIN=0, VOICEILA_ALLOW_DEV_LOGIN=0, VOICEILA_SMS_DEBUG=0, VOICEILA_SUPER_ADMIN_PHONES, VOICEILA_SUPER_ADMIN_CODE(生产勿设)</env>
+    <deploy>
+      <script>scripts/setup-node-ubuntu.sh</script>
+      <script>scripts/deploy-production.sh</script>
+      <config>ecosystem.config.cjs</config>
+      <doc>DEPLOY-PRODUCTION.md</doc>
+      <snapshot>map/snapshots/V1.8-system-function-map.xml</snapshot>
+    </deploy>
+  </extend>
+</system>

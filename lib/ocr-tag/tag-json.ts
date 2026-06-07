@@ -1,3 +1,5 @@
+import { pickBestBarcodeCandidate } from "./barcode-parse";
+
 export type OcrTagJson = {
   sku: string;
   name: string;
@@ -126,9 +128,15 @@ export function parseOcrTagJsonFromModelText(raw: string): OcrTagJson {
 
 /** 解析失败时从原始文本中抠出条码（兜底） */
 export function extractBarcodeFromModelRaw(raw: string): string {
-  const m =
-    raw.match(/["']?(?:条码|条形码|barcode)["']?\s*[:：]\s*["']?([A-Za-z0-9\-]{6,24})/i) ??
-    raw.match(/(?:条码|条形码)\s*[:：]\s*([A-Za-z0-9\-]{6,24})/i);
-  if (!m?.[1]) return "";
-  return m[1].replace(/[^A-Za-z0-9]/g, "");
+  const patterns = [
+    /["']?(?:条码|条形码|barcode)["']?\s*[:：]\s*["']?([A-Za-z0-9\-]{6,32})/i,
+    /(?:条码|条形码)\s*[:：]\s*([A-Za-z0-9\-]{6,32})/i,
+    /["']barcode["']\s*:\s*["']([A-Za-z0-9\-]{6,32})["']/i,
+  ];
+  const candidates: string[] = [];
+  for (const re of patterns) {
+    const m = raw.match(re);
+    if (m?.[1]) candidates.push(m[1]);
+  }
+  return pickBestBarcodeCandidate(...candidates);
 }

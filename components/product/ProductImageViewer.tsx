@@ -11,6 +11,7 @@ type Props = {
   subtitle?: string;
   size?: "sm" | "md";
   className?: string;
+  brandPlaceholder?: boolean;
 };
 
 function initials(title: string) {
@@ -29,18 +30,24 @@ function PlaceholderThumb({
   subtitle,
   size,
   className,
+  brandPlaceholder,
 }: {
   title: string;
   subtitle?: string;
   size: "sm" | "md";
   className?: string;
+  brandPlaceholder?: boolean;
 }) {
   const hue = hueFromText(title || subtitle || "x");
   const dim = size === "md" ? "h-16 w-16 text-sm" : "h-10 w-10 text-xs";
+  const bg = brandPlaceholder
+    ? "linear-gradient(135deg, #ffe8d6 0%, #ffd4b8 100%)"
+    : `linear-gradient(135deg, hsl(${hue} 55% 52%), hsl(${(hue + 40) % 360} 50% 42%))`;
+  const textColor = brandPlaceholder ? "text-[#ff6b00]" : "text-white";
   return (
     <div
-      className={`flex shrink-0 items-center justify-center overflow-hidden rounded-lg border border-gray-200 font-medium text-white shadow-sm ${dim} ${className ?? ""}`}
-      style={{ background: `linear-gradient(135deg, hsl(${hue} 55% 52%), hsl(${(hue + 40) % 360} 50% 42%))` }}
+      className={`flex shrink-0 items-center justify-center overflow-hidden rounded-lg border border-orange-100 font-medium shadow-sm ${textColor} ${dim} ${className ?? ""}`}
+      style={{ background: bg }}
       title={subtitle ? `${title} · ${subtitle}` : title}
     >
       {initials(title)}
@@ -56,6 +63,7 @@ export function ProductImageViewer({
   subtitle,
   size = "sm",
   className = "",
+  brandPlaceholder = false,
 }: Props) {
   const [urls, setUrls] = useState<string[]>(() => resolveProductImageUrls(imageUrls ?? []));
   const [loadFailed, setLoadFailed] = useState(false);
@@ -124,7 +132,15 @@ export function ProductImageViewer({
 
   if (!firstUrl || loadFailed) {
     if (!title && !subtitle) return null;
-    return <PlaceholderThumb title={title} subtitle={subtitle} size={size} className={className} />;
+    return (
+      <PlaceholderThumb
+        title={title}
+        subtitle={subtitle}
+        size={size}
+        className={className}
+        brandPlaceholder={brandPlaceholder}
+      />
+    );
   }
 
   return (

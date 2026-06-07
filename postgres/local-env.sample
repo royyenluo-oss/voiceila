@@ -32,6 +32,13 @@ DATABASE_URL=postgresql://postgres:YOUR_PASSWORD@127.0.0.1:5432/voiceila
 # --- 吊牌 OCR + 通义千问（入库 /api/ocr-tag、搬家 /api/migrate/*）---
 # ALI_DASHSCOPE_API_KEY=sk-你的DashScopeKey
 # ALI_MODEL_NAME=qwen3.6-flash
+# DeepSeek LLM（结构化解析等；系统设置 → AI → DeepSeek LLM）
+# DEEPSEEK_API_KEY=sk-你的DeepSeekKey
+# 百度千帆 LLM（控制台 → 安全认证 → API Key，格式 bce-v3/ALTAK-…）
+# QIANFAN_API_KEY=bce-v3/ALTAK-你的千帆Key
+# 豆包 Vision LLM / 火山方舟（控制台 → API Key 管理）
+# DOUBAO_API_KEY=你的方舟APIKey
+# ARK_API_KEY=你的方舟APIKey
 # 本地 PaddleOCR（先另开终端：npm run ocr:serve 或 scripts\start-paddle-ocr.cmd）
 # PADDLE_OCR_BASE_URL=http://127.0.0.1:8000
 # 入库吊牌识别：在 npm run dev 终端打印 PaddleOCR / 千问提示词 / 最终结果（设 0 关闭）

@@ -10,7 +10,12 @@ import {
   getSuperAdminFixedCode,
 } from "@/lib/auth/super-admin";
 import { checkSmsVerifyAllowed, verifySmsCode } from "@/lib/auth/sms-memory";
-import { ADMIN_SESSION_COOKIE, ADMIN_PHONE_COOKIE } from "@/lib/auth/admin-session";
+import {
+  ADMIN_SESSION_COOKIE,
+  ADMIN_PHONE_COOKIE,
+  getVerifiedAdminPhone,
+} from "@/lib/auth/admin-session";
+import { createAdminSessionToken } from "@/lib/auth/admin-session-token";
 import { getSystemConfig, isSmsServiceActive } from "@/lib/system-config";
 import {
   activatePlatformAdminOnLogin,
@@ -98,7 +103,7 @@ export async function POST(req: NextRequest) {
     mode,
   });
   const cookieOpts = sessionCookieOptions(req);
-  res.cookies.set(ADMIN_SESSION_COOKIE, "1", {
+  res.cookies.set(ADMIN_SESSION_COOKIE, await createAdminSessionToken(phone, ADMIN_COOKIE_MAX_AGE), {
     ...cookieOpts,
     maxAge: ADMIN_COOKIE_MAX_AGE,
   });
@@ -118,9 +123,7 @@ export async function DELETE() {
   return res;
 }
 
-export async function GET(req: Request) {
-  const cookie = (req as unknown as { cookies?: { get: (k: string) => { value?: string } } }).cookies;
-  const ok = cookie?.get(ADMIN_SESSION_COOKIE)?.value === "1";
-  const phone = cookie?.get(ADMIN_PHONE_COOKIE)?.value ?? null;
-  return NextResponse.json({ ok: !!ok, phone });
+export async function GET(req: NextRequest) {
+  const phone = await getVerifiedAdminPhone(req);
+  return NextResponse.json({ ok: !!phone, phone });
 }

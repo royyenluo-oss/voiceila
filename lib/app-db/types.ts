@@ -13,6 +13,7 @@ export type DbFilter =
   | { kind: "lte"; column: string; value: unknown }
   | { kind: "gt"; column: string; value: unknown }
   | { kind: "ilike"; column: string; value: string }
+  | { kind: "orIlike"; columns: string[]; value: string }
   | { kind: "colcmp"; column: string; op: "lt" | "gt" | "lte" | "gte"; rhsColumn: string };
 
 export type DbRequest = {

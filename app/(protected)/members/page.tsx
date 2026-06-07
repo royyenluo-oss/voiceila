@@ -4,7 +4,9 @@ import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import { createAppDbClient } from "@/lib/app-db/client";
 import { useCurrentStore } from "@/hooks/useCurrentStore";
 import { exportWorkbook } from "@/lib/excel-export";
+import { MerchantPageHeader } from "@/components/merchant/MerchantPageHeader";
 import { useVoiceilaToast } from "@/components/VoiceilaToast";
+import { useUiHint } from "@/lib/merchant/use-ui-hint";
 
 type Member = {
   id: string;
@@ -26,6 +28,7 @@ export default function MembersPage() {
   const supabase = useMemo(() => createAppDbClient(), []);
   const { toast } = useVoiceilaToast();
   const { storeId } = useCurrentStore();
+  const { hintFocus, hintClick } = useUiHint();
   const [rows, setRows] = useState<Member[]>([]);
   const [inviterNames, setInviterNames] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(false);
@@ -211,7 +214,7 @@ export default function MembersPage() {
     const { error } = await supabase.from("member_tags").insert({
       store_id: storeId,
       name: newTagName.trim(),
-      color: "#6366f1",
+      color: "#ff6b00",
     });
     if (error) toast(`创建失败：${error.message}`, "error");
     else {
@@ -426,10 +429,12 @@ export default function MembersPage() {
   };
 
   return (
-    <div className="space-y-4">
-      <header className="flex flex-col gap-2 md:flex-row md:items-center md:justify-between">
-        <h2 className="text-2xl font-bold text-gray-800">会员管理</h2>
-        <div className="flex flex-wrap items-center gap-2">
+    <div className="merchant-page">
+      <MerchantPageHeader
+        title="会员管理"
+        subtitle="会员档案、积分、储值与标签"
+        actions={
+          <div className="flex flex-wrap items-center gap-2">
           <div className="flex items-center gap-2 text-sm text-gray-600">
             <button
               type="button"
@@ -454,6 +459,7 @@ export default function MembersPage() {
           <select
             value={tagFilterId}
             onChange={(e) => setTagFilterId(e.target.value)}
+            onFocus={hintFocus("members.tag-filter")}
             className="rounded-lg border border-gray-300 px-3 py-2 text-sm"
             title="按标签筛选"
           >
@@ -473,7 +479,7 @@ export default function MembersPage() {
           <button type="button" onClick={() => void createStoreTag()} className="rounded-lg border border-gray-300 px-3 py-2 text-sm">
             新建标签
           </button>
-          <button type="button" onClick={openAdd} className="rounded-lg bg-indigo-600 px-4 py-2 text-sm text-white">
+          <button type="button" onClick={hintClick("members.add", openAdd)} className="merchant-btn-primary">
             新增会员
           </button>
           <button
@@ -502,8 +508,9 @@ export default function MembersPage() {
           >
             导出 Excel
           </button>
-        </div>
-      </header>
+          </div>
+        }
+      />
 
       <div className="overflow-x-auto rounded-xl border border-gray-200">
         <table className="min-w-[900px] w-full text-left text-sm">
@@ -544,7 +551,7 @@ export default function MembersPage() {
                         <span className="text-gray-400">-</span>
                       ) : (
                         (memberTagMap[m.id] ?? []).map((nm) => (
-                          <span key={nm} className="rounded bg-indigo-50 px-1 py-0.5 text-[10px] text-indigo-800">
+                          <span key={nm} className="rounded bg-[#fff3eb] px-1 py-0.5 text-[10px] text-orange-800">
                             {nm}
                           </span>
                         ))
@@ -562,7 +569,7 @@ export default function MembersPage() {
                     <div className="flex flex-wrap gap-1">
                       <button
                         type="button"
-                        onClick={() => openEdit(m)}
+                        onClick={hintClick("members.row-edit", () => openEdit(m))}
                         className="rounded border px-2 py-0.5 text-xs"
                       >
                         编辑
@@ -581,39 +588,39 @@ export default function MembersPage() {
                           setCouponTplId(coupons[0]?.id ?? "");
                           setModal("coupon");
                         }}
-                        className="rounded border border-indigo-100 bg-indigo-50 px-2 py-0.5 text-xs text-indigo-700"
+                        className="rounded border border-orange-100 bg-[#fff3eb] px-2 py-0.5 text-xs text-[#ff6b00]"
                       >
                         发券
                       </button>
                       <button
                         type="button"
-                        onClick={() => {
+                        onClick={hintClick("members.row-points", () => {
                           setEditMember(m);
                           setPointsDelta(0);
                           setModal("points");
-                        }}
+                        })}
                         className="rounded border px-2 py-0.5 text-xs"
                       >
                         积分
                       </button>
                       <button
                         type="button"
-                        onClick={() => {
+                        onClick={hintClick("members.row-balance", () => {
                           setEditMember(m);
                           setBalanceDelta(0);
                           setModal("balance");
-                        }}
+                        })}
                         className="rounded border px-2 py-0.5 text-xs"
                       >
                         储值
                       </button>
                       <button
                         type="button"
-                        onClick={() => {
+                        onClick={hintClick("members.row-history", () => {
                           setEditMember(m);
                           setModal("history");
                           void loadMemberHistory(m);
-                        }}
+                        })}
                         className="rounded border border-gray-800 px-2 py-0.5 text-xs text-gray-800"
                       >
                         流水
@@ -678,7 +685,7 @@ export default function MembersPage() {
               <button type="button" onClick={() => setModal(null)} className="rounded-lg border px-3 py-2 text-sm">
                 取消
               </button>
-              <button type="submit" className="rounded-lg bg-indigo-600 px-3 py-2 text-sm text-white">
+              <button type="submit" className="rounded-lg bg-[#ff6b00] px-3 py-2 text-sm text-white">
                 保存
               </button>
             </div>
@@ -718,7 +725,7 @@ export default function MembersPage() {
               <button
                 type="button"
                 onClick={() => void saveMemberTagAssignments()}
-                className="rounded-lg bg-indigo-600 px-3 py-2 text-sm text-white"
+                className="rounded-lg bg-[#ff6b00] px-3 py-2 text-sm text-white"
               >
                 保存
               </button>
@@ -750,7 +757,7 @@ export default function MembersPage() {
               <button
                 type="button"
                 onClick={() => void issueCoupon()}
-                className="rounded-lg bg-indigo-600 px-3 py-2 text-sm text-white"
+                className="rounded-lg bg-[#ff6b00] px-3 py-2 text-sm text-white"
               >
                 确认发放
               </button>
@@ -778,7 +785,7 @@ export default function MembersPage() {
               <button
                 type="button"
                 onClick={() => void applyPoints()}
-                className="rounded-lg bg-indigo-600 px-3 py-2 text-sm text-white"
+                className="rounded-lg bg-[#ff6b00] px-3 py-2 text-sm text-white"
               >
                 确认
               </button>
@@ -808,7 +815,7 @@ export default function MembersPage() {
               <button
                 type="button"
                 onClick={() => void applyBalance()}
-                className="rounded-lg bg-indigo-600 px-3 py-2 text-sm text-white"
+                className="rounded-lg bg-[#ff6b00] px-3 py-2 text-sm text-white"
               >
                 确认
               </button>
@@ -889,7 +896,7 @@ export default function MembersPage() {
               <button
                 type="button"
                 onClick={() => void createInvite()}
-                className="rounded-lg bg-indigo-600 px-3 py-2 text-sm text-white"
+                className="rounded-lg bg-[#ff6b00] px-3 py-2 text-sm text-white"
               >
                 保存邀请码
               </button>

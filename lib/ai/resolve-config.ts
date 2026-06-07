@@ -30,6 +30,35 @@ async function loadProvider(pool: Pool, id: string | null): Promise<AiProviderRo
   return mapProvider(r.rows[0] as Record<string, unknown>);
 }
 
+async function resolvePrimaryIds(
+  pool: Pool,
+  merchantId: string | null,
+  global: AiGlobalConfigRow
+): Promise<{ ocrId: string | null; llmId: string | null; ttsId: string | null }> {
+  let ocrId = global.ocr_provider_id;
+  let llmId = global.llm_provider_id;
+  let ttsId = global.tts_provider_id;
+
+  if (global.config_mode === "merchant" && merchantId) {
+    const mc = await pool.query(
+      `SELECT ocr_provider_id, llm_provider_id, tts_provider_id FROM merchant_ai_config WHERE merchant_id = $1::uuid`,
+      [merchantId]
+    );
+    if (mc.rows[0]) {
+      const row = mc.rows[0] as {
+        ocr_provider_id?: string;
+        llm_provider_id?: string;
+        tts_provider_id?: string;
+      };
+      if (row.ocr_provider_id) ocrId = String(row.ocr_provider_id);
+      if (row.llm_provider_id) llmId = String(row.llm_provider_id);
+      if (row.tts_provider_id) ttsId = String(row.tts_provider_id);
+    }
+  }
+
+  return { ocrId, llmId, ttsId };
+}
+
 export async function getGlobalConfig(pool: Pool): Promise<AiGlobalConfigRow | null> {
   const r = await pool.query(`SELECT * FROM ai_global_config WHERE id = 1`);
   if (!r.rows[0]) return null;
@@ -38,40 +67,46 @@ export async function getGlobalConfig(pool: Pool): Promise<AiGlobalConfigRow | n
     id: 1,
     ocr_provider_id: row.ocr_provider_id ? String(row.ocr_provider_id) : null,
     llm_provider_id: row.llm_provider_id ? String(row.llm_provider_id) : null,
+    tts_provider_id: row.tts_provider_id ? String(row.tts_provider_id) : null,
     config_mode: (row.config_mode as AiGlobalConfigRow["config_mode"]) ?? "platform",
     merchant_allowed_ocr_ids: (row.merchant_allowed_ocr_ids as string[]) ?? [],
     merchant_allowed_llm_ids: (row.merchant_allowed_llm_ids as string[]) ?? [],
+    merchant_allowed_tts_ids: (row.merchant_allowed_tts_ids as string[]) ?? [],
+    auto_failover_enabled: row.auto_failover_enabled === true,
   };
+}
+
+export async function resolveEffectiveTts(pool: Pool, merchantId: string | null): Promise<AiProviderRow | null> {
+  const global = await getGlobalConfig(pool);
+  if (!global) return null;
+  const { ttsId } = await resolvePrimaryIds(pool, merchantId, global);
+  if (!ttsId) return null;
+  const tts = await loadProvider(pool, ttsId);
+  if (!tts || tts.provider_type !== "tts") return null;
+  return tts;
 }
 
 export async function resolveEffectiveEngines(pool: Pool, merchantId: string | null): Promise<EffectiveAiEngines> {
   const global = await getGlobalConfig(pool);
   if (!global) throw new Error("AI 全局配置未初始化，请执行 merchant-ai-migration.sql");
 
-  let ocrId = global.ocr_provider_id;
-  let llmId = global.llm_provider_id;
-
-  if (global.config_mode === "merchant" && merchantId) {
-    const mc = await pool.query(
-      `SELECT ocr_provider_id, llm_provider_id FROM merchant_ai_config WHERE merchant_id = $1::uuid`,
-      [merchantId]
-    );
-    if (mc.rows[0]) {
-      const row = mc.rows[0] as { ocr_provider_id?: string; llm_provider_id?: string };
-      if (row.ocr_provider_id) ocrId = String(row.ocr_provider_id);
-      if (row.llm_provider_id) llmId = String(row.llm_provider_id);
-    }
-  }
+  const { ocrId, llmId, ttsId } = await resolvePrimaryIds(pool, merchantId, global);
 
   const ocr = await loadProvider(pool, ocrId);
   const llm = await loadProvider(pool, llmId);
   if (!ocr || ocr.provider_type !== "ocr") throw new Error("未配置可用的 OCR 引擎");
   if (!llm || llm.provider_type !== "llm") throw new Error("未配置可用的结构化 LLM 引擎");
 
-  return { ocr, llm, configMode: global.config_mode };
+  let tts: AiProviderRow | null = null;
+  if (ttsId) {
+    const row = await loadProvider(pool, ttsId);
+    if (row && row.provider_type === "tts") tts = row;
+  }
+
+  return { ocr, llm, tts, configMode: global.config_mode };
 }
 
-export async function listProviders(pool: Pool, type?: "ocr" | "llm", enabledOnly = false) {
+export async function listProviders(pool: Pool, type?: "ocr" | "llm" | "tts", enabledOnly = false) {
   const clauses: string[] = [];
   const vals: unknown[] = [];
   if (type) {

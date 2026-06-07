@@ -6,7 +6,9 @@ import { useCurrentStore } from "@/hooks/useCurrentStore";
 import { groupInventoryByProductCode } from "@/lib/product-code-aggregate";
 import { exportWorkbook } from "@/lib/excel-export";
 import { useVoiceilaToast } from "@/components/VoiceilaToast";
+import { MerchantPageHeader } from "@/components/merchant/MerchantPageHeader";
 import { ProductImageViewer } from "@/components/product/ProductImageViewer";
+import { useUiHint } from "@/lib/merchant/use-ui-hint";
 
 type ProductType = { id: string; name: string };
 
@@ -77,6 +79,7 @@ export default function InventoryPage() {
   const supabase = useMemo(() => createAppDbClient(), []);
   const { toast } = useVoiceilaToast();
   const { storeId } = useCurrentStore();
+  const { hintFocus, hintClick } = useUiHint();
   const [types, setTypes] = useState<ProductType[]>([]);
   const [typeFilter, setTypeFilter] = useState("");
   const [nameSearch, setNameSearch] = useState("");
@@ -158,9 +161,9 @@ export default function InventoryPage() {
       countQ = countQ.eq("product_type_id", typeFilter);
     }
     if (term) {
-      const pattern = `%${term}%`;
-      q = q.ilike("style", pattern);
-      countQ = countQ.ilike("style", pattern);
+      const pattern = `%${term.replace(/[%_\\]/g, "")}%`;
+      q = q.orIlike(["style", "product_code", "barcode"], pattern);
+      countQ = countQ.orIlike(["style", "product_code", "barcode"], pattern);
     }
     if (dateFrom) {
       const t = new Date(dateFrom).toISOString();
@@ -206,17 +209,23 @@ export default function InventoryPage() {
       body.append("storeId", storeId);
       body.append("source", "inventory");
       const res = await fetch("/api/ocr-tag", { method: "POST", body });
-      const j = (await res.json()) as { ok?: boolean; data?: { sku?: string; barcode?: string }; error?: string };
+      const j = (await res.json()) as {
+        ok?: boolean;
+        data?: { sku?: string; name?: string; barcode?: string };
+        error?: string;
+      };
       if (!j.ok || !j.data) {
         toast(j.error ?? "识图失败", "error");
         return;
       }
-      const term = String(j.data.barcode ?? j.data.sku ?? "").trim();
+      const d = j.data;
+      const term = String(d.sku ?? d.name ?? d.barcode ?? "").trim();
       if (!term) {
-        toast("未识别到条码或货号", "error");
+        toast("未识别到货号、品名或条码", "error");
         return;
       }
       setNameSearch(term);
+      setPage(0);
       toast(`已填入检索：${term}`, "success");
     } finally {
       setInvOcrLoading(false);
@@ -570,28 +579,29 @@ export default function InventoryPage() {
   }
 
   return (
-    <div className="space-y-4">
-      <header className="flex flex-col gap-2 md:flex-row md:items-center md:justify-between">
-        <div>
-          <h2 className="text-2xl font-bold text-gray-800">库存管理</h2>
-          <div className="mt-2 flex gap-2">
+    <div className="merchant-page">
+      <MerchantPageHeader
+        title="库存管理"
+        subtitle="库存查询、编辑、盘点与条码打印"
+        actions={
+          <div className="merchant-tabs">
             <button
               type="button"
               onClick={() => setInvTab("list")}
-              className={`rounded-lg px-3 py-1.5 text-sm ${invTab === "list" ? "bg-indigo-600 text-white" : "border border-gray-200"}`}
+              className={`merchant-tab ${invTab === "list" ? "merchant-tab--active" : ""}`}
             >
               库存列表
             </button>
             <button
               type="button"
-              onClick={() => setInvTab("take")}
-              className={`rounded-lg px-3 py-1.5 text-sm ${invTab === "take" ? "bg-indigo-600 text-white" : "border border-gray-200"}`}
+              onClick={hintClick("inventory.stocktake", () => setInvTab("take"))}
+              className={`merchant-tab ${invTab === "take" ? "merchant-tab--active" : ""}`}
             >
               盘点单
             </button>
           </div>
-        </div>
-      </header>
+        }
+      />
 
       {invTab === "take" ? (
         <section className="space-y-4 rounded-xl border border-gray-200 p-4">
@@ -607,7 +617,7 @@ export default function InventoryPage() {
               type="button"
               disabled={takeBusy}
               onClick={() => void createStockTakeOrder()}
-              className="rounded-lg bg-indigo-600 px-4 py-2 text-sm text-white disabled:opacity-50"
+              className="rounded-lg bg-[#ff6b00] px-4 py-2 text-sm text-white disabled:opacity-50"
             >
               生成盘点单（含当前门店全部 SKU）
             </button>
@@ -621,7 +631,7 @@ export default function InventoryPage() {
                     <button
                       type="button"
                       onClick={() => void openTakeOrder(o.id)}
-                      className={`w-full rounded-lg border px-2 py-1.5 text-left ${activeTakeId === o.id ? "border-indigo-400 bg-indigo-50" : "border-gray-100"}`}
+                      className={`w-full rounded-lg border px-2 py-1.5 text-left ${activeTakeId === o.id ? "border-orange-400 bg-[#fff3eb]" : "border-gray-100"}`}
                     >
                       {(o.title || "未命名") + ` · ${o.status}`}{" "}
                       <span className="text-xs text-gray-500">{new Date(o.created_at).toLocaleString("zh-CN")}</span>
@@ -695,7 +705,7 @@ export default function InventoryPage() {
                             }}
                           />
                         </td>
-                        <td className={`p-2 ${d !== 0 ? "font-medium text-indigo-700" : ""}`}>{d}</td>
+                        <td className={`p-2 ${d !== 0 ? "font-medium text-[#ff6b00]" : ""}`}>{d}</td>
                       </tr>
                     );
                   })}
@@ -728,6 +738,7 @@ export default function InventoryPage() {
           <input
             value={nameSearch}
             onChange={(e) => setNameSearch(e.target.value)}
+            onFocus={hintFocus("inventory.search")}
             className="mt-1 block w-full rounded-lg border border-gray-300 px-2 py-1.5 text-sm md:w-44"
             placeholder="模糊搜索"
           />
@@ -754,13 +765,13 @@ export default function InventoryPage() {
           <button
             type="button"
             onClick={() => setListFilterMode("all")}
-            className={`rounded px-3 py-1.5 text-sm ${listFilterMode === "all" ? "bg-indigo-600 text-white" : "text-gray-700"}`}
+            className={`rounded px-3 py-1.5 text-sm ${listFilterMode === "all" ? "bg-[#ff6b00] text-white" : "text-gray-700"}`}
           >
             全部 SKU
           </button>
           <button
             type="button"
-            onClick={() => setListFilterMode("slow")}
+            onClick={hintClick("inventory.slow-filter", () => setListFilterMode("slow"))}
             className={`rounded px-3 py-1.5 text-sm ${listFilterMode === "slow" ? "bg-amber-600 text-white" : "text-gray-700"}`}
             title="有库存且超过90天无销售，或从未销售"
           >
@@ -790,11 +801,11 @@ export default function InventoryPage() {
         </div>
         <button
           type="button"
-          onClick={() => {
+          onClick={hintClick("inventory.query", () => {
             setPage(0);
             void loadRows();
-          }}
-          className="rounded-lg bg-indigo-600 px-4 py-2 text-sm text-white"
+          })}
+          className="rounded-lg bg-[#ff6b00] px-4 py-2 text-sm text-white"
         >
           查询
         </button>
@@ -804,8 +815,8 @@ export default function InventoryPage() {
         <button
           type="button"
           disabled={invOcrLoading}
-          onClick={() => invOcrRef.current?.click()}
-          className="rounded-lg border border-indigo-200 bg-indigo-50 px-4 py-2 text-sm text-indigo-800 disabled:opacity-50"
+          onClick={hintClick("inventory.tag-ocr", () => invOcrRef.current?.click())}
+          className="rounded-lg border border-orange-200 bg-[#fff3eb] px-4 py-2 text-sm text-orange-800 disabled:opacity-50"
         >
           {invOcrLoading ? "识图中…" : "吊牌识图检索"}
         </button>
@@ -886,7 +897,7 @@ export default function InventoryPage() {
                             return next;
                           })
                         }
-                        className="rounded border border-indigo-200 bg-indigo-50 px-2 py-0.5 text-xs text-indigo-800"
+                        className="rounded border border-orange-200 bg-[#fff3eb] px-2 py-0.5 text-xs text-orange-800"
                       >
                         {expanded ? "收起规格" : "展开规格"}
                       </button>
@@ -950,7 +961,7 @@ export default function InventoryPage() {
                               setCountActual(r.current_stock);
                               setModal({ mode: "stocktake", row: r });
                             }}
-                            className="rounded border border-indigo-200 bg-indigo-50 px-2 py-0.5 text-xs text-indigo-700"
+                            className="rounded border border-orange-200 bg-[#fff3eb] px-2 py-0.5 text-xs text-[#ff6b00]"
                           >
                             盘点
                           </button>
@@ -1019,7 +1030,7 @@ export default function InventoryPage() {
               <button
                 type="button"
                 onClick={() => void saveAdjustment()}
-                className="rounded-lg bg-indigo-600 px-3 py-2 text-sm text-white"
+                className="rounded-lg bg-[#ff6b00] px-3 py-2 text-sm text-white"
               >
                 保存
               </button>
@@ -1151,7 +1162,7 @@ export default function InventoryPage() {
               <button
                 type="button"
                 onClick={() => void saveMemberSalePrice()}
-                className="rounded-lg bg-indigo-600 px-3 py-2 text-sm text-white"
+                className="rounded-lg bg-[#ff6b00] px-3 py-2 text-sm text-white"
               >
                 保存
               </button>

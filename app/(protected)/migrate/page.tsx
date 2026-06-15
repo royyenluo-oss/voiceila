@@ -36,6 +36,7 @@ import {
   precheckOrderDuplicates,
 } from "@/lib/migrate-precheck";
 import { MerchantPageHeader } from "@/components/merchant/MerchantPageHeader";
+import { MerchantMobilePcHint } from "@/components/merchant/MerchantMobilePcHint";
 
 type MainTab = "ocr" | "excel";
 type DataKind = "inventory" | "order" | "member";
@@ -281,6 +282,8 @@ export default function MigratePage() {
   return (
     <div className="merchant-page" onPaste={mainTab === "ocr" ? onPasteImages : undefined}>
       <MerchantPageHeader title="一键搬家" subtitle="OCR 或 Excel 批量导入库存、订单、会员数据" />
+
+      <MerchantMobilePcHint feature="一键搬家" />
 
       <div className="merchant-filter-bar">
         <label className="text-xs text-gray-600">

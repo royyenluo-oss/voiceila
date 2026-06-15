@@ -24,6 +24,15 @@
 .DS_Store
 *.pem
 
+# WeChat Pay merchant certificates (keep README + .gitkeep only)
+/certs/wechat/platform/*
+!/certs/wechat/platform/.gitkeep
+/certs/wechat/store/*
+!/certs/wechat/store/.gitkeep
+/certs/wechat/stores/**
+!/certs/wechat/stores/.gitkeep
+!/certs/wechat/README.md
+
 # debug
 npm-debug.log*
 yarn-debug.log*

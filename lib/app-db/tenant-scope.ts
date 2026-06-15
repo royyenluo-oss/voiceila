@@ -51,7 +51,6 @@ const STORE_ID_TABLES = new Set([
   "product_size_options",
   "sales_drafts",
   "stock_take_orders",
-  "stock_take_lines",
   "member_tags",
   "inventory_batches",
   "import_logs",
@@ -215,6 +214,63 @@ async function assertMemberTagAssignmentScope(
   }
 }
 
+async function assertStockTakeLineScope(
+  pool: Pool,
+  req: DbRequest,
+  storeIds: string[]
+): Promise<void> {
+  if (storeIds.length === 0) throw new Error("当前账号无门店");
+
+  const assertOrderInStore = async (orderId: unknown) => {
+    if (!orderId) throw new Error("缺少 take_order_id");
+    const r = await pool.query<{ store_id: string }>(
+      `SELECT store_id FROM stock_take_orders WHERE id = $1::uuid`,
+      [orderId]
+    );
+    if (!r.rows[0]) throw new Error("盘点单不存在");
+    assertUuidInSet(r.rows[0].store_id, storeIds, "门店");
+  };
+
+  if (req.insertRows?.length) {
+    for (const row of req.insertRows) {
+      await assertOrderInStore(row.take_order_id);
+      if (row.inventory_item_id) {
+        const inv = await pool.query<{ store_id: string }>(
+          `SELECT store_id FROM inventory_items WHERE id = $1::uuid`,
+          [row.inventory_item_id]
+        );
+        if (!inv.rows[0]) throw new Error("库存 SKU 不存在");
+        assertUuidInSet(inv.rows[0].store_id, storeIds, "门店");
+      }
+    }
+    return;
+  }
+
+  const takeOrderId = filterEqValue(req.filters, "take_order_id");
+  if (takeOrderId) {
+    await assertOrderInStore(takeOrderId);
+    return;
+  }
+
+  const lineId = filterEqValue(req.filters, "id");
+  if (lineId) {
+    const r = await pool.query<{ store_id: string }>(
+      `SELECT o.store_id
+       FROM stock_take_lines l
+       JOIN stock_take_orders o ON o.id = l.take_order_id
+       WHERE l.id = $1::uuid`,
+      [lineId]
+    );
+    if (!r.rows[0]) throw new Error("盘点行不存在");
+    assertUuidInSet(r.rows[0].store_id, storeIds, "门店");
+    return;
+  }
+
+  if (req.operation === "select" || req.operation === "delete" || req.operation === "update") {
+    throw new Error("缺少盘点单访问范围");
+  }
+}
+
 function applyStoreScopedRequest(req: DbRequest, tenant: TenantContext): DbRequest {
   const filters = [...req.filters];
   validateStoreFilters(filters, tenant.storeIds);
@@ -321,6 +377,11 @@ export async function enforceTenantScope(pool: Pool, userId: string, req: DbRequ
 
   if (req.table === "member_tag_assignments") {
     await assertMemberTagAssignmentScope(pool, req, tenant.storeIds);
+    return req;
+  }
+
+  if (req.table === "stock_take_lines") {
+    await assertStockTakeLineScope(pool, req, tenant.storeIds);
     return req;
   }
 

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { useCurrentStore } from "@/hooks/useCurrentStore";
 import { exportWorkbook } from "@/lib/excel-export";
 import { MerchantPageHeader } from "@/components/merchant/MerchantPageHeader";
+import { MerchantMobilePcHint } from "@/components/merchant/MerchantMobilePcHint";
 import { useVoiceilaToast } from "@/components/VoiceilaToast";
 import { useUiHint } from "@/lib/merchant/use-ui-hint";
 
@@ -175,6 +176,8 @@ export default function AnalyticsPage() {
           </>
         }
       />
+
+      <MerchantMobilePcHint feature="数据统计" />
 
       <div className={loading ? "pointer-events-none opacity-60" : undefined}>
       <div className="merchant-stat-grid">

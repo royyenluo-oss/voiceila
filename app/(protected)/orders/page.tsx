@@ -4,7 +4,8 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { createAppDbClient } from "@/lib/app-db/client";
 import { useCurrentStore } from "@/hooks/useCurrentStore";
 import { groupOrderLinesByProductCode } from "@/lib/product-code-aggregate";
-import { exportWorkbook } from "@/lib/excel-export";
+import { exportExcelClient } from "@/lib/merchant/export-excel-client";
+import { buildOrderDetailReceiptText, copyTextToClipboard } from "@/lib/sales/receipt-text";
 import { MerchantPageHeader } from "@/components/merchant/MerchantPageHeader";
 import { useVoiceilaToast } from "@/components/VoiceilaToast";
 import { useUiHint } from "@/lib/merchant/use-ui-hint";
@@ -56,7 +57,7 @@ function statusBadge(row: OrderRow, refundTotal: number) {
 export default function OrdersPage() {
   const supabase = useMemo(() => createAppDbClient(), []);
   const { toast } = useVoiceilaToast();
-  const { storeId } = useCurrentStore();
+  const { storeId, storeName } = useCurrentStore();
   const { hintFocus, hintClick } = useUiHint();
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
@@ -212,6 +213,63 @@ export default function OrdersPage() {
     }, 300);
   }
 
+  async function copyReceiptFromDetail() {
+    if (!detail) return;
+    const text = buildOrderDetailReceiptText({
+      orderNo: detail.order.order_no,
+      storeName: storeName ?? "门店",
+      createdAt: new Date(detail.order.created_at).toLocaleString(),
+      staff: detail.order.sales_staff,
+      totalAmount: detail.order.total_amount,
+      paidCash: detail.order.paid_cash,
+      paidAlipay: detail.order.paid_alipay,
+      paidWechat: detail.order.paid_wechat,
+      paidCard: detail.order.paid_card,
+      pointsDeduct: detail.order.points_deduct_amount,
+      couponDiscount: detail.order.coupon_discount,
+      lines: detail.lines.map((l) => ({
+        style: l.style,
+        productCode: l.product_code,
+        color: l.color,
+        size: l.size,
+        quantity: l.quantity,
+        unitPrice: Number(l.unit_price),
+        lineTotal: Number(l.line_total),
+      })),
+    });
+    const ok = await copyTextToClipboard(text);
+    toast(ok ? "小票已复制" : "复制失败", ok ? "success" : "error");
+  }
+
+  async function copyReceiptForOrder(o: OrderRow) {
+    const { data: lines } = await supabase.from("sales_order_items").select("*").eq("order_id", o.id);
+    const list = (lines as LineRow[]) ?? [];
+    const text = buildOrderDetailReceiptText({
+      orderNo: o.order_no,
+      storeName: storeName ?? "门店",
+      createdAt: new Date(o.created_at).toLocaleString(),
+      staff: o.sales_staff,
+      totalAmount: o.total_amount,
+      paidCash: o.paid_cash,
+      paidAlipay: o.paid_alipay,
+      paidWechat: o.paid_wechat,
+      paidCard: o.paid_card,
+      pointsDeduct: o.points_deduct_amount,
+      couponDiscount: o.coupon_discount,
+      lines: list.map((l) => ({
+        style: l.style,
+        productCode: l.product_code,
+        color: l.color,
+        size: l.size,
+        quantity: l.quantity,
+        unitPrice: Number(l.unit_price),
+        lineTotal: Number(l.line_total),
+      })),
+    });
+    const ok = await copyTextToClipboard(text);
+    toast(ok ? "小票已复制" : "复制失败", ok ? "success" : "error");
+  }
+
   async function exportList() {
     const rows = orders.map((o) => {
       const rt = refundMap[o.id] ?? 0;
@@ -225,15 +283,15 @@ export default function OrdersPage() {
         时间: o.created_at,
       };
     });
-    exportWorkbook(`历史开单_${Date.now()}`, [{ name: "订单", rows }]);
+    await exportExcelClient(`历史开单_${Date.now()}`, [{ name: "订单", rows }], (msg) => toast(msg, "info"));
     toast("已导出", "success");
   }
 
   return (
-    <div className="merchant-page">
+    <div className="merchant-page merchant-page--h5">
       <MerchantPageHeader title="历史开单" subtitle="查询、作废、退货与导出历史销售订单" />
 
-      <section className="merchant-filter-bar">
+      <section className="merchant-filter-bar mx-3 md:mx-0">
         <input
           type="date"
           value={dateFrom}
@@ -304,12 +362,19 @@ export default function OrdersPage() {
                       </button>
                       <button
                         type="button"
+                        onClick={() => void copyReceiptForOrder(o)}
+                        className="merchant-btn-ghost md:hidden"
+                      >
+                        复制小票
+                      </button>
+                      <button
+                        type="button"
                         onClick={async () => {
                           await openDetail(o);
                           setPrintOpen(true);
                           window.setTimeout(() => window.print(), 200);
                         }}
-                        className="merchant-btn-ghost"
+                        className="merchant-btn-ghost hidden md:inline-flex"
                       >
                         打印
                       </button>
@@ -489,7 +554,10 @@ export default function OrdersPage() {
               <button type="button" onClick={() => setDetail(null)} className="merchant-btn-outline">
                 关闭
               </button>
-              <button type="button" onClick={printReceipt} className="merchant-btn-primary">
+              <button type="button" onClick={() => void copyReceiptFromDetail()} className="merchant-btn-primary md:hidden">
+                复制小票
+              </button>
+              <button type="button" onClick={printReceipt} className="merchant-btn-primary hidden md:inline-flex">
                 打印小票
               </button>
             </div>

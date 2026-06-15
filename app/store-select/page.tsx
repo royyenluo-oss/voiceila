@@ -5,6 +5,8 @@ import { useRouter } from "next/navigation";
 import { createAppDbClient } from "@/lib/app-db/client";
 import { setCurrentStoreCookie } from "@/lib/store-session";
 import { getOwnerUserId } from "@/lib/owner-session";
+import { MerchantAuthHeader } from "@/components/layout/MerchantAuthHeader";
+import "@/components/merchant/merchant-theme.css";
 
 type Store = {
   id: string;
@@ -92,10 +94,11 @@ export default function StoreSelectPage() {
   }
 
   return (
-    <main className="min-h-screen bg-gradient-to-br from-pink-50 to-indigo-50 p-6">
-      <section className="mx-auto mt-12 max-w-xl rounded-2xl bg-white p-6 shadow-lg">
-        <p className="text-center text-xs font-medium text-indigo-600">Voiceila进销存</p>
-        <h1 className="mt-2 text-2xl font-bold text-gray-800">选择门店</h1>
+    <main className="merchant-shell min-h-screen bg-gradient-to-br from-pink-50 to-indigo-50 px-4 py-6">
+      <div className="mx-auto max-w-xl">
+        <MerchantAuthHeader title="选择门店" backHref="/login" backLabel="退出" />
+      <section className="rounded-2xl bg-white p-6 shadow-lg">
+        <h1 className="text-2xl font-bold text-gray-800">选择门店</h1>
         <p className="mt-1 text-sm text-gray-500">登录后请选择要进入的门店工作台。</p>
 
         {loading ? <p className="mt-6 text-sm text-gray-500">加载门店中...</p> : null}
@@ -119,6 +122,7 @@ export default function StoreSelectPage() {
           </div>
         ) : null}
       </section>
+      </div>
     </main>
   );
 }

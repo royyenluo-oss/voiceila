@@ -1,6 +1,8 @@
 /* Voicela 商户端 — 全局橙色主题（对齐 Figma 设计稿） */
 
 .merchant-shell {
+  --merchant-bottom-nav-h: calc(4.5rem + env(safe-area-inset-bottom, 0px));
+  --merchant-mobile-topbar-h: 3rem;
   --m-accent: #ff6b00;
   --m-accent-hover: #e85f00;
   --m-accent-soft: #fff3eb;
@@ -82,7 +84,7 @@
     background: var(--m-bg);
     padding: 0;
     box-shadow: none;
-    min-height: calc(100vh - 4.5rem - env(safe-area-inset-bottom, 0));
+    min-height: calc(100vh - var(--merchant-bottom-nav-h));
   }
 
   .merchant-page--h5 .merchant-page__header {
@@ -191,12 +193,21 @@
 }
 
 .merchant-topbar {
-  display: flex;
   align-items: center;
   justify-content: flex-end;
   gap: 0.5rem;
   min-height: 2.5rem;
   margin-bottom: 0.75rem;
+}
+
+.merchant-topbar--desktop {
+  display: none;
+}
+
+@media (min-width: 768px) {
+  .merchant-topbar--desktop {
+    display: flex;
+  }
 }
 
 .merchant-topbar__right {
@@ -215,11 +226,18 @@
 @media (max-width: 767px) {
   .merchant-topbar--mobile-only {
     display: flex;
+    position: sticky;
+    top: 0;
+    z-index: 30;
     justify-content: space-between;
     align-items: center;
-    padding: 0.65rem 0;
+    gap: 0.5rem;
+    min-height: var(--merchant-mobile-topbar-h);
+    padding: 0.5rem 0.75rem;
+    margin-bottom: 0;
     border-bottom: 1px solid var(--m-border);
-    margin-bottom: 0.5rem;
+    background: rgba(255, 248, 245, 0.96);
+    backdrop-filter: blur(10px);
   }
 
   .merchant-topbar__brand-mobile {
@@ -620,6 +638,14 @@
   display: none;
 }
 
+.merchant-barcode-camera {
+  max-height: 7rem;
+  width: 100%;
+  max-width: 20rem;
+  border-radius: var(--m-radius, 12px);
+  border: 1px solid var(--m-border, #e5e7eb);
+}
+
 @media (min-width: 768px) {
   .merchant-desktop-only {
     display: block;
@@ -830,7 +856,71 @@
 }
 
 .merchant-shell--mobile-nav {
-  padding-bottom: calc(4.5rem + env(safe-area-inset-bottom, 0));
+  padding-bottom: var(--merchant-bottom-nav-h);
+}
+
+.merchant-fixed-above-nav {
+  bottom: var(--merchant-bottom-nav-h);
+}
+
+.merchant-mobile-pc-hint {
+  margin: 0 0.75rem 0.5rem;
+  padding: 0.55rem 0.75rem;
+  border-radius: 10px;
+  border: 1px solid rgba(245, 158, 11, 0.35);
+  background: #fffbeb;
+  font-size: 0.75rem;
+  line-height: 1.45;
+  color: #92400e;
+}
+
+.merchant-auth-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  max-width: 42rem;
+  margin: 0 auto;
+  padding: 0.75rem 0;
+}
+
+.merchant-auth-header__brand {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.875rem;
+  font-weight: 800;
+  color: var(--m-text, #111827);
+  text-decoration: none;
+}
+
+.merchant-auth-header__title {
+  flex: 1;
+  margin: 0;
+  text-align: center;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: #6b7280;
+}
+
+.merchant-auth-header__back {
+  flex-shrink: 0;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: #ff6b00;
+  text-decoration: none;
+}
+
+.merchant-mobile-tabs .merchant-tab {
+  justify-content: center;
+  padding: 0.55rem 0.75rem;
+  font-size: 0.8125rem;
+}
+
+@media (min-width: 768px) {
+  .merchant-mobile-tabs {
+    display: none;
+  }
 }
 
 /* —— 更多菜单抽屉 —— */

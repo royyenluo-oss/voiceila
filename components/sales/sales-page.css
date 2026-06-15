@@ -267,6 +267,34 @@
   padding: 0.5rem 0.75rem 0;
 }
 
+.sales-page__more-backdrop {
+  display: none;
+}
+
+@media (max-width: 767px) {
+  .sales-page__more-backdrop {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 44;
+    border: none;
+    padding: 0;
+    background: rgba(15, 23, 42, 0.35);
+    cursor: pointer;
+  }
+
+  .sales-page__dropdown--mobile-sheet {
+    position: fixed;
+    left: 0.75rem;
+    right: 0.75rem;
+    bottom: calc(var(--merchant-bottom-nav-h, 4rem) + 0.5rem);
+    top: auto;
+    z-index: 45;
+    max-height: min(55vh, 22rem);
+    overflow-y: auto;
+  }
+}
+
 /* —— 面板 / 浮层 —— */
 .sales-page__panel {
   border: 1px solid var(--sales-border);
@@ -666,7 +694,7 @@
 
   .sales-page__toolbar {
     position: sticky;
-    top: 0;
+    top: var(--merchant-mobile-topbar-h, 3rem);
     z-index: 35;
     flex-direction: column;
     align-items: stretch;
@@ -701,6 +729,53 @@
   .sales-page__panel {
     margin-left: 0.75rem;
     margin-right: 0.75rem;
+  }
+
+  .sales-page {
+    padding-bottom: calc(var(--merchant-bottom-nav-h) + 4.25rem);
+  }
+
+  .sales-page__mobile-checkout {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: var(--merchant-bottom-nav-h);
+    z-index: 34;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding: 0.65rem 0.85rem;
+    border-top: 1px solid var(--sales-border, #e5e7eb);
+    background: rgba(255, 255, 255, 0.97);
+    backdrop-filter: blur(10px);
+  }
+
+  .sales-page__mobile-checkout-summary {
+    display: flex;
+    flex-direction: column;
+    gap: 0.1rem;
+    min-width: 0;
+  }
+
+  .sales-page__mobile-checkout-summary strong {
+    font-size: 1.05rem;
+    color: var(--sales-accent, #ff6b00);
+  }
+
+  .sales-page__mobile-checkout-btn {
+    flex-shrink: 0;
+    border: none;
+    border-radius: 12px;
+    background: var(--sales-accent, #ff6b00);
+    color: #fff;
+    font-size: 0.9375rem;
+    font-weight: 700;
+    padding: 0.65rem 1.1rem;
+  }
+
+  .sales-page__mobile-checkout-btn:disabled {
+    opacity: 0.45;
   }
 }
 

@@ -3,6 +3,7 @@ import { sessionCookieOptions } from "@/lib/auth/cookie-options";
 import { guardSmsRelatedApi } from "@/lib/auth/sms-api-guard";
 import { isMagicPhoneMatch } from "@/lib/auth/magic-login";
 import { isValidCnMobile, normalizePhone } from "@/lib/auth/phone-utils";
+import { isValidSmsCode } from "@/lib/auth/sms-code";
 import { checkSmsVerifyAllowed, verifySmsCode } from "@/lib/auth/sms-memory";
 import { getPool } from "@/lib/db/pool";
 import { ensurePhoneAccountUserId, syncWechatUsersForPhoneLogin } from "@/lib/auth/account-link";
@@ -31,8 +32,8 @@ export async function POST(req: NextRequest) {
   if (!isValidCnMobile(phone)) {
     return NextResponse.json({ message: "请输入正确的 11 位中国大陆手机号" }, { status: 400 });
   }
-  if (!/^\d{4,8}$/.test(code)) {
-    return NextResponse.json({ message: "请输入验证码" }, { status: 400 });
+  if (!isValidSmsCode(code)) {
+    return NextResponse.json({ message: "请输入 6 位验证码" }, { status: 400 });
   }
 
   const magicOk = isMagicPhoneMatch(phone, code);

@@ -3,6 +3,7 @@ import { getPool } from "@/lib/db/pool";
 import { getSessionUserId } from "@/lib/auth/session-user";
 import { jsonErr } from "@/lib/api/json-error";
 import { isValidCnMobile, normalizePhone } from "@/lib/auth/phone-utils";
+import { isValidSmsCode } from "@/lib/auth/sms-code";
 import { verifySmsCode } from "@/lib/auth/sms-memory";
 import { linkSessionUserToPhone } from "@/lib/auth/account-link";
 import { getBoundPhoneForUser } from "@/lib/auth/phone-binding";
@@ -27,7 +28,7 @@ export async function POST(req: NextRequest) {
   const phone = normalizePhone(String(body.phone ?? ""));
   const code = String(body.code ?? "").trim();
   if (!isValidCnMobile(phone)) return jsonErr("请输入正确的 11 位中国大陆手机号");
-  if (!/^\d{4,8}$/.test(code)) return jsonErr("请输入验证码");
+  if (!isValidSmsCode(code)) return jsonErr("请输入 6 位验证码");
 
   if (!verifySmsCode(phone, code)) {
     return jsonErr("验证码错误或已过期，请重新获取", 400);

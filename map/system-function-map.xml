@@ -10,9 +10,9 @@
 -->
 <system 
   name="Voicella进销存系统" 
-  version="V2.4" 
-  updateTime="2026-06-02" 
-  desc="商户端 Voiceila AI 助手(形象/语音/TTS/口语化页面引导)+百度音库音色配置；快照 V2.4">
+  version="V2.9" 
+  updateTime="2026-06-07" 
+  desc="修复盘点行写入缺少 store_id、开单刷新库存 toast、更多菜单 H5 底栏弹层；快照 V2.9">
 
   <!-- 全局版本变更日志（永久累加，不可删除） -->
   <changeLogs>
@@ -31,6 +31,11 @@
     <log version="V2.2" time="2026-06-02" content="1.权限：lib/auth/store-access + lib/app-db/tenant-scope + lib/store-scope 支持 owner + merchant_user_roles 店员可访问门店；2.历史开单：新增 POST /api/sales/void 与 lib/sales/void-order.ts，作废收拢服务端事务；3.快照 map/snapshots/V2.2-system-function-map.xml"/>
     <log version="V2.3" time="2026-06-02" content="1.超管会话：admin-session-token 改用 Web Crypto HMAC，Middleware 可运行于 Edge 无 crypto 警告；2.鉴权 API 全面 await 异步校验；3.npm run verify:admin-session + health-check 回归；4.快照 map/snapshots/V2.3-system-function-map.xml"/>
     <log version="V2.4" time="2026-06-02" content="1.AI助手：商户端左下角 SVG 形象(微笑/说话/聆听/眨眼/开心)；左上角语音开关；对话窗(历史/快捷问题/关键词返回门店真实数据)；2.语音合成：百度 TTS 模板(baidu_tts)+音库(基础/精品/臻品/大模型)与发音人 per 下拉；extra_config.assistant_scripts 可编辑欢迎语/菜单/控件话术；POST /api/tts/synthesize；3.交互：进入问候一次；菜单直接点击口语简介、悬停后点击详细引导；页面可点击控件 ui-hints 口语介绍(销售/会员/库存/入库/历史/统计等)；鼠标移助手随机招呼；切换功能打断播报；4.API：/api/ai/assistant/config|chat|tip；5.快照 map/snapshots/V2.4-system-function-map.xml"/>
+    <log version="V2.5" time="2026-06-07" content="1.移动端止血：layout-client md:hidden 顶栏(StoreSwitcher+MerchantAccountMenu sticky)；CSS变量 --merchant-bottom-nav-h/--merchant-mobile-topbar-h；2.入库：InboundAiPage fixed 底栏避让底栏导航(merchant-fixed-above-nav)；3.销售开单：H5 toolbar 显示门店名(sales-page__store-tag)；移动复制小票(lib/sales/receipt-text)；4.登录：微信内置浏览器隐藏扫码+提示；小程序 requirePhoneBind 跳 /bind-phone；5.历史开单：移动卡片复制小票替代打印；6.统计/搬家/设置移动 PC 引导(MerchantMobilePcHint)；7.store-select/bind-phone 统一 MerchantAuthHeader；8.快照 map/snapshots/V2.5-system-function-map.xml"/>
+    <log version="V2.6" time="2026-06-07" content="1.库存/会员移动卡片(InventoryMobileList/MemberMobileList)+merchant-page--h5；2.开单移动 fixed 结算条(sales-page__mobile-checkout)；3.历史开单 merchant-page--h5；4.底栏「更多」移动仅隐藏搬家(统计保留)；5.Excel 导出 lib/merchant/export-excel-client 按需加载+微信提示；6.识别日志悬浮钮移动隐藏；7.快照 map/snapshots/V2.6-system-function-map.xml"/>
+    <log version="V2.7" time="2026-06-07" content="1.短信验证码统一 6 位：lib/auth/sms-code(SMS_CODE_LENGTH/normalizeSmsCodeInput/isValidSmsCode)；2.登录/绑手机 maxLength=6+one-time-code，placeholder「6 位验证码」；3.phone-login/bind-phone API 校验改为 6 位；4.修复 OS 短信自动填充 8 位导致验证失败；5.快照 map/snapshots/V2.7-system-function-map.xml"/>
+    <log version="V2.8" time="2026-06-07" content="1.扫码统一 hooks/useBarcodeInput(开单+盘点)；2.盘点 H5：StocktakeMobileList 卡片+相机扫码+条码 API 匹配；3.开单 D1：移动「刷新库存」+并发失败自动同步购物车；4.性能：MerchantAiAssistant/InboundAiPage dynamic import，移动跳过 AI config 请求，入库 Excel 按需加载 xlsx；5.快照 map/snapshots/V2.8-system-function-map.xml"/>
+    <log version="V2.9" time="2026-06-07" content="1.修复 stock_take_lines 写入报「缺少 store_id」(tenant-scope 改按 take_order_id 校验)；2.开单「刷新库存」改用 toast 即时反馈；3.开单「更多」H5 改底栏弹层+遮罩；4.盘点相机未开单时提示；5.快照 map/snapshots/V2.9-system-function-map.xml"/>
   </changeLogs>
 
   <!-- 核心功能树：层级严格对应页面，Cursor自动维护增删改 -->
@@ -57,6 +62,8 @@
           <item>微信官方页扫码(新标签 qrconnect)</item>
           <item>扫码后主窗sync-session写Cookie+轮询进系统</item>
           <item>微信登录未绑手机跳转/bind-phone</item>
+          <item>微信内置浏览器(MicroMessenger)隐藏扫码仅短信</item>
+          <item>小程序 wx.login 未绑手机自动跳 /bind-phone</item>
           <item>绑定页短信验证码确认(wechat_users.bound_phone)</item>
           <item>小程序环境：wx.login + getPhoneNumber(预留WECHAT_MP_APP_ID/SECRET)</item>
           <item>未勾选协议红色提示</item>
@@ -85,9 +92,10 @@
       <!-- 顶部全局导航 -->
       <module name="顶部操作栏">
         <item name="当前角色">展示登录角色名称(商户侧)</item>
-        <item name="语音开关">MerchantVoiceToggle 开启/关闭 TTS 播报</item>
-        <item name="切换门店">StoreSwitcher仅展示账号授权门店</item>
-        <item name="退出登录">清除会话并返回官网 /</item>
+        <item name="语音开关">MerchantVoiceToggle 开启/关闭 TTS 播报(PC md:flex)</item>
+        <item name="切换门店">StoreSwitcher仅展示账号授权门店(PC顶栏+移动顶栏)</item>
+        <item name="退出登录">MerchantAccountMenu 清除会话并返回官网 /</item>
+        <item name="移动顶栏">md:hidden sticky 顶栏(门店切换+账号菜单)</item>
       </module>
 
       <!-- Voiceila AI 助手 -->
@@ -276,7 +284,8 @@
         </feature>
         <feature name="盘点">
           <item>创建盘点单</item>
-          <item>扫码累加实盘数</item>
+          <item>扫码累加实盘数(hooks/useBarcodeInput+相机)</item>
+          <item>H5 卡片列表 StocktakeMobileList</item>
           <item>完成盘点并调整差异</item>
         </feature>
         <feature name="库存详情">
@@ -456,14 +465,17 @@
     <explain name="短信服务">system_config 表 + sendTencentSms；DescribeSmsSignList 自动对齐签名；platform_audit_logs 与 platform_api_usage_logs 记录收发与费用统计。</explain>
     <explain name="系统设置">店主级配置；自主选配含 AI 与角色权限；数据均限当前门店上下文。</explain>
     <explain name="字典配置">动态入库字段与可选值池，入库自动学习。</explain>
-    <explain name="库存管理">当前门店 SKU；列表款号聚合；盘点/FIFO/会员价/导出。</explain>
-    <explain name="会员管理">当前门店会员全生命周期运营。</explain>
+    <explain name="库存管理">当前门店 SKU；PC 宽表 + H5 卡片(InventoryMobileList)；盘点/FIFO/会员价/导出。</explain>
+    <explain name="会员管理">当前门店会员；PC 宽表 + H5 卡片(MemberMobileList)；积分/储值/标签。</explain>
     <explain name="一键搬家">当前门店维度 OCR/Excel 迁移。</explain>
     <explain name="数据统计">当前门店报表与 AI 总结；销售按款号聚合。</explain>
     <explain name="DB租户隔离">POST /api/db/execute 经 lib/app-db/tenant-scope 校验；按表策略 owner/store/merchant 过滤；store 范围含 owner + 店员商户授权门店；创建/删除门店时刷新租户缓存。</explain>
     <explain name="生产部署">Ubuntu 4C8G：PostgreSQL 本机 + PM2 单进程 Next(3000) + Nginx HTTPS；OCR 使用云厂商 API，不跑 Paddle 本地服务。</explain>
     <explain name="SessionContext">商户 layout SessionProvider 单次拉取 /api/auth/session-context，SalesPage/MerchantProfileGate/设置页复用。</explain>
     <explain name="应用层安全加固">lib/auth：store-access(门店归属)、sms-code/randomSmsCode、rate-limit、sms-memory 验证锁定、cookie-options(Secure)、dev-login、allowed-host 生产 Origin 校验；API 层 global-config/providers 脱敏、member-register 限流与事务邀请码。</explain>
+    <explain name="移动端卡片列表">库存/会员/历史开单/盘点在 &lt;768px 使用 merchant-mobile-card；PC 保留宽表 merchant-desktop-only。</explain>
+    <explain name="统一条码扫码">hooks/useBarcodeInput 封装文本/扫码枪/BarcodeDetector 相机；开单 lookupByBarcode、盘点 scanTakeByCode 共用；统一错误文案 BARCODE_SCAN_ERRORS。</explain>
+    <explain name="移动端布局变量">--merchant-bottom-nav-h 与 --merchant-mobile-topbar-h 统一底栏与移动顶栏高度；页内 fixed 底栏使用 merchant-fixed-above-nav 避让底栏导航。</explain>
     <explain name="功能地图维护">每次功能/安全迭代：version+1、changeLogs 追加、functionTree/functionExplain 同步、npm run map:snapshot → map/snapshots/Vx.x-system-function-map.xml。</explain>
   </functionExplain>
 
@@ -496,7 +508,7 @@
       <script>scripts/deploy-production.sh</script>
       <config>ecosystem.config.cjs</config>
       <doc>DEPLOY-PRODUCTION.md</doc>
-      <snapshot>map/snapshots/V2.4-system-function-map.xml</snapshot>
+      <snapshot>map/snapshots/V2.9-system-function-map.xml</snapshot>
     </deploy>
   </extend>
 </system>

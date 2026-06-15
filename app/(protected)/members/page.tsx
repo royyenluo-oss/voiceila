@@ -3,7 +3,8 @@
 import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import { createAppDbClient } from "@/lib/app-db/client";
 import { useCurrentStore } from "@/hooks/useCurrentStore";
-import { exportWorkbook } from "@/lib/excel-export";
+import { exportExcelClient } from "@/lib/merchant/export-excel-client";
+import { MemberMobileList } from "@/components/members/MemberMobileList";
 import { MerchantPageHeader } from "@/components/merchant/MerchantPageHeader";
 import { useVoiceilaToast } from "@/components/VoiceilaToast";
 import { useUiHint } from "@/lib/merchant/use-ui-hint";
@@ -429,7 +430,7 @@ export default function MembersPage() {
   };
 
   return (
-    <div className="merchant-page">
+    <div className="merchant-page merchant-page--h5">
       <MerchantPageHeader
         title="会员管理"
         subtitle="会员档案、积分、储值与标签"
@@ -485,7 +486,7 @@ export default function MembersPage() {
           <button
             type="button"
             onClick={() =>
-              exportWorkbook(`会员_${Date.now()}`, [
+              void exportExcelClient(`会员_${Date.now()}`, [
                 {
                   name: "会员",
                   rows: rows.map((m) => ({
@@ -502,7 +503,7 @@ export default function MembersPage() {
                     注册时间: m.created_at,
                   })),
                 },
-              ])
+              ], (msg) => toast(msg, "info")).then(() => toast("已导出", "success"))
             }
             className="rounded-lg border border-gray-300 px-4 py-2 text-sm"
           >
@@ -512,7 +513,54 @@ export default function MembersPage() {
         }
       />
 
-      <div className="overflow-x-auto rounded-xl border border-gray-200">
+      <div className="mx-3 mb-2 flex flex-wrap items-center gap-2 md:hidden">
+        <button type="button" onClick={hintClick("members.add", openAdd)} className="merchant-btn-primary flex-1">
+          新增会员
+        </button>
+        <button
+          type="button"
+          disabled={page <= 0 || loading}
+          onClick={() => setPage((p) => Math.max(0, p - 1))}
+          className="merchant-btn-outline px-3 py-2 text-sm disabled:opacity-40"
+        >
+          上一页
+        </button>
+        <span className="text-xs text-gray-500">
+          {page + 1}/{Math.max(1, Math.ceil(totalCount / PAGE_SIZE))}
+        </span>
+        <button
+          type="button"
+          disabled={loading || (page + 1) * PAGE_SIZE >= totalCount}
+          onClick={() => setPage((p) => p + 1)}
+          className="merchant-btn-outline px-3 py-2 text-sm disabled:opacity-40"
+        >
+          下一页
+        </button>
+      </div>
+
+      <MemberMobileList
+        rows={rows}
+        tagNames={memberTagMap}
+        loading={loading}
+        onEdit={(m) => openEdit(m)}
+        onPoints={(m) => {
+          setEditMember(m);
+          setPointsDelta(0);
+          setModal("points");
+        }}
+        onBalance={(m) => {
+          setEditMember(m);
+          setBalanceDelta(0);
+          setModal("balance");
+        }}
+        onHistory={(m) => {
+          setEditMember(m);
+          setModal("history");
+          void loadMemberHistory(m);
+        }}
+      />
+
+      <div className="merchant-desktop-only overflow-x-auto rounded-xl border border-gray-200">
         <table className="min-w-[900px] w-full text-left text-sm">
           <thead className="border-b bg-gray-50 text-xs text-gray-600">
             <tr>

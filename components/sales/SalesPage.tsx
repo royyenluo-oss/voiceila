@@ -12,13 +12,18 @@ import { createAppDbClient } from "@/lib/app-db/client";
 import { useCurrentStore } from "@/hooks/useCurrentStore";
 import { groupSearchResultsByProductCode } from "@/lib/product-code-aggregate";
 import { printProductBarcodes } from "@/lib/barcode-print";
+import { buildReceiptPlainText, copyTextToClipboard } from "@/lib/sales/receipt-text";
 import { ProductThumb } from "@/components/sales/ProductThumb";
+import { useVoiceilaToast } from "@/components/VoiceilaToast";
 import { MerchantPageHeader } from "@/components/merchant/MerchantPageHeader";
 import { IconCameraScan, IconUploadImage } from "@/components/sales/SalesToolbarIcons";
 import { SalesSizePickerModal, type SizePickerItem } from "@/components/sales/SalesSizePickerModal";
 import { useSessionContext } from "@/components/auth/SessionContext";
 import { useUiHint } from "@/lib/merchant/use-ui-hint";
+import { isMobileH5Viewport } from "@/lib/merchant/is-mobile-h5";
+import { BARCODE_SCAN_ERRORS, useBarcodeInput } from "@/hooks/useBarcodeInput";
 import { useVoiceAssistantOptional } from "@/components/merchant/VoiceAssistantContext";
+import { WechatMicropayModal } from "@/components/payment/WechatMicropayModal";
 import "./sales-page.css";
 
 const STAFF_STORAGE_KEY = "voiceila_sales_staff_name";
@@ -86,6 +91,7 @@ function generateOrderNo(prefix: string) {
 export default function SalesPage() {
   const supabase = useMemo(() => createAppDbClient(), []);
   const { storeId, storeName } = useCurrentStore();
+  const { toast } = useVoiceilaToast();
   const { hintFocus, hintClick } = useUiHint();
   const assistant = useVoiceAssistantOptional();
   const [message, setMessage] = useState("");
@@ -99,6 +105,7 @@ export default function SalesPage() {
   const [moreOpen, setMoreOpen] = useState(false);
   const [refundExpanded, setRefundExpanded] = useState(false);
   const moreMenuRef = useRef<HTMLDivElement>(null);
+  const checkoutFormRef = useRef<HTMLFormElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
   const imageSearchRef = useRef<HTMLInputElement>(null);
   const searchDebounceRef = useRef<number | null>(null);
@@ -129,6 +136,16 @@ export default function SalesPage() {
   const [paidWechat, setPaidWechat] = useState(0);
   const [paidCard, setPaidCard] = useState(0);
   const [balanceToUse, setBalanceToUse] = useState(0);
+  const [payToggles, setPayToggles] = useState({
+    pay_cash_enabled: true,
+    pay_wechat_enabled: true,
+    pay_alipay_enabled: true,
+    pay_card_enabled: true,
+  });
+  const [wechatMicropayActive, setWechatMicropayActive] = useState(false);
+  const [wechatPaymentId, setWechatPaymentId] = useState<string | null>(null);
+  const [wechatPayOpen, setWechatPayOpen] = useState(false);
+  const [wechatPayLoading, setWechatPayLoading] = useState(false);
   const [draftNameInput, setDraftNameInput] = useState("");
   const [draftsList, setDraftsList] = useState<{ id: string; draft_name: string; updated_at: string }[]>([]);
   const [draftsOpen, setDraftsOpen] = useState(false);
@@ -164,12 +181,6 @@ export default function SalesPage() {
   const linesRef = useRef(lines);
   linesRef.current = lines;
   const addProductRowRef = useRef<(row: InventoryRow) => Promise<void>>(async () => {});
-
-  const videoRef = useRef<HTMLVideoElement>(null);
-  const streamRef = useRef<MediaStream | null>(null);
-  const [cameraOn, setCameraOn] = useState(false);
-  const scanRafRef = useRef<number | null>(null);
-  const cameraActiveRef = useRef(false);
 
   const [copyOpen, setCopyOpen] = useState(false);
   const [copyOrders, setCopyOrders] = useState<
@@ -227,6 +238,10 @@ export default function SalesPage() {
   const actualPaidTotal = Math.round((paidSum + effectiveBalanceUse) * 100) / 100;
   const paidDiff = Math.round((actualPaidTotal - receivableRounded) * 100) / 100;
   const changeAmount = paidDiff > 0.009 ? paidDiff : 0;
+  const wechatDue = Math.max(
+    0,
+    Math.round((receivableRounded - paidCash - paidAlipay - paidCard - effectiveBalanceUse - paidWechat) * 100) / 100
+  );
 
   const { roleKey } = useSessionContext();
   const canSeeStaffPerf = roleKey !== "staff";
@@ -241,6 +256,82 @@ export default function SalesPage() {
     document.addEventListener("mousedown", onPointerDown);
     return () => document.removeEventListener("mousedown", onPointerDown);
   }, [moreOpen]);
+
+  useEffect(() => {
+    if (!storeId) {
+      setWechatMicropayActive(false);
+      return;
+    }
+    void (async () => {
+      try {
+        const [statusRes, settingsRes] = await Promise.all([
+          fetch(`/api/store/payment-config/status?storeId=${encodeURIComponent(storeId)}`, { credentials: "include" }),
+          supabase.from("store_settings").select("pay_cash_enabled,pay_wechat_enabled,pay_alipay_enabled,pay_card_enabled").eq("store_id", storeId).maybeSingle(),
+        ]);
+        const statusJson = (await statusRes.json()) as { wechatMicropayActive?: boolean };
+        setWechatMicropayActive(Boolean(statusJson.wechatMicropayActive));
+        const s = settingsRes.data as typeof payToggles | null;
+        if (s) {
+          setPayToggles({
+            pay_cash_enabled: s.pay_cash_enabled ?? true,
+            pay_wechat_enabled: s.pay_wechat_enabled ?? true,
+            pay_alipay_enabled: s.pay_alipay_enabled ?? true,
+            pay_card_enabled: s.pay_card_enabled ?? true,
+          });
+        }
+      } catch {
+        setWechatMicropayActive(false);
+      }
+    })();
+  }, [storeId, supabase]);
+
+  useEffect(() => {
+    if (!wechatMicropayActive) {
+      setWechatPaymentId(null);
+    }
+  }, [wechatMicropayActive, storeId]);
+
+  async function handleWechatMicropay(authCode: string) {
+    if (!storeId) return;
+    if (wechatDue <= 0) {
+      setMessage("当前无需微信收款");
+      return;
+    }
+    setWechatPayLoading(true);
+    setMessage("");
+    try {
+      const res = await fetch("/api/payment/wechat/micropay", {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          storeId,
+          authCode,
+          amountYuan: wechatDue,
+          description: `门店销售收款 ¥${wechatDue.toFixed(2)}`,
+        }),
+      });
+      const j = (await res.json()) as {
+        ok?: boolean;
+        paymentId?: string;
+        amountYuan?: number;
+        error?: string;
+      };
+      if (!res.ok || !j.ok || !j.paymentId) {
+        setMessage(j.error ?? "微信收款失败");
+        return;
+      }
+      setWechatPaymentId(j.paymentId);
+      setPaidWechat((prev) => Math.round((prev + (j.amountYuan ?? wechatDue)) * 100) / 100);
+      setWechatPayOpen(false);
+      setMessage(`微信收款成功 ¥${(j.amountYuan ?? wechatDue).toFixed(2)}，可确认出库`);
+      void assistant?.speakAction("微信收款成功", "actionSuccess");
+    } catch (e) {
+      setMessage(e instanceof Error ? e.message : "微信收款失败");
+    } finally {
+      setWechatPayLoading(false);
+    }
+  }
 
   useEffect(() => {
     if (searchDebounceRef.current) window.clearTimeout(searchDebounceRef.current);
@@ -304,7 +395,7 @@ export default function SalesPage() {
       const rows = j.items ?? [];
 
       if (rows.length === 0) {
-        setMessage(`未找到条码/货号「${trimmed}」对应商品`);
+        setMessage(BARCODE_SCAN_ERRORS.notFound(trimmed));
         return;
       }
       const productCode = rows[0].product_code;
@@ -313,6 +404,12 @@ export default function SalesPage() {
     },
     [storeId, openSizePicker]
   );
+
+  const barcodeScan = useBarcodeInput({ onScan: lookupByBarcode });
+
+  useEffect(() => {
+    if (barcodeScan.error) setMessage(barcodeScan.error);
+  }, [barcodeScan.error]);
 
   async function addProductRow(row: InventoryRow) {
     const { data: inv, error: invErr } = await supabase
@@ -612,6 +709,7 @@ export default function SalesPage() {
     setPaidAlipay(0);
     setPaidWechat(0);
     setPaidCard(0);
+    setWechatPaymentId(null);
     setBalanceToUse(0);
     setDraftNameInput("");
     setMessage("挂单成功");
@@ -699,6 +797,15 @@ export default function SalesPage() {
     w.document.close();
   }
 
+  async function copyReceipt() {
+    if (!printJob) {
+      setMessage("暂无可复制的小票");
+      return;
+    }
+    const ok = await copyTextToClipboard(buildReceiptPlainText(printJob));
+    setMessage(ok ? "小票已复制到剪贴板" : "复制失败，请长按手动选择");
+  }
+
   function escapeHtml(s: string) {
     return s
       .replaceAll("&", "&amp;")
@@ -724,7 +831,7 @@ export default function SalesPage() {
         return;
       }
       if (l.quantity > l.stock) {
-        setMessage(`「${l.style}」行内库存快照不足（请重新扫码同步）`);
+        setMessage(`「${l.style}」行内库存不足（当前 ${l.stock}），请点击「刷新库存」后重试`);
         return;
       }
     }
@@ -743,7 +850,7 @@ export default function SalesPage() {
     for (const l of lines) {
       const cur = stockMap[l.inventory_item_id];
       if (cur === undefined || l.quantity > cur) {
-        setMessage(`「${l.style}」库存超卖拦截：需要 ${l.quantity}，实时库存 ${cur ?? 0}`);
+        setMessage(`「${l.style}」库存不足：需要 ${l.quantity}，实时库存 ${cur ?? 0}，请刷新库存后重试`);
         return;
       }
     }
@@ -775,6 +882,7 @@ export default function SalesPage() {
         paidAlipay,
         paidWechat,
         paidCard,
+        wechatPaymentId: wechatMicropayActive && paidWechat > 0 ? wechatPaymentId : null,
         lines: lines.map((l) => ({
           inventory_item_id: l.inventory_item_id,
           product_code: l.product_code,
@@ -792,7 +900,12 @@ export default function SalesPage() {
     if (!checkoutRes.ok || !checkoutJson.ok) {
       setLoading(false);
       const errMsg = checkoutJson.message ?? `开单失败（HTTP ${checkoutRes.status}）`;
-      setMessage(errMsg);
+      if (/并发|库存不足|超卖|FIFO/.test(errMsg)) {
+        await refreshCartStocks({ silent: true });
+        setMessage(`${errMsg}。已自动刷新购物车库存，请核对数量后重试`);
+      } else {
+        setMessage(errMsg);
+      }
       void assistant?.speakAction(errMsg, "actionError");
       return;
     }
@@ -824,7 +937,7 @@ export default function SalesPage() {
     });
 
     setLoading(false);
-    setMessage(`开单成功，单号：${orderNo} · 可点击下方「打印小票」`);
+    setMessage(`开单成功，单号：${orderNo} · 可点击「复制小票」`);
     void assistant?.speakCheckoutSuccess(orderNo);
     setLines([]);
     setPointsToUse(0);
@@ -834,6 +947,7 @@ export default function SalesPage() {
     setPaidAlipay(0);
     setPaidWechat(0);
     setPaidCard(0);
+    setWechatPaymentId(null);
     setBalanceToUse(0);
     if (member) {
       setMember({
@@ -972,15 +1086,22 @@ export default function SalesPage() {
 
   useEffect(() => {
     return () => {
-      if (scanRafRef.current) cancelAnimationFrame(scanRafRef.current);
-      streamRef.current?.getTracks().forEach((t) => t.stop());
+      barcodeScan.stopCamera();
     };
-  }, []);
+  }, [barcodeScan.stopCamera]);
 
-  const refreshCartStocks = useCallback(async () => {
+  const refreshCartStocks = useCallback(async (opts?: { silent?: boolean }) => {
     const cur = linesRef.current;
-    if (!storeId || cur.length === 0) {
-      setMessage(cur.length === 0 ? "当前购物车无商品" : "请先选择门店");
+    if (!storeId) {
+      const msg = "请先选择门店";
+      setMessage(msg);
+      toast(msg, "error");
+      return;
+    }
+    if (cur.length === 0) {
+      const msg = "当前购物车无商品，请先扫码加购";
+      setMessage(msg);
+      toast(msg, "info");
       return;
     }
     const ids = [...new Set(cur.map((l) => l.inventory_item_id))];
@@ -989,7 +1110,9 @@ export default function SalesPage() {
       .select("id,current_stock,sale_price,member_sale_price")
       .in("id", ids);
     if (error) {
-      setMessage(`刷新失败：${error.message}`);
+      const msg = `刷新失败：${error.message}`;
+      setMessage(msg);
+      toast(msg, "error");
       return;
     }
     const map = Object.fromEntries(
@@ -998,22 +1121,49 @@ export default function SalesPage() {
         r,
       ])
     );
-    setLines((prev) =>
-      prev.map((l) => {
-        const inv = map[l.inventory_item_id] as
-          | { current_stock: number; sale_price: number; member_sale_price: number | null }
-          | undefined;
-        if (!inv) return l;
-        const st = Number(inv.current_stock);
-        return {
-          ...l,
-          stock: st,
-          quantity: Math.min(l.quantity, Math.max(1, st)),
-        };
-      })
-    );
-    setMessage("已刷新购物车行内库存（F5）");
-  }, [storeId, supabase]);
+    let changed = false;
+    let removed = 0;
+    setLines((prev) => {
+      const next = prev
+        .map((l) => {
+          const inv = map[l.inventory_item_id] as
+            | { current_stock: number; sale_price: number; member_sale_price: number | null }
+            | undefined;
+          if (!inv) {
+            removed += 1;
+            changed = true;
+            return null;
+          }
+          const st = Number(inv.current_stock);
+          const nextQty = Math.min(l.quantity, Math.max(0, st));
+          if (st !== l.stock || nextQty !== l.quantity) changed = true;
+          if (st <= 0) {
+            removed += 1;
+            return null;
+          }
+          return {
+            ...l,
+            stock: st,
+            quantity: Math.max(1, nextQty),
+          };
+        })
+        .filter((l): l is OrderLine => l != null);
+      return next;
+    });
+    if (opts?.silent) {
+      setMessage("");
+      return;
+    }
+    const msg = changed
+      ? removed > 0
+        ? `已刷新库存，${removed} 件无货已从购物车移除`
+        : isMobileH5Viewport()
+          ? "已刷新购物车库存"
+          : "已刷新购物车行内库存（F5）"
+      : "库存无变化，与服务器一致";
+    setMessage(msg);
+    toast(msg, changed ? "success" : "info");
+  }, [storeId, supabase, toast]);
 
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
@@ -1173,63 +1323,11 @@ export default function SalesPage() {
   }
 
   async function startCameraScan() {
-    if (!("BarcodeDetector" in window)) {
-      setMessage("当前浏览器不支持摄像头条码识别，请使用扫码枪或手动输入条码");
-      return;
-    }
-    setMessage("");
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: "environment" },
-        audio: false,
-      });
-      streamRef.current = stream;
-      if (videoRef.current) {
-        videoRef.current.srcObject = stream;
-        await videoRef.current.play();
-      }
-      setCameraOn(true);
-      cameraActiveRef.current = true;
-      type BarcodeDetectorClass = new (opts: { formats: string[] }) => {
-        detect: (source: HTMLVideoElement) => Promise<{ rawValue: string }[]>;
-      };
-      const BD = (window as unknown as { BarcodeDetector?: BarcodeDetectorClass }).BarcodeDetector;
-      if (!BD) {
-        setMessage("当前浏览器不支持 BarcodeDetector");
-        stopCameraScan();
-        return;
-      }
-      const detector = new BD({
-        formats: ["ean_13", "ean_8", "code_128", "code_39", "qr_code"],
-      });
-      const tick = async () => {
-        if (!videoRef.current || !cameraActiveRef.current) return;
-        try {
-          const codes = await detector.detect(videoRef.current);
-          if (codes.length > 0) {
-            const v = codes[0].rawValue;
-            await lookupByBarcode(v);
-            stopCameraScan();
-            return;
-          }
-        } catch {
-          /* ignore frame errors */
-        }
-        scanRafRef.current = requestAnimationFrame(tick);
-      };
-      scanRafRef.current = requestAnimationFrame(tick);
-    } catch {
-      setMessage("无法打开摄像头，请检查权限或使用手机浏览器重试");
-    }
+    barcodeScan.toggleCamera();
   }
 
   function stopCameraScan() {
-    cameraActiveRef.current = false;
-    if (scanRafRef.current) cancelAnimationFrame(scanRafRef.current);
-    scanRafRef.current = null;
-    streamRef.current?.getTracks().forEach((t) => t.stop());
-    streamRef.current = null;
-    setCameraOn(false);
+    barcodeScan.stopCamera();
   }
 
   return (
@@ -1287,8 +1385,8 @@ export default function SalesPage() {
         <div className="sales-page__tool-group">
           <button
             type="button"
-            title={cameraOn ? "关闭摄像头" : "摄像头扫码"}
-            onClick={hintClick("dashboard.camera-scan", () => (cameraOn ? stopCameraScan() : void startCameraScan()))}
+            title={barcodeScan.cameraOn ? "关闭摄像头" : "摄像头扫码"}
+            onClick={hintClick("dashboard.camera-scan", () => (barcodeScan.cameraOn ? stopCameraScan() : void startCameraScan()))}
             className="sales-page__icon-btn sales-page__icon-btn--camera"
           >
             <IconCameraScan />
@@ -1313,6 +1411,14 @@ export default function SalesPage() {
               if (f) void searchByImage(f);
             }}
           />
+          <button
+            type="button"
+            title="刷新购物车库存"
+            onClick={() => void refreshCartStocks()}
+            className="sales-page__btn sales-page__btn--ghost md:hidden"
+          >
+            刷新库存
+          </button>
           <button type="button" onClick={hintClick("dashboard.hang-order", () => void hangOrder())} className="sales-page__btn sales-page__btn--amber">
             挂单
           </button>
@@ -1335,7 +1441,14 @@ export default function SalesPage() {
               更多 ▾
             </button>
             {moreOpen ? (
-              <div className="sales-page__dropdown">
+              <>
+                <button
+                  type="button"
+                  aria-label="关闭菜单"
+                  className="sales-page__more-backdrop md:hidden"
+                  onClick={() => setMoreOpen(false)}
+                />
+                <div className="sales-page__dropdown sales-page__dropdown--mobile-sheet">
                 <button
                   type="button"
                   onClick={() => {
@@ -1351,6 +1464,7 @@ export default function SalesPage() {
                     setMoreOpen(false);
                     printSkuBarcodes();
                   }}
+                  className="hidden md:block"
                 >
                   条码打印
                 </button>
@@ -1366,15 +1480,28 @@ export default function SalesPage() {
                   </button>
                 ) : null}
                 {printJob ? (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setMoreOpen(false);
-                      printReceipt();
-                    }}
-                  >
-                    打印小票
-                  </button>
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMoreOpen(false);
+                        void copyReceipt();
+                      }}
+                      className="md:hidden"
+                    >
+                      复制小票
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMoreOpen(false);
+                        printReceipt();
+                      }}
+                      className="hidden md:block"
+                    >
+                      打印小票
+                    </button>
+                  </>
                 ) : null}
                 <div className="sales-page__dropdown-divider">
                   <label className="block text-xs text-gray-500">
@@ -1398,12 +1525,13 @@ export default function SalesPage() {
                   </label>
                 </div>
               </div>
+              </>
             ) : null}
           </div>
         </div>
       </div>
 
-      <video ref={videoRef} className={`sales-page__camera ${cameraOn ? "block" : "hidden"}`} playsInline muted />
+      <video ref={barcodeScan.videoRef} className={`sales-page__camera ${barcodeScan.cameraOn ? "block" : "hidden"}`} playsInline muted />
 
       {draftsOpen ? (
         <div className="sales-page__panel sales-page__panel--amber text-sm">
@@ -1638,28 +1766,105 @@ export default function SalesPage() {
             </div>
           ) : null}
           <div className="sales-page__pay-grid">
-            {(
-              [
-                ["现金", paidCash, setPaidCash],
-                ["微信", paidWechat, setPaidWechat],
-                ["支付宝", paidAlipay, setPaidAlipay],
-                ["刷卡", paidCard, setPaidCard],
-              ] as const
-            ).map(([label, val, setVal]) => (
-              <label key={label}>
-                <span className="sales-page__pay-label">{label}</span>
+            {payToggles.pay_cash_enabled ? (
+              <label>
+                <span className="sales-page__pay-label">现金</span>
                 <input
                   type="number"
                   min={0}
                   step="0.01"
-                  value={val || ""}
-                  onChange={(e) => setVal(parseFloat(e.target.value) || 0)}
+                  value={paidCash || ""}
+                  onChange={(e) => setPaidCash(parseFloat(e.target.value) || 0)}
                   onFocus={hintFocus("dashboard.payment")}
                   className="sales-page__input mt-0.5"
                 />
               </label>
-            ))}
+            ) : null}
+            {payToggles.pay_wechat_enabled ? (
+              wechatMicropayActive ? (
+                <div>
+                  <span className="sales-page__pay-label">微信</span>
+                  <div className="mt-0.5 space-y-1">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (wechatDue <= 0) {
+                          setMessage("当前无需微信收款");
+                          return;
+                        }
+                        setWechatPayOpen(true);
+                      }}
+                      className="sales-page__btn--wechat-pay w-full rounded-lg bg-[#07c160] px-3 py-2 text-sm font-medium text-white"
+                    >
+                      {paidWechat > 0 ? `已收 ¥${paidWechat.toFixed(2)} · 再扫` : `微信收款 ¥${wechatDue.toFixed(2)}`}
+                    </button>
+                    {paidWechat > 0 ? (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setPaidWechat(0);
+                          setWechatPaymentId(null);
+                        }}
+                        className="text-xs text-slate-500 underline"
+                      >
+                        清除微信收款
+                      </button>
+                    ) : null}
+                  </div>
+                </div>
+              ) : (
+                <label>
+                  <span className="sales-page__pay-label">微信</span>
+                  <input
+                    type="number"
+                    min={0}
+                    step="0.01"
+                    value={paidWechat || ""}
+                    onChange={(e) => setPaidWechat(parseFloat(e.target.value) || 0)}
+                    onFocus={hintFocus("dashboard.payment")}
+                    className="sales-page__input mt-0.5"
+                  />
+                </label>
+              )
+            ) : null}
+            {payToggles.pay_alipay_enabled ? (
+              <label>
+                <span className="sales-page__pay-label">支付宝</span>
+                <input
+                  type="number"
+                  min={0}
+                  step="0.01"
+                  value={paidAlipay || ""}
+                  onChange={(e) => setPaidAlipay(parseFloat(e.target.value) || 0)}
+                  onFocus={hintFocus("dashboard.payment")}
+                  className="sales-page__input mt-0.5"
+                />
+              </label>
+            ) : null}
+            {payToggles.pay_card_enabled ? (
+              <label>
+                <span className="sales-page__pay-label">刷卡</span>
+                <input
+                  type="number"
+                  min={0}
+                  step="0.01"
+                  value={paidCard || ""}
+                  onChange={(e) => setPaidCard(parseFloat(e.target.value) || 0)}
+                  onFocus={hintFocus("dashboard.payment")}
+                  className="sales-page__input mt-0.5"
+                />
+              </label>
+            ) : null}
           </div>
+          <WechatMicropayModal
+            open={wechatPayOpen}
+            amountYuan={wechatDue}
+            loading={wechatPayLoading}
+            onClose={() => {
+              if (!wechatPayLoading) setWechatPayOpen(false);
+            }}
+            onSubmit={handleWechatMicropay}
+          />
           <div className="sales-page__totals">
             <div className="sales-page__totals-row">
               <span>小计</span>
@@ -1686,7 +1891,7 @@ export default function SalesPage() {
               </div>
             ) : null}
           </div>
-          <form onSubmit={submitSale} className="sales-page__submit-wrap">
+          <form ref={checkoutFormRef} onSubmit={submitSale} className="sales-page__submit-wrap">
             <button
               type="submit"
               disabled={loading || lines.length === 0}
@@ -1751,6 +1956,22 @@ export default function SalesPage() {
           {message}
         </p>
       ) : null}
+
+      <div className="sales-page__mobile-checkout md:hidden">
+        <div className="sales-page__mobile-checkout-summary">
+          <span className="text-xs text-gray-500">实收</span>
+          <strong>¥{actualPaidTotal.toFixed(2)}</strong>
+          <span className="text-xs text-gray-500">共 {lines.length} 件</span>
+        </div>
+        <button
+          type="button"
+          disabled={loading || lines.length === 0}
+          className="sales-page__mobile-checkout-btn"
+          onClick={hintClick("dashboard.checkout", () => checkoutFormRef.current?.requestSubmit())}
+        >
+          {loading ? "提交中…" : "确认收款"}
+        </button>
+      </div>
 
       {storeId ? (
         <SalesSizePickerModal

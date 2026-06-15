@@ -4,7 +4,11 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createAppDbClient } from "@/lib/app-db/client";
 import { useCurrentStore } from "@/hooks/useCurrentStore";
 import { groupInventoryByProductCode } from "@/lib/product-code-aggregate";
-import { exportWorkbook } from "@/lib/excel-export";
+import { exportExcelClient } from "@/lib/merchant/export-excel-client";
+import { InventoryMobileList } from "@/components/inventory/InventoryMobileList";
+import { StocktakeMobileList } from "@/components/inventory/StocktakeMobileList";
+import { IconCameraScan } from "@/components/sales/SalesToolbarIcons";
+import { BARCODE_SCAN_ERRORS, useBarcodeInput } from "@/hooks/useBarcodeInput";
 import { useVoiceilaToast } from "@/components/VoiceilaToast";
 import { MerchantPageHeader } from "@/components/merchant/MerchantPageHeader";
 import { ProductImageViewer } from "@/components/product/ProductImageViewer";
@@ -100,7 +104,8 @@ export default function InventoryPage() {
   const [takeTitle, setTakeTitle] = useState("");
   const [activeTakeId, setActiveTakeId] = useState<string | null>(null);
   const [takeLines, setTakeLines] = useState<TakeLineRow[]>([]);
-  const [takeBarcode, setTakeBarcode] = useState("");
+  const takeLinesRef = useRef(takeLines);
+  takeLinesRef.current = takeLines;
   const [takeBusy, setTakeBusy] = useState(false);
   const [listFilterMode, setListFilterMode] = useState<"all" | "slow">("all");
   const [page, setPage] = useState(0);
@@ -482,30 +487,75 @@ export default function InventoryPage() {
     setTakeLines((data as TakeLineRow[]) ?? []);
   }
 
-  function scanTakeLine() {
-    const code = takeBarcode.trim();
-    if (!code) return;
-    setTakeLines((prev) => {
-      const hit = prev.find((l) => l.product_code === code);
-      if (!hit) {
-        queueMicrotask(() => toast(`未找到条码 ${code}`, "error"));
-        return prev;
-      }
-      queueMicrotask(() => {
-        toast(`已盘 +1：${code}`, "success");
-        setTakeBarcode("");
-      });
-      return prev.map((l) =>
-        l.id === hit.id ? { ...l, counted_qty: (l.counted_qty ?? 0) + 1 } : l
-      );
-    });
-  }
-
   async function persistTakeLineCount(lineId: string, qty: number) {
     if (Number.isNaN(qty)) return;
     const { error } = await supabase.from("stock_take_lines").update({ counted_qty: qty }).eq("id", lineId);
     if (error) toast(error.message, "error");
   }
+
+  const incrementTakeLine = useCallback((lineId: string, persist = false) => {
+    setTakeLines((prev) => {
+      const next = prev.map((l) =>
+        l.id === lineId ? { ...l, counted_qty: (l.counted_qty ?? 0) + 1 } : l
+      );
+      if (persist) {
+        const line = next.find((l) => l.id === lineId);
+        if (line?.counted_qty != null) void persistTakeLineCount(lineId, line.counted_qty);
+      }
+      return next;
+    });
+  }, [supabase, toast]);
+
+  const scanTakeByCode = useCallback(
+    async (code: string) => {
+      const trimmed = code.trim();
+      if (!trimmed) return;
+      if (!activeTakeId) {
+        toast("请先打开一张盘点单", "error");
+        return;
+      }
+      if (!storeId) return;
+
+      const direct = takeLinesRef.current.find((l) => l.product_code === trimmed);
+      if (direct) {
+        incrementTakeLine(direct.id, true);
+        toast(`已盘 +1：${direct.style} ${direct.color}/${direct.size}`, "success");
+        return;
+      }
+
+      const res = await fetch(
+        `/api/inventory/search?storeId=${encodeURIComponent(storeId)}&q=${encodeURIComponent(trimmed)}&inStock=0`,
+        { credentials: "include" }
+      );
+      const j = (await res.json()) as {
+        ok?: boolean;
+        items?: { id: string; product_code: string; style: string; color: string; size: string }[];
+      };
+      const items = j.items ?? [];
+      if (items.length === 0) {
+        toast(BARCODE_SCAN_ERRORS.notFound(trimmed), "error");
+        return;
+      }
+
+      const hit = takeLinesRef.current.find((l) => l.inventory_item_id === items[0].id);
+      if (!hit) {
+        toast(`该商品不在当前盘点单内：${items[0].style}`, "error");
+        return;
+      }
+      incrementTakeLine(hit.id, true);
+      toast(`已盘 +1：${hit.style} ${hit.color}/${hit.size}`, "success");
+    },
+    [activeTakeId, storeId, toast, incrementTakeLine]
+  );
+
+  const takeScan = useBarcodeInput({
+    onScan: scanTakeByCode,
+    disabled: takeBusy,
+  });
+
+  useEffect(() => {
+    if (takeScan.error) toast(takeScan.error, "error");
+  }, [takeScan.error, toast]);
 
   async function completeStockTake() {
     if (!activeTakeId || !storeId) {
@@ -557,7 +607,7 @@ export default function InventoryPage() {
     void loadRows();
   }
 
-  function exportExcel() {
+  async function exportExcel() {
     const data = rows.map((r) => ({
       类型: productTypeName(r),
       商品名称: r.style,
@@ -574,12 +624,23 @@ export default function InventoryPage() {
       滞销建议: slowPromoHint(r),
       修改时间: r.updated_at ?? "",
     }));
-    exportWorkbook(`库存_${storeId?.slice(0, 8) ?? "all"}_${Date.now()}`, [{ name: "库存", rows: data }]);
+    await exportExcelClient(`库存_${storeId?.slice(0, 8) ?? "all"}_${Date.now()}`, [{ name: "库存", rows: data }], (msg) =>
+      toast(msg, "info")
+    );
     toast("已导出 Excel", "success");
   }
 
+  function toggleGroupExpand(key: string) {
+    setExpandedCodes((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+  }
+
   return (
-    <div className="merchant-page">
+    <div className="merchant-page merchant-page--h5">
       <MerchantPageHeader
         title="库存管理"
         subtitle="库存查询、编辑、盘点与条码打印"
@@ -603,8 +664,25 @@ export default function InventoryPage() {
         }
       />
 
+      <div className="merchant-mobile-tabs mx-3 mb-2 flex gap-2 md:hidden">
+        <button
+          type="button"
+          onClick={() => setInvTab("list")}
+          className={`merchant-tab flex-1 ${invTab === "list" ? "merchant-tab--active" : ""}`}
+        >
+          库存列表
+        </button>
+        <button
+          type="button"
+          onClick={() => setInvTab("take")}
+          className={`merchant-tab flex-1 ${invTab === "take" ? "merchant-tab--active" : ""}`}
+        >
+          盘点单
+        </button>
+      </div>
+
       {invTab === "take" ? (
-        <section className="space-y-4 rounded-xl border border-gray-200 p-4">
+        <section className="space-y-4 rounded-xl border border-gray-200 p-4 mx-3 md:mx-0">
           <h3 className="text-lg font-semibold text-gray-800">盘点单（扫码累加实盘数）</h3>
           <div className="flex flex-col gap-2 md:flex-row md:flex-wrap md:items-end">
             <input
@@ -644,80 +722,126 @@ export default function InventoryPage() {
               <p className="text-sm font-medium text-gray-700">扫码盘点</p>
               <div className="mt-2 flex gap-2">
                 <input
-                  value={takeBarcode}
-                  onChange={(e) => setTakeBarcode(e.target.value)}
-                  onKeyDown={(e) => e.key === "Enter" && (e.preventDefault(), scanTakeLine())}
+                  value={takeScan.value}
+                  onChange={(e) => takeScan.setValue(e.target.value)}
+                  onKeyDown={takeScan.handleKeyDown}
+                  onFocus={hintFocus("inventory.stocktake")}
+                  disabled={!activeTakeId || takeBusy}
                   placeholder="扫商品条码，回车 +1 实盘"
-                  className="flex-1 rounded-lg border border-gray-300 px-3 py-2 text-sm"
+                  className="flex-1 rounded-lg border border-gray-300 px-3 py-2 text-sm disabled:opacity-50"
                 />
-                <button type="button" onClick={() => scanTakeLine()} className="rounded-lg bg-gray-800 px-3 py-2 text-sm text-white">
+                <button
+                  type="button"
+                  title={takeScan.cameraOn ? "关闭摄像头" : "摄像头扫码"}
+                  disabled={takeBusy}
+                  onClick={hintClick("inventory.stocktake", () => {
+                    if (!activeTakeId) {
+                      toast("请先生成或打开一张盘点单", "error");
+                      return;
+                    }
+                    takeScan.toggleCamera();
+                  })}
+                  className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-gray-300 bg-white text-gray-700 disabled:opacity-50"
+                >
+                  <IconCameraScan className="h-5 w-5" />
+                </button>
+                <button
+                  type="button"
+                  disabled={!activeTakeId || takeBusy}
+                  onClick={() => void takeScan.submitValue()}
+                  className="rounded-lg bg-gray-800 px-3 py-2 text-sm text-white disabled:opacity-50"
+                >
                   累加
                 </button>
               </div>
-              <p className="mt-2 text-xs text-gray-500">在右侧表格直接改「实盘」后失焦会保存到服务器；完成后点「完成盘点」写入盘盈盘亏。</p>
+              {takeScan.error ? <p className="mt-1 text-xs text-red-600">{takeScan.error}</p> : null}
+              <video
+                ref={takeScan.videoRef}
+                className={`merchant-barcode-camera mt-2 ${takeScan.cameraOn ? "block" : "hidden"}`}
+                playsInline
+                muted
+              />
+              <p className="mt-2 text-xs text-gray-500 hidden md:block">
+                在右侧表格直接改「实盘」后失焦会保存到服务器；完成后点「完成盘点」写入盘盈盘亏。
+              </p>
               <button
                 type="button"
                 disabled={takeBusy || !activeTakeId}
                 onClick={() => void completeStockTake()}
-                className="mt-3 rounded-lg bg-green-600 px-4 py-2 text-sm text-white disabled:opacity-50"
+                className="mt-3 w-full rounded-lg bg-green-600 px-4 py-2 text-sm text-white disabled:opacity-50 md:w-auto"
               >
                 完成盘点并调整库存
               </button>
             </div>
           </div>
           {activeTakeId && takeLines.length > 0 ? (
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-[720px] text-left text-xs">
-                <thead className="border-b bg-gray-50">
-                  <tr>
-                    <th className="p-2">条码</th>
-                    <th className="p-2">商品</th>
-                    <th className="p-2">系统库存</th>
-                    <th className="p-2">实盘</th>
-                    <th className="p-2">差异</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {takeLines.map((l) => {
-                    const c = l.counted_qty ?? l.system_qty;
-                    const d = c - l.system_qty;
-                    return (
-                      <tr key={l.id} className="border-b border-gray-100">
-                        <td className="p-2 font-mono">{l.product_code}</td>
-                        <td className="p-2">
-                          {l.style} <span className="text-gray-500">{l.color}/{l.size}</span>
-                        </td>
-                        <td className="p-2">{l.system_qty}</td>
-                        <td className="p-2">
-                          <input
-                            type="number"
-                            min={0}
-                            className="w-20 rounded border px-1 py-0.5"
-                            value={l.counted_qty ?? ""}
-                            placeholder={String(l.system_qty)}
-                            onChange={(e) => {
-                              const v = e.target.value === "" ? null : Math.max(0, parseInt(e.target.value, 10) || 0);
-                              setTakeLines((prev) => prev.map((x) => (x.id === l.id ? { ...x, counted_qty: v } : x)));
-                            }}
-                            onBlur={(e) => {
-                              const v = parseInt(e.target.value, 10);
-                              if (!Number.isNaN(v)) void persistTakeLineCount(l.id, v);
-                            }}
-                          />
-                        </td>
-                        <td className={`p-2 ${d !== 0 ? "font-medium text-[#ff6b00]" : ""}`}>{d}</td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
+            <>
+              <div className="md:hidden">
+                <StocktakeMobileList
+                  lines={takeLines}
+                  onCountChange={(lineId, qty) =>
+                    setTakeLines((prev) => prev.map((x) => (x.id === lineId ? { ...x, counted_qty: qty } : x)))
+                  }
+                  onPersistCount={(lineId, qty) => void persistTakeLineCount(lineId, qty)}
+                  onQuickAdd={(lineId) => {
+                    incrementTakeLine(lineId, true);
+                    toast("已累加 +1", "success");
+                  }}
+                />
+              </div>
+              <div className="merchant-desktop-only overflow-x-auto">
+                <table className="w-full min-w-[720px] text-left text-xs">
+                  <thead className="border-b bg-gray-50">
+                    <tr>
+                      <th className="p-2">条码</th>
+                      <th className="p-2">商品</th>
+                      <th className="p-2">系统库存</th>
+                      <th className="p-2">实盘</th>
+                      <th className="p-2">差异</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {takeLines.map((l) => {
+                      const c = l.counted_qty ?? l.system_qty;
+                      const d = c - l.system_qty;
+                      return (
+                        <tr key={l.id} className="border-b border-gray-100">
+                          <td className="p-2 font-mono">{l.product_code}</td>
+                          <td className="p-2">
+                            {l.style} <span className="text-gray-500">{l.color}/{l.size}</span>
+                          </td>
+                          <td className="p-2">{l.system_qty}</td>
+                          <td className="p-2">
+                            <input
+                              type="number"
+                              min={0}
+                              className="w-20 rounded border px-1 py-0.5"
+                              value={l.counted_qty ?? ""}
+                              placeholder={String(l.system_qty)}
+                              onChange={(e) => {
+                                const v = e.target.value === "" ? null : Math.max(0, parseInt(e.target.value, 10) || 0);
+                                setTakeLines((prev) => prev.map((x) => (x.id === l.id ? { ...x, counted_qty: v } : x)));
+                              }}
+                              onBlur={(e) => {
+                                const v = parseInt(e.target.value, 10);
+                                if (!Number.isNaN(v)) void persistTakeLineCount(l.id, v);
+                              }}
+                            />
+                          </td>
+                          <td className={`p-2 ${d !== 0 ? "font-medium text-[#ff6b00]" : ""}`}>{d}</td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </>
           ) : null}
         </section>
       ) : null}
 
       {invTab === "list" ? (
-      <section className="flex flex-col gap-2 rounded-xl border border-gray-200 p-4 md:flex-row md:flex-wrap md:items-end">
+      <section className="mx-3 flex flex-col gap-2 rounded-xl border border-gray-200 p-4 md:mx-0 md:flex-row md:flex-wrap md:items-end">
         <label className="text-xs text-gray-600">
           商品类型
           <select
@@ -836,7 +960,20 @@ export default function InventoryPage() {
       ) : null}
 
       {invTab === "list" ? (
-      <div className="overflow-x-auto rounded-xl border border-gray-200">
+      <>
+      <InventoryMobileList
+        storeId={storeId ?? ""}
+        groups={groupedRows}
+        expandedCodes={expandedCodes}
+        loading={loading}
+        onToggleExpand={toggleGroupExpand}
+        onAdjust={(row) => {
+          setAdjDelta(0);
+          setModal({ mode: "adjust", row });
+        }}
+        onFlow={(row) => void openStockFlow(row)}
+      />
+      <div className="merchant-desktop-only overflow-x-auto rounded-xl border border-gray-200 mx-3 md:mx-0">
         <table className="min-w-[960px] w-full text-left text-sm">
           <thead className="border-b bg-gray-50 text-xs text-gray-600">
             <tr>
@@ -991,6 +1128,7 @@ export default function InventoryPage() {
           </tbody>
         </table>
       </div>
+      </>
       ) : null}
 
       {modal ? (

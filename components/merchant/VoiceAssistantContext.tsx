@@ -176,6 +176,7 @@ export function VoiceAssistantProvider({ children }: { children: ReactNode }) {
   }, []);
 
   useEffect(() => {
+    if (isMobileH5Viewport()) return;
     let cancelled = false;
     void (async () => {
       try {

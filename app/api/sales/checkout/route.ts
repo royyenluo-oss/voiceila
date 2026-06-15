@@ -66,6 +66,7 @@ export async function POST(req: NextRequest) {
       paidAlipay: Number(body.paidAlipay ?? 0),
       paidWechat: Number(body.paidWechat ?? 0),
       paidCard: Number(body.paidCard ?? 0),
+      wechatPaymentId: body.wechatPaymentId ? String(body.wechatPaymentId) : null,
       lines,
     });
     return NextResponse.json({ ok: true, orderId: result.orderId, orderNo: result.orderNo });

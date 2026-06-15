@@ -13,7 +13,7 @@ export async function requireAdminApi(
 > {
   const ctx = await getAdminContextFromRequest(req);
   if (!ctx) {
-    return { ok: false, response: jsonErr("未登录或会话已过期（15 分钟无操作）", 401) };
+    return { ok: false, response: jsonErr("未登录或会话已过期（1 小时无操作）", 401) };
   }
   if (opts?.superOnly && !ctx.isSuper) {
     return { ok: false, response: jsonErr("仅超级管理员可执行此操作", 403) };

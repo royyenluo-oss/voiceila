@@ -1,5 +1,6 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { createAppDbClient } from "@/lib/app-db/client";
@@ -13,7 +14,6 @@ import { PhoneBindGate } from "@/components/login/PhoneBindGate";
 import { MerchantProfileGate } from "@/components/merchant/MerchantProfileGate";
 import { VoiceAssistantProvider } from "@/components/merchant/VoiceAssistantContext";
 import {
-  MerchantAiAssistant,
   MerchantAssistantToggle,
   MerchantVoiceToggle,
 } from "@/components/merchant/MerchantAiAssistant";
@@ -21,7 +21,11 @@ import { filterNavByPermissions, OWNER_DEFAULT_PERMISSIONS } from "@/lib/auth/me
 import { useSessionContext } from "@/components/auth/SessionContext";
 import "@/components/layout/merchant-account-menu.css";
 import "@/components/merchant/merchant-theme.css";
-import "@/components/merchant/merchant-ai-assistant.css";
+
+const MerchantAiAssistant = dynamic(
+  () => import("@/components/merchant/MerchantAiAssistant").then((m) => ({ default: m.MerchantAiAssistant })),
+  { ssr: false }
+);
 
 function ProtectedLayoutInner({ children }: { children: React.ReactNode }) {
   const router = useRouter();
@@ -61,8 +65,13 @@ function ProtectedLayoutInner({ children }: { children: React.ReactNode }) {
                 <MerchantSidebar items={navItems.map((item) => ({ key: item.key, href: item.href, label: item.label }))} />
 
                 <div className="min-w-0">
-                  <div className="merchant-topbar hidden md:flex">
+                  <div className="merchant-topbar merchant-topbar--desktop">
                     <div className="merchant-topbar__left">{topbarControls}</div>
+                    <StoreSwitcher />
+                    <MerchantAccountMenu onLogout={handleLogout} loggingOut={loggingOut} />
+                  </div>
+
+                  <div className="merchant-topbar merchant-topbar--mobile-only">
                     <StoreSwitcher />
                     <MerchantAccountMenu onLogout={handleLogout} loggingOut={loggingOut} />
                   </div>

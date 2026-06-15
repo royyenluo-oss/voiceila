@@ -18,6 +18,7 @@
     "qianfan-llm-migration.sql",
     "doubao-vision-llm-migration.sql",
     "doubao-ocr-migration.sql",
-    "ai-auto-failover-migration.sql"
+    "ai-auto-failover-migration.sql",
+    "payment-config-migration.sql"
   ]
 }

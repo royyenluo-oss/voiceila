@@ -22,6 +22,9 @@ type Props = {
   permissions: string[];
 };
 
+/** 移动端「更多」中隐藏：复杂且易误点；统计保留入口 */
+const MOBILE_MORE_SKIP: MerchantMenuKey[] = ["migrate"];
+
 export function MerchantMobileNav({ permissions }: Props) {
   const pathname = usePathname();
   const [moreOpen, setMoreOpen] = useState(false);
@@ -33,7 +36,7 @@ export function MerchantMobileNav({ permissions }: Props) {
   }, [permissions]);
 
   const primaryItems = navItems.filter((item) => PRIMARY_KEYS.includes(item.key));
-  const moreItems = navItems.filter((item) => !PRIMARY_KEYS.includes(item.key));
+  const moreItems = navItems.filter((item) => !PRIMARY_KEYS.includes(item.key) && !MOBILE_MORE_SKIP.includes(item.key));
 
   function isActive(href: string) {
     const base = href.split("?")[0];

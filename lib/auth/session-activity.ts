@@ -5,8 +5,8 @@ import { sessionCookieOptions } from "@/lib/auth/cookie-options";
 export const MERCHANT_SESSION_MS = 24 * 60 * 60 * 1000;
 export const MERCHANT_COOKIE_MAX_AGE = Math.floor(MERCHANT_SESSION_MS / 1000);
 
-/** 管理员：15 分钟无操作需重新登录 */
-export const ADMIN_IDLE_MS = 15 * 60 * 1000;
+/** 管理员：1 小时无操作需重新登录（测试阶段） */
+export const ADMIN_IDLE_MS = 60 * 60 * 1000;
 export const ADMIN_COOKIE_MAX_AGE = 60 * 60 * 24;
 
 export const MERCHANT_ACTIVITY_COOKIE = "voiceila_merchant_activity";

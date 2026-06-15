@@ -1,6 +1,10 @@
 import type { PoolClient } from "pg";
 import { assertUserOwnsStore } from "@/lib/auth/store-access";
 import { getPool } from "@/lib/db/pool";
+import { getStorePaymentConfig, isStoreWechatMicropayActive } from "@/lib/store-payment-config";
+import {
+  assertWechatPaymentForCheckout,
+} from "@/lib/wechat-pay/micropay-service";
 
 export type CheckoutLine = {
   inventory_item_id: string;
@@ -36,6 +40,7 @@ export type CheckoutInput = {
   paidWechat: number;
   paidCard: number;
   lines: CheckoutLine[];
+  wechatPaymentId?: string | null;
 };
 
 export type CheckoutResult = { orderId: string; orderNo: string };
@@ -77,6 +82,19 @@ export async function executeSaleCheckout(input: CheckoutInput): Promise<Checkou
     if (l.quantity < 1 || !Number.isInteger(l.quantity)) {
       throw new Error("商品数量须为正整数");
     }
+  }
+
+  const storePayCfg = await getStorePaymentConfig(pool, input.storeId);
+  const micropayActive = storePayCfg ? isStoreWechatMicropayActive(storePayCfg) : false;
+  if (input.paidWechat > 0 && micropayActive) {
+    if (!input.wechatPaymentId?.trim()) {
+      throw new Error("请先点击「微信收款」扫描顾客付款码");
+    }
+    await assertWechatPaymentForCheckout(pool, {
+      paymentId: input.wechatPaymentId.trim(),
+      storeId: input.storeId,
+      expectedAmountYuan: input.paidWechat,
+    });
   }
 
   const client = await pool.connect();
@@ -240,6 +258,16 @@ export async function executeSaleCheckout(input: CheckoutInput): Promise<Checkou
         [input.storeId, input.memberId, input.totalAmount, orderId, `消费单 ${input.orderNo}`]
       );
       await client.query(`UPDATE members SET last_purchase_at = now() WHERE id = $1::uuid`, [input.memberId]);
+    }
+
+    if (input.wechatPaymentId?.trim()) {
+      const bind = await client.query(
+        `UPDATE payment_transactions SET sales_order_id = $2::uuid, sales_order_no = $3, updated_at = now()
+         WHERE id = $1::uuid AND sales_order_id IS NULL
+         RETURNING id`,
+        [input.wechatPaymentId.trim(), orderId, input.orderNo]
+      );
+      if (!bind.rows[0]) throw new Error("微信收款记录绑定失败");
     }
 
     await client.query("COMMIT");

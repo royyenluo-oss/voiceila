@@ -1,6 +1,7 @@
 "use client";
 
 import { MerchantPageHeader } from "@/components/merchant/MerchantPageHeader";
+import { MerchantMobilePcHint } from "@/components/merchant/MerchantMobilePcHint";
 
 import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import { createAppDbClient } from "@/lib/app-db/client";
@@ -10,6 +11,7 @@ import { useVoiceilaToast } from "@/components/VoiceilaToast";
 import { InboundDictSettings } from "@/components/inbound/InboundDictSettings";
 import { AiSettingsPanel } from "@/components/ai/AiSettingsPanel";
 import { RoleSettingsPanel } from "@/components/merchant/RoleSettingsPanel";
+import { StoreWechatPaySettings } from "@/components/payment/StoreWechatPaySettings";
 import { useSessionContext } from "@/components/auth/SessionContext";
 
 type Store = { id: string; name: string; is_active?: boolean | null };
@@ -318,6 +320,7 @@ export default function SettingsPage() {
   return (
     <div className="merchant-page">
       <MerchantPageHeader title="系统设置" subtitle="店铺信息、支付规则、备份与权限配置" />
+      <MerchantMobilePcHint feature="系统设置" />
       <div className="merchant-tabs-scroll">
         {tabs.map((t) => (
           <button
@@ -399,6 +402,7 @@ export default function SettingsPage() {
             />
           </label>
           <p className="text-xs text-gray-500">优惠券规则在「优惠券」数据表维护；此处为支付开关与积分换算。</p>
+          <StoreWechatPaySettings storeId={selStore} />
           <button type="button" onClick={() => void savePaySettings()} className="rounded-lg bg-[#ff6b00] px-4 py-2 text-sm text-white">
             保存本门店设置
           </button>

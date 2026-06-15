@@ -3,7 +3,10 @@
 import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { isValidCnMobile, normalizePhone } from "@/lib/auth/phone-utils";
+import { normalizeSmsCodeInput, SMS_CODE_LENGTH } from "@/lib/auth/sms-code";
 import { parseJsonResponse } from "@/lib/api/safe-json";
+import { MerchantAuthHeader } from "@/components/layout/MerchantAuthHeader";
+import "@/components/merchant/merchant-theme.css";
 
 type Props = { nextPath?: string };
 
@@ -116,8 +119,10 @@ export function BindPhoneScreen({ nextPath = "/store-select" }: Props) {
   }
 
   return (
-    <main className="flex min-h-[100dvh] flex-col bg-gradient-to-br from-slate-50 via-indigo-50/40 to-violet-50/50 px-4 py-8">
-      <div className="mx-auto w-full max-w-lg rounded-2xl border border-gray-200/90 bg-white p-6 shadow-sm">
+    <main className="merchant-shell flex min-h-[100dvh] flex-col bg-gradient-to-br from-slate-50 via-indigo-50/40 to-violet-50/50 px-4 py-6">
+      <div className="mx-auto w-full max-w-lg">
+        <MerchantAuthHeader title="绑定手机号" backHref="/login" backLabel="返回" />
+      <div className="rounded-2xl border border-gray-200/90 bg-white p-6 shadow-sm">
         <h1 className="text-xl font-bold text-gray-900">绑定手机号</h1>
         <p className="mt-2 text-sm text-gray-500">
           微信登录须先绑定手机号方可使用系统，验证码将发送至您的手机。
@@ -136,11 +141,12 @@ export function BindPhoneScreen({ nextPath = "/store-select" }: Props) {
         <div className="mt-4 flex gap-2">
           <input
             inputMode="numeric"
-            maxLength={8}
+            autoComplete="one-time-code"
+            maxLength={SMS_CODE_LENGTH}
             value={code}
-            onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 8))}
+            onChange={(e) => setCode(normalizeSmsCodeInput(e.target.value))}
             className="min-w-0 flex-1 rounded-xl border border-gray-200 px-3 py-3 text-base"
-            placeholder="验证码"
+            placeholder="6 位验证码"
           />
           <button
             type="button"
@@ -162,6 +168,7 @@ export function BindPhoneScreen({ nextPath = "/store-select" }: Props) {
         </button>
 
         {statusNote ? <p className="mt-4 text-center text-sm text-red-600">{statusNote}</p> : null}
+      </div>
       </div>
     </main>
   );

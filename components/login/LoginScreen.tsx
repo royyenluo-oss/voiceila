@@ -11,7 +11,9 @@ import {
 } from "@/lib/auth/wechat-login-bridge";
 import { isWechatLoginMessage } from "@/lib/auth/wechat-login-message";
 import { isValidCnMobile, normalizePhone } from "@/lib/auth/phone-utils";
-import { fetchWechatMpConfig, wechatMpBindPhone, wechatMpLogin } from "@/lib/auth/wechat-mp-client";
+import { normalizeSmsCodeInput, SMS_CODE_LENGTH } from "@/lib/auth/sms-code";
+import { fetchWechatMpConfig, wechatMpLogin } from "@/lib/auth/wechat-mp-client";
+import { isWechatBrowser } from "@/lib/merchant/is-wechat-browser";
 import { AGREEMENT_WARN_TEXT } from "@/lib/legal-config";
 import { OfficialSiteNav } from "@/components/official/OfficialSiteNav";
 import "@/components/official/official-site.css";
@@ -56,6 +58,7 @@ export function LoginScreen() {
   const router = useRouter();
 
   const [isMiniProgram, setIsMiniProgram] = useState(false);
+  const [isWechatInApp, setIsWechatInApp] = useState(false);
   const [agreed, setAgreed] = useState(false);
   const [phone, setPhone] = useState("");
   const [code, setCode] = useState("");
@@ -123,6 +126,7 @@ export function LoginScreen() {
   useEffect(() => {
     const inMp = detectMiniProgram();
     setIsMiniProgram(inMp);
+    setIsWechatInApp(isWechatBrowser());
     const err = new URLSearchParams(window.location.search).get("wechat_error");
     if (err) setStatusNote(decodeURIComponent(err));
     if (inMp) {
@@ -162,31 +166,13 @@ export function LoginScreen() {
         }
       }
       if (loginRes.requirePhoneBind) {
-        setStatusNote("请使用下方「微信授权手机号」按钮完成绑定");
+        router.replace("/bind-phone");
         return;
       }
       router.replace("/store-select");
       router.refresh();
     } catch (e) {
       setStatusNote(e instanceof Error ? e.message : "小程序登录失败");
-    } finally {
-      setMpLoading(false);
-    }
-  }
-
-  async function handleMiniProgramGetPhone(ev: { detail?: { code?: string; errMsg?: string } }) {
-    const phoneCode = ev.detail?.code;
-    if (!phoneCode) {
-      setStatusNote(ev.detail?.errMsg ?? "未获取到手机号授权");
-      return;
-    }
-    setMpLoading(true);
-    try {
-      await wechatMpBindPhone(phoneCode);
-      router.replace("/store-select");
-      router.refresh();
-    } catch (e) {
-      setStatusNote(e instanceof Error ? e.message : "绑定失败");
     } finally {
       setMpLoading(false);
     }
@@ -488,10 +474,10 @@ export function LoginScreen() {
                   className="login-input-wrap__input"
                   inputMode="numeric"
                   autoComplete="one-time-code"
-                  maxLength={8}
-                  placeholder="请输入验证码"
+                  maxLength={SMS_CODE_LENGTH}
+                  placeholder="6 位验证码"
                   value={code}
-                  onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 8))}
+                  onChange={(e) => setCode(normalizeSmsCodeInput(e.target.value))}
                 />
                 <button
                   type="button"
@@ -547,7 +533,6 @@ export function LoginScreen() {
                     >
                       {mpLoading ? "处理中…" : "微信一键登录"}
                     </button>
-                    <button type="button" className="hidden" id="voiceila-mp-phone-proxy" />
                   </>
                 ) : (
                   <p className="login-msg login-msg--note" style={{ marginTop: 8 }}>
@@ -557,20 +542,28 @@ export function LoginScreen() {
               </div>
             ) : (
               <>
-                <div className="login-divider">其他登录方式</div>
-                <div className="login-wechat">
-                  <button
-                    type="button"
-                    title="微信扫码登录"
-                    aria-label="微信扫码登录"
-                    onClick={handleOpenWechatScan}
-                    disabled={loading && !wechatPolling}
-                    className="login-wechat__btn"
-                  >
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img src="/login/wechat.png" alt="" width={28} height={28} />
-                  </button>
-                </div>
+                {isWechatInApp ? (
+                  <p className="login-msg login-msg--note" style={{ marginTop: 8 }}>
+                    微信内请使用手机号登录，或点击右上角「在浏览器中打开」。
+                  </p>
+                ) : (
+                  <>
+                    <div className="login-divider">其他登录方式</div>
+                    <div className="login-wechat">
+                      <button
+                        type="button"
+                        title="微信扫码登录"
+                        aria-label="微信扫码登录"
+                        onClick={handleOpenWechatScan}
+                        disabled={loading && !wechatPolling}
+                        className="login-wechat__btn"
+                      >
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img src="/login/wechat.png" alt="" width={28} height={28} />
+                      </button>
+                    </div>
+                  </>
+                )}
               </>
             )}
 

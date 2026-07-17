@@ -3,10 +3,11 @@ import { getSessionUserId } from "@/lib/auth/session-user";
 import { assertUserOwnsStore } from "@/lib/auth/store-access";
 import { getPool } from "@/lib/db/pool";
 import { jsonErr, jsonOk } from "@/lib/api/json-error";
+import { logMerchantOperationFailureSafe } from "@/lib/platform/merchant-audit";
 import { executeWechatMicropay } from "@/lib/wechat-pay/micropay-service";
 
 export async function POST(req: NextRequest) {
-  const userId = getSessionUserId(req);
+  const userId = await getSessionUserId(req);
   if (!userId) return jsonErr("未登录", 401);
 
   let body: Record<string, unknown>;
@@ -37,6 +38,13 @@ export async function POST(req: NextRequest) {
     });
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e);
+    logMerchantOperationFailureSafe(pool, {
+      action: "wechat_micropay_fail",
+      userId,
+      storeId,
+      message: msg,
+      httpStatus: 400,
+    });
     return jsonErr(msg, 400);
   }
 }

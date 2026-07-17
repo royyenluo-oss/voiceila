@@ -1,0 +1,4 @@
+.choose-location-page {
+  min-height: 100vh;
+  background: #f8fafc;
+}

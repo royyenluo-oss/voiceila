@@ -1,22 +1,21 @@
 import { NextRequest, NextResponse } from "next/server";
-import { exchangeWechatCode, getWechatOpenConfig } from "@/lib/auth/wechat-open";
+import { resolveCanonicalUserId } from "@/lib/auth/account-link";
+import { exchangeWechatCode, getWechatOfficialConfig, getWechatOpenConfig } from "@/lib/auth/wechat-open";
+import { resolvePublicUrl } from "@/lib/auth/public-origin";
 import { resolveWechatUserId } from "@/lib/auth/wechat-user";
 import { wechatStateComplete, wechatStateFail, wechatStatePoll } from "@/lib/auth/wechat-login-state";
 import { getPool } from "@/lib/db/pool";
-import { ensureDefaultStore, ensureMerchantForUser, incrementMerchantLogin } from "@/lib/merchant/ensure";
-import { sessionCookieOptions } from "@/lib/auth/cookie-options";
-import { MERCHANT_COOKIE_MAX_AGE, touchMerchantActivity } from "@/lib/auth/session-activity";
+import { resolveOnboardingState, resolvePostLoginPath } from "@/lib/auth/onboarding";
+import { STORE_COOKIE_KEY } from "@/lib/store-session";
+import { ensureMerchantContextForLogin, incrementMerchantLogin } from "@/lib/merchant/ensure";
+import { setMerchantSessionCookie } from "@/lib/auth/merchant-session-cookie";
 
 /**
- * 微信回调：只返回 HTML + 关闭窗口脚本，不做任何 302 跳转（避免 0.0.0.0/localhost）。
- * 主登录页通过 Cookie + /api/auth/wechat/poll 完成跳转。
+ * 微信回调：
+ * - PC 扫码（qr）：返回 HTML + 关闭窗口脚本，主登录页 poll 完成跳转
+ * - 微信内置浏览器（inapp）：设置 Cookie 后 302 到绑定手机或选店（勿用 req.url 避免 localhost）
  */
 export async function GET(req: NextRequest) {
-  const cfg = getWechatOpenConfig(req);
-  if (!cfg) {
-    return closeTabHtml("微信登录未配置", false);
-  }
-
   const code = req.nextUrl.searchParams.get("code");
   const state = req.nextUrl.searchParams.get("state")?.trim();
   if (!code || !state) {
@@ -24,26 +23,50 @@ export async function GET(req: NextRequest) {
   }
 
   const existing = wechatStatePoll(state);
+  const mode = existing?.mode ?? "qr";
+  const cfg = mode === "inapp" ? getWechatOfficialConfig(req) : getWechatOpenConfig(req);
+  if (!cfg) {
+    return mode === "inapp"
+      ? redirectAfterInappLogin(req, "", "微信登录未配置", false)
+      : closeTabHtml("微信登录未配置", false);
+  }
+
   if (existing?.status === "ok" && existing.userId) {
-    return withLoginCookie(closeTabHtml("登录成功，请关闭本窗口", true), existing.userId, req);
+    if (mode === "inapp") {
+      const res = await redirectAfterInappLogin(req, existing.userId);
+      return await withLoginCookie(res, existing.userId, req);
+    }
+    return await withLoginCookie(closeTabHtml("登录成功，请关闭本窗口", true), existing.userId, req);
   }
   if (!existing) {
-    return closeTabHtml("二维码已过期，请关闭本页后重新扫码", false);
+    const msg = "二维码已过期，请关闭本页后重新扫码";
+    if (mode === "inapp") {
+      return redirectAfterInappLogin(req, "", msg, false);
+    }
+    return closeTabHtml(msg, false);
   }
   if (existing.status === "error") {
-    return closeTabHtml(existing.message ?? "微信登录失败", false);
+    const msg = existing.message ?? "微信登录失败";
+    if (mode === "inapp") {
+      return redirectAfterInappLogin(req, "", msg, false);
+    }
+    return closeTabHtml(msg, false);
   }
 
   try {
     const wx = await exchangeWechatCode(cfg, code);
     const nickname = wx.nickname?.trim() || "微信用户";
     const pool = getPool();
-    const { userId, isReturningMerchant } = await resolveWechatUserId(pool, wx.openid, nickname);
+    const { userId, isReturningMerchant } = await resolveWechatUserId(
+      pool,
+      wx.openid,
+      nickname,
+      wx.unionid
+    );
 
     if (isReturningMerchant) {
       try {
-        await ensureMerchantForUser(pool, userId);
-        await ensureDefaultStore(pool, userId);
+        await ensureMerchantContextForLogin(pool, userId);
         await incrementMerchantLogin(pool, userId);
       } catch {
         /* tables may be missing in dev */
@@ -51,28 +74,66 @@ export async function GET(req: NextRequest) {
     }
 
     wechatStateComplete(state, userId);
-    return withLoginCookie(closeTabHtml("登录成功，正在关闭窗口…", true), userId, req);
+    if (mode === "inapp") {
+      const res = await redirectAfterInappLogin(req, userId);
+      return await withLoginCookie(res, userId, req);
+    }
+    return await withLoginCookie(closeTabHtml("登录成功，正在关闭窗口…", true), userId, req);
   } catch (e) {
     const msg = e instanceof Error ? e.message : "微信登录失败";
     const again = wechatStatePoll(state);
     if (again?.status === "ok" && again.userId) {
-      return withLoginCookie(closeTabHtml("登录成功，请关闭本窗口", true), again.userId, req);
+      if (mode === "inapp") {
+        const res = await redirectAfterInappLogin(req, again.userId);
+        return await withLoginCookie(res, again.userId, req);
+      }
+      return await withLoginCookie(closeTabHtml("登录成功，请关闭本窗口", true), again.userId, req);
     }
     if (/code been used|invalid code|40029/i.test(msg)) {
+      if (mode === "inapp") {
+        return redirectAfterInappLogin(req, again?.userId ?? "", "", true);
+      }
       return closeTabHtml("登录已完成，请关闭本窗口", true);
     }
     wechatStateFail(state, msg);
+    if (mode === "inapp") {
+      return redirectAfterInappLogin(req, "", msg, false);
+    }
     return closeTabHtml(msg, false);
   }
 }
 
-function withLoginCookie(res: NextResponse, userId: string, req: NextRequest) {
-  res.cookies.set("voiceila_user_id", userId, {
-    ...sessionCookieOptions(req),
-    maxAge: MERCHANT_COOKIE_MAX_AGE,
-  });
-  touchMerchantActivity(res, req);
+async function withLoginCookie(res: NextResponse, userId: string, req: NextRequest) {
+  if (userId) {
+    await setMerchantSessionCookie(res, userId, req);
+  }
   return res;
+}
+
+async function redirectAfterInappLogin(
+  req: NextRequest,
+  userId: string,
+  message = "",
+  ok = true
+): Promise<NextResponse> {
+  let path = "/login";
+  if (userId && ok) {
+    try {
+      const pool = getPool();
+      const canonicalId = await resolveCanonicalUserId(pool, userId);
+      const state = await resolveOnboardingState(pool, canonicalId);
+      const storeCookie = req.cookies.get(STORE_COOKIE_KEY)?.value?.trim();
+      path = resolvePostLoginPath(state, Boolean(storeCookie));
+    } catch {
+      path = "/bind-phone";
+    }
+  }
+
+  const url = resolvePublicUrl(req, path);
+  if (message) {
+    url.searchParams.set("wechat_error", encodeURIComponent(message));
+  }
+  return NextResponse.redirect(url);
 }
 
 function closeTabHtml(message: string, ok: boolean): NextResponse {

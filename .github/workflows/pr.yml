@@ -1,0 +1,73 @@
+name: PR Tests (L0)
+
+on:
+  pull_request:
+  push:
+    branches: [main, master]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: voiceila_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+          cache-dependency-path: voiceila/package-lock.json
+
+      - name: Install deps
+        working-directory: voiceila
+        run: npm ci
+
+      - name: Setup test database
+        working-directory: voiceila
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/voiceila_test
+          DATABASE_URL_TEST: postgresql://postgres:postgres@localhost:5432/voiceila_test
+          APP_DATA_ENV: test
+          VOICEILA_SESSION_SECRET: test-secret-ci
+          NEXT_PUBLIC_ENABLE_MAGIC_LOGIN: "1"
+        run: node scripts/setup-test-db.mjs
+
+      - name: Unit tests
+        working-directory: voiceila
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/voiceila_test
+          DATABASE_URL_TEST: postgresql://postgres:postgres@localhost:5432/voiceila_test
+          APP_DATA_ENV: test
+          VOICEILA_SESSION_SECRET: test-secret-ci
+        run: npm run test:unit
+
+      - name: API tests
+        working-directory: voiceila
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/voiceila_test
+          DATABASE_URL_TEST: postgresql://postgres:postgres@localhost:5432/voiceila_test
+          APP_DATA_ENV: test
+          VOICEILA_SESSION_SECRET: test-secret-ci
+          NEXT_PUBLIC_ENABLE_MAGIC_LOGIN: "1"
+          VOICEILA_MAGIC_PHONE: "13800138000"
+          VOICEILA_MAGIC_CODE: "888888"
+        run: npm run test:api
+
+      - name: npm audit
+        working-directory: voiceila
+        run: npm audit --audit-level=high
+        continue-on-error: true

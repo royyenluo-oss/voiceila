@@ -281,3 +281,39 @@
   font-size: 0.875rem;
   color: #9ca3af;
 }
+
+/* H5 尺码选择 — 蓝紫渐变 */
+.sales-picker-overlay--h5 {
+  align-items: flex-end;
+  padding: 0;
+}
+
+.sales-picker--h5 {
+  --picker-accent: #6366f1;
+  --picker-accent-soft: #eef2ff;
+  max-width: none;
+  width: 100%;
+  border-radius: 20px 20px 0 0;
+  max-height: 78vh;
+}
+
+.sales-picker--h5 .sales-picker__pill--active {
+  border-color: #6366f1;
+  color: #6366f1;
+  background: #eef2ff;
+}
+
+.sales-picker--h5 .sales-picker__stat-value--accent {
+  color: #ff6b00;
+}
+
+.sales-picker__btn-primary--full {
+  grid-column: 1 / -1;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #6366f1 0%, #818cf8 100%);
+  box-shadow: 0 8px 20px rgba(99, 102, 241, 0.35);
+}
+
+.sales-picker--h5 .sales-picker__actions {
+  grid-template-columns: 1fr;
+}

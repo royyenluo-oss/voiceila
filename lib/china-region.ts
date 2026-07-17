@@ -51,6 +51,73 @@ export type ParsedChinaAddress =
   | { matched: true; province: string; city: string; district: string; detail: string }
   | { matched: false; detail: string };
 
+const MUNICIPALITIES = new Set(["北京市", "上海市", "天津市", "重庆市"]);
+
+function isMunicipality(label: string) {
+  return MUNICIPALITIES.has(label.trim());
+}
+
+/** 将地图返回的省市区对齐到 element-china-area-data 标准标签 */
+export function resolveRegionTriple(
+  provinceRaw: string,
+  cityRaw: string,
+  districtRaw: string
+): RegionTriple | null {
+  const district = districtRaw.trim();
+  if (!district) return null;
+
+  for (const prov of regionData) {
+    if (!labelMatch(prov.label, provinceRaw) && !labelMatch(prov.label, cityRaw)) continue;
+    const municipality = isMunicipality(prov.label);
+    for (const city of prov.children ?? []) {
+      if (!municipality && cityRaw.trim() && !labelMatch(city.label, cityRaw)) continue;
+      for (const area of city.children ?? []) {
+        if (labelMatch(area.label, district)) {
+          return { province: prov.label, city: city.label, district: area.label };
+        }
+      }
+    }
+  }
+  return null;
+}
+
+/**
+ * 解析无空格拼接地址，如「上海市上海市黄浦区南京东路620号」。
+ */
+export function parseEmbeddedChinaAddress(addr: string): ParsedChinaAddress {
+  const raw = addr.trim();
+  if (!raw) return { matched: false, detail: "" };
+
+  let best: ParsedChinaAddress | null = null;
+  let bestLen = 0;
+
+  for (const prov of regionData) {
+    if (!raw.includes(prov.label) && !raw.includes(prov.label.replace(/市$/, ""))) continue;
+    for (const city of prov.children ?? []) {
+      for (const area of city.children ?? []) {
+        const prefix = `${prov.label}${city.label}${area.label}`;
+        const prefixAlt = isMunicipality(prov.label)
+          ? `${prov.label}${prov.label}${area.label}`
+          : prefix;
+        for (const candidate of [prefix, prefixAlt]) {
+          if (raw.startsWith(candidate) && candidate.length > bestLen) {
+            bestLen = candidate.length;
+            best = {
+              matched: true,
+              province: prov.label,
+              city: city.label,
+              district: area.label,
+              detail: raw.slice(candidate.length).trim(),
+            };
+          }
+        }
+      }
+    }
+  }
+
+  return best ?? { matched: false, detail: raw };
+}
+
 /**
  * 解析 `省 市 区 详细` 空格拼接地址（与 buildAddress 对称）。
  * 匹配成功返回省市区与剩余详细；失败时只返回 detail=原文，不改动调用方已有省市区 state。

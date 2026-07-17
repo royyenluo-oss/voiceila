@@ -18,7 +18,7 @@ async function assertOwner(pool: ReturnType<typeof getPool>, userId: string, mer
 }
 
 export async function GET(req: NextRequest) {
-  const userId = getSessionUserId(req);
+  const userId = await getSessionUserId(req);
   if (!userId) return jsonErr("未登录", 401);
   const pool = getPool();
   const merchant = await getMerchantByOwner(pool, userId);
@@ -29,7 +29,7 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
-  const userId = getSessionUserId(req);
+  const userId = await getSessionUserId(req);
   if (!userId) return jsonErr("未登录", 401);
   const pool = getPool();
   const merchant = await getMerchantByOwner(pool, userId);

@@ -1,4 +1,4 @@
-export type AiProviderType = "ocr" | "llm" | "tts";
+export type AiProviderType = "ocr" | "llm" | "tts" | "asr";
 export type AiAuthType = "bearer" | "api-key" | "token" | "none";
 export type AiConfigMode = "platform" | "merchant";
 
@@ -27,10 +27,12 @@ export type AiGlobalConfigRow = {
   ocr_provider_id: string | null;
   llm_provider_id: string | null;
   tts_provider_id: string | null;
+  asr_provider_id: string | null;
   config_mode: AiConfigMode;
   merchant_allowed_ocr_ids: string[];
   merchant_allowed_llm_ids: string[];
   merchant_allowed_tts_ids: string[];
+  merchant_allowed_asr_ids: string[];
   auto_failover_enabled: boolean;
 };
 
@@ -38,5 +40,6 @@ export type EffectiveAiEngines = {
   ocr: AiProviderRow;
   llm: AiProviderRow;
   tts: AiProviderRow | null;
+  asr: AiProviderRow | null;
   configMode: AiConfigMode;
 };

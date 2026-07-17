@@ -1,9 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getSessionUserId } from "@/lib/auth/session-user";
+import { getPool } from "@/lib/db/pool";
+import { logMerchantOperationFailureSafe } from "@/lib/platform/merchant-audit";
 import { executeSaleCheckout, type CheckoutLine } from "@/lib/sales/checkout";
 
 export async function POST(req: NextRequest) {
-  const userId = getSessionUserId(req);
+  const userId = await getSessionUserId(req);
   if (!userId) {
     return NextResponse.json({ ok: false, message: "未登录" }, { status: 401 });
   }
@@ -43,6 +45,7 @@ export async function POST(req: NextRequest) {
 
   const customerType = body.customerType === "member" ? "member" : "walk_in";
   const memberId = body.memberId ? String(body.memberId) : null;
+  const pool = getPool();
 
   try {
     const result = await executeSaleCheckout({
@@ -67,17 +70,23 @@ export async function POST(req: NextRequest) {
       paidWechat: Number(body.paidWechat ?? 0),
       paidCard: Number(body.paidCard ?? 0),
       wechatPaymentId: body.wechatPaymentId ? String(body.wechatPaymentId) : null,
+      alipayPaymentId: body.alipayPaymentId ? String(body.alipayPaymentId) : null,
       lines,
     });
     return NextResponse.json({ ok: true, orderId: result.orderId, orderNo: result.orderNo });
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e);
-    if (msg.includes("Missing database")) {
-      return NextResponse.json({ ok: false, message: msg }, { status: 503 });
-    }
-    if (msg.includes("无权")) {
-      return NextResponse.json({ ok: false, message: msg }, { status: 403 });
-    }
-    return NextResponse.json({ ok: false, message: msg }, { status: 400 });
+    let status = 400;
+    if (msg.includes("Missing database")) status = 503;
+    else if (msg.includes("无权")) status = 403;
+    logMerchantOperationFailureSafe(pool, {
+      action: "sales_checkout_fail",
+      userId,
+      storeId,
+      orderNo,
+      message: msg,
+      httpStatus: status,
+    });
+    return NextResponse.json({ ok: false, message: msg }, { status });
   }
 }

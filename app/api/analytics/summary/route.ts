@@ -4,7 +4,7 @@ import { getPool } from "@/lib/db/pool";
 import { fetchStoreAnalyticsSummary } from "@/lib/analytics/store-summary";
 
 export async function GET(req: NextRequest) {
-  const userId = getSessionUserId(req);
+  const userId = await getSessionUserId(req);
   if (!userId) {
     return NextResponse.json({ ok: false, message: "未登录" }, { status: 401 });
   }

@@ -10,7 +10,7 @@ import { buildDataReplyFromMessage, fetchAssistantDataSnapshot } from "@/lib/mer
 type ChatMsg = { role: "user" | "assistant"; content: string };
 
 export async function POST(req: NextRequest) {
-  const userId = getSessionUserId(req);
+  const userId = await getSessionUserId(req);
   if (!userId) return jsonErr("未登录", 401);
 
   let body: { message?: string; quickAction?: string; history?: ChatMsg[]; storeId?: string };

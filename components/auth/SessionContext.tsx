@@ -52,8 +52,34 @@ const defaultValue: SessionContextValue = {
 
 const SessionContext = createContext<SessionContextValue>(defaultValue);
 
-export function SessionProvider({ children }: { children: ReactNode }) {
-  const [state, setState] = useState<SessionContextValue>(defaultValue);
+import type { MerchantSessionSnapshot } from "@/lib/auth/session-context-server";
+
+export function SessionProvider({
+  children,
+  initialSession,
+}: {
+  children: ReactNode;
+  initialSession?: MerchantSessionSnapshot | null;
+}) {
+  const [state, setState] = useState<SessionContextValue>(() => {
+    if (!initialSession) return defaultValue;
+    return {
+      loading: false,
+      portal: initialSession.portal,
+      roleName: initialSession.roleName,
+      roleKey: initialSession.roleKey,
+      permissions: initialSession.permissions,
+      profileComplete: initialSession.profileComplete,
+      profileMissing: initialSession.profileMissing,
+      phoneBound: initialSession.phoneBound,
+      boundPhone: initialSession.boundPhone,
+      wechatAccountLabel: initialSession.wechatAccountLabel,
+      requirePhoneBind: initialSession.requirePhoneBind,
+      blocked: initialSession.blocked,
+      merchant: initialSession.merchant,
+      refresh: async () => undefined,
+    };
+  });
 
   const load = useCallback(async () => {
     try {
@@ -117,8 +143,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, []);
 
   useEffect(() => {
+    if (initialSession) return;
     void load();
-  }, [load]);
+  }, [initialSession, load]);
 
   const value = useMemo(() => ({ ...state, refresh: load }), [state, load]);
 

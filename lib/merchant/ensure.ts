@@ -11,10 +11,19 @@ export type MerchantRow = {
   status: string;
   login_count: number;
   wechat_openid?: string | null;
+  industry?: string | null;
+  door_number?: string | null;
+  onboarding_completed?: boolean;
 };
 
 export function isMerchantProfileComplete(m: Pick<MerchantRow, "shop_name" | "contact_name" | "contact_phone" | "address">) {
   return Boolean(m.shop_name?.trim() && m.contact_name?.trim() && m.contact_phone?.trim() && m.address?.trim());
+}
+
+export function isMerchantOnboardingComplete(
+  m: Pick<MerchantRow, "shop_name" | "contact_name" | "contact_phone" | "address" | "onboarding_completed">
+) {
+  return Boolean(m.onboarding_completed) || isMerchantProfileComplete(m);
 }
 
 export type MerchantProfileField = "shop_name" | "contact_name" | "contact_phone" | "address";
@@ -56,16 +65,25 @@ export async function userHasMerchantMembership(pool: Pool, userId: string): Pro
 
 export async function ensureMerchantContextForLogin(pool: Pool, userId: string, phone?: string): Promise<void> {
   const { syncStaffInvitesForPhone, syncStaffInvitesForUser } = await import("@/lib/auth/staff-invites");
-  if (phone) await syncStaffInvitesForPhone(pool, phone, userId);
-  else await syncStaffInvitesForUser(pool, userId);
+  const { listPendingStaffInvites } = await import("@/lib/auth/onboarding");
+  const { normalizePhone } = await import("@/lib/auth/phone-utils");
 
-  if (await userHasMerchantMembership(pool, userId)) {
+  const p = phone ? normalizePhone(phone) : null;
+  const pendingInvites = p ? await listPendingStaffInvites(pool, p) : [];
+  const hasMembership = await userHasMerchantMembership(pool, userId);
+
+  if (pendingInvites.length === 0 || hasMembership) {
+    if (phone) await syncStaffInvitesForPhone(pool, phone, userId);
+    else await syncStaffInvitesForUser(pool, userId);
+  }
+
+  if (hasMembership || (await userHasMerchantMembership(pool, userId))) {
     const m = await getMerchantForUser(pool, userId);
     if (m) await seedMerchantRoles(pool, m.id, m.owner_user_id);
     return;
   }
-  await ensureMerchantForUser(pool, userId, phone);
-  await ensureDefaultStore(pool, userId);
+
+  /* 新用户不在登录时自动建空商户，由入驻页 /onboarding/register 创建 */
 }
 
 export async function ensureMerchantForUser(pool: Pool, ownerUserId: string, phone?: string): Promise<MerchantRow> {
@@ -100,6 +118,10 @@ export async function ensureMerchantForUser(pool: Pool, ownerUserId: string, pho
   );
   m = ins.rows[0];
   if (!m) throw new Error("创建商户失败");
+  if (phone) {
+    const { applyStaffReferralToMerchant } = await import("@/lib/auth/staff-referral");
+    await applyStaffReferralToMerchant(pool, ownerUserId, phone);
+  }
   await seedMerchantRoles(pool, m.id, ownerUserId);
   return m;
 }

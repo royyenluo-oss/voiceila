@@ -170,6 +170,51 @@ export const AI_TEMPLATES: AiTemplateDef[] = [
       assistant_scripts: DEFAULT_ASSISTANT_SCRIPTS,
     },
   },
+  {
+    key: "baidu_asr",
+    label: "百度语音识别（录后识别）",
+    providerType: "asr",
+    apiUrl: "https://vop.baidu.com/pro_api",
+    authType: "token",
+    modelName: "1537",
+    ocrPrompt: "",
+    structPrompt: "",
+    extraConfig: {
+      interaction_mode: "batch",
+      cuid: "voiceila-h5",
+    },
+  },
+  {
+    key: "xfyun_iat_realtime",
+    label: "讯飞语音听写（实时出字）",
+    providerType: "asr",
+    apiUrl: "wss://iat-api.xfyun.cn/v2/iat",
+    authType: "api-key",
+    modelName: "zh_cn",
+    ocrPrompt: "",
+    structPrompt: "",
+    extraConfig: {
+      interaction_mode: "realtime",
+      app_id: "",
+      language: "zh_cn",
+      accent: "mandarin",
+    },
+  },
+  {
+    key: "xfyun_asr_batch",
+    label: "讯飞语音转写（录后识别）",
+    providerType: "asr",
+    apiUrl: "https://raasr.xfyun.cn/v2/api",
+    authType: "api-key",
+    modelName: "zh_cn",
+    ocrPrompt: "",
+    structPrompt: "",
+    extraConfig: {
+      interaction_mode: "batch",
+      app_id: "",
+      language: "zh_cn",
+    },
+  },
 ];
 
 export function getTemplateByKey(key: string) {

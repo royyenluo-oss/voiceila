@@ -10,9 +10,9 @@
 -->
 <system 
   name="Voicella进销存系统" 
-  version="V2.9" 
-  updateTime="2026-06-07" 
-  desc="修复盘点行写入缺少 store_id、开单刷新库存 toast、更多菜单 H5 底栏弹层；快照 V2.9">
+  version="V3.2" 
+  updateTime="2026-06-21" 
+  desc="智弘选员工后台(/staff)、统一地图地址选点、入驻选点体验优化；快照 V3.2">
 
   <!-- 全局版本变更日志（永久累加，不可删除） -->
   <changeLogs>
@@ -36,6 +36,9 @@
     <log version="V2.7" time="2026-06-07" content="1.短信验证码统一 6 位：lib/auth/sms-code(SMS_CODE_LENGTH/normalizeSmsCodeInput/isValidSmsCode)；2.登录/绑手机 maxLength=6+one-time-code，placeholder「6 位验证码」；3.phone-login/bind-phone API 校验改为 6 位；4.修复 OS 短信自动填充 8 位导致验证失败；5.快照 map/snapshots/V2.7-system-function-map.xml"/>
     <log version="V2.8" time="2026-06-07" content="1.扫码统一 hooks/useBarcodeInput(开单+盘点)；2.盘点 H5：StocktakeMobileList 卡片+相机扫码+条码 API 匹配；3.开单 D1：移动「刷新库存」+并发失败自动同步购物车；4.性能：MerchantAiAssistant/InboundAiPage dynamic import，移动跳过 AI config 请求，入库 Excel 按需加载 xlsx；5.快照 map/snapshots/V2.8-system-function-map.xml"/>
     <log version="V2.9" time="2026-06-07" content="1.修复 stock_take_lines 写入报「缺少 store_id」(tenant-scope 改按 take_order_id 校验)；2.开单「刷新库存」改用 toast 即时反馈；3.开单「更多」H5 改底栏弹层+遮罩；4.盘点相机未开单时提示；5.快照 map/snapshots/V2.9-system-function-map.xml"/>
+    <log version="V3.0" time="2026-06-17" content="1.商户 voiceila_user_id Cookie 改为 HMAC 签名令牌(merchant-session-token)，废除明文 UUID+activity 双 Cookie；2.VOICEILA_SESSION_SECRET 生产必填且不再回退 DATABASE_URL；3.新增 postgres/app-db-role-migration.sql 与 scripts/create-app-db-user.mjs(voiceila_app 低权限)；4.instrumentation.ts 启动时校验 magic/dev/sms-debug 等生产配置；5.快照 map/snapshots/V3.0-system-function-map.xml"/>
+    <log version="V3.1" time="2026-06-17" content="1.结账/退货/作废/微信收款失败写入 platform_audit_logs(merchant-audit)；2.writeAuditLog 取消每次 INSERT 同步 DELETE，改 scripts/cleanup-platform-logs.mjs 定时清理；3.快照 map/snapshots/V3.1-system-function-map.xml"/>
+    <log version="V3.2" time="2026-06-21" content="1.智弘选员工后台：/staff 为主入口(/admin 301→/staff)，登录默认 /staff/crm；StaffAccountMenu 个人信息/退出；超管全菜单、普通员工按 menu_permissions 侧边栏过滤；2.员工管理：/staff/employees 添加/编辑(照片/岗位/上级下级/系统权限)，/api/staff/employees 与 /api/staff/photos；推广 ?ref= 邀请码绑定 referred_staff_id 与 CRM leads；3.CRM：/staff/crm 超管全量商户线索、员工仅看自己推广客户；4.统一地址选点：components/address/AddressPicker(LocationPickerField→/onboarding/pick-location 地图/列表)，覆盖入驻注册、店铺设置、门店管理、员工住址、商户编辑、MerchantProfileGate；H5/PC variant 自适应；5.选点体验：middleware 放行 /onboarding/pick-location(员工后台可跳转)；首屏 getDefaultPickCoord 默认上海不自动定位，点击「重新定位」才请求浏览器/微信权限；6.配置页仍走 /api/admin/*，CRM/员工走 /api/staff/*；7.快照 map/snapshots/V3.2-system-function-map.xml"/>
   </changeLogs>
 
   <!-- 核心功能树：层级严格对应页面，Cursor自动维护增删改 -->
@@ -73,6 +76,16 @@
         <feature name="绑定手机号">
           <item>/bind-phone 微信用户强制绑定</item>
           <item>已填商户资料不重复填写(MerchantProfileGate仅补缺失项)</item>
+          <item>MerchantProfileGate 地址改用 AddressPicker 地图选点</item>
+        </feature>
+        <feature name="商户入驻(/onboarding)">
+          <item>/onboarding/register 行业选择与店铺信息维护</item>
+          <item>/onboarding/invite 邀请入驻分支</item>
+          <item>LocationPickerField 省市区+详细地址+定位按钮</item>
+          <item>/onboarding/pick-location 地图/列表选点(腾讯/高德可配置)</item>
+          <item>选点结果 sessionStorage 回填 useOnboardingLocationPick</item>
+          <item>POST /api/auth/onboarding/register 写入 merchants/stores</item>
+          <item>员工推广 ?ref= 邀请码 cookie 绑定 referred_staff_id</item>
         </feature>
         <feature name="门店选择">
           <item>登录后选择进入门店</item>
@@ -132,9 +145,79 @@
         <item name="系统设置"/>
       </module>
 
-      <module name="平台管理后台(/admin)">
+      <module name="智弘选员工后台(/staff)">
+        <feature name="路由与会话">
+          <item>/staff/login 手机号+验证码(复用 admin-login)</item>
+          <item>/admin/* 301 重定向 /staff/*</item>
+          <item>登录后默认 /staff/crm</item>
+          <item>voiceila_admin_session + 15分钟空闲退出</item>
+          <item>与商户 voiceila_user_id 会话完全隔离</item>
+        </feature>
+        <feature name="CRM(默认首页)">
+          <item>/staff/crm 推广客户线索列表</item>
+          <item>超管查看全部 staff_referral_leads</item>
+          <item>普通员工仅看自己 referred 商户</item>
+        </feature>
+        <feature name="员工管理(超管)">
+          <item>/staff/employees 员工列表与添加</item>
+          <item>/staff/employees/[id] 详情/编辑/邀请链接</item>
+          <item>照片上传 /api/staff/employees/[id]/photo</item>
+          <item>照片访问 /api/staff/photos/[filename]</item>
+          <item>岗位/上级/下级/系统权限 menu_permissions</item>
+          <item>住址 AddressPicker 地图选点</item>
+        </feature>
+        <feature name="商户管理">
+          <item>/staff/merchants 全平台商户概况</item>
+          <item>停用/启用与基础信息编辑</item>
+          <item>地址 AddressPicker 地图选点</item>
+        </feature>
+        <feature name="全局AI设置">
+          <item>/staff/ai AI服务商与全局引擎</item>
+        </feature>
+        <feature name="协议与隐私(仅超管)">
+          <item>/staff/legal</item>
+        </feature>
+        <feature name="短信配置(仅超管)">
+          <item>/staff/sms 腾讯云配置</item>
+        </feature>
+        <feature name="地图配置(仅超管)">
+          <item>/staff/map LBS Key 与 pickMode(map/list)</item>
+        </feature>
+        <feature name="支付配置(仅超管)">
+          <item>/staff/payment</item>
+        </feature>
+        <feature name="管理员账号(仅超管)">
+          <item>/staff/admins 添加平台管理员</item>
+        </feature>
+        <feature name="运营日志(仅超管)">
+          <item>/staff/logs 审计日志与导出</item>
+        </feature>
+        <feature name="外部调用统计(仅超管)">
+          <item>/staff/api-usage 短信与AI调用统计</item>
+        </feature>
+      </module>
+
+      <module name="统一地址选点">
+        <feature name="AddressPicker 组件">
+          <item>components/address/AddressPicker 统一入口</item>
+          <item>LocationPickerField 省市区只读+定位按钮+详细地址</item>
+          <item>跳转 /onboarding/pick-location?return= 当前页</item>
+          <item>MapPickPanel / ListPickPanel 地图或附近列表</item>
+          <item>enrichPickedLocation 逆地理填充省市区</item>
+          <item>覆盖：入驻注册、/settings 店铺地址、/stores 门店、员工住址、商户编辑、MerchantProfileGate</item>
+          <item>H5/PC variant 自适应(MOBILE_H5_MEDIA)</item>
+        </feature>
+        <feature name="定位与权限">
+          <item>首屏默认上海坐标不自动请求定位</item>
+          <item>用户点击「重新定位」userInitiated 才调 Geolocation/微信 JSSDK</item>
+          <item>middleware 放行 /onboarding/pick-location(员工后台可用)</item>
+        </feature>
+      </module>
+
+      <!-- 兼容说明：原 /admin 已重定向至 /staff -->
+      <module name="平台管理后台(/admin 已迁移)">
         <feature name="独立登录">
-          <item>/admin/login 手机号+验证码</item>
+          <item>/admin/login → /staff/login</item>
           <item>超级管理员：13817086508、13248369692(未开短信时888888)</item>
           <item>普通管理员：超管添加姓名+手机号，首次短信登录生效</item>
           <item>voiceila_admin_session + voiceila_admin_activity</item>
@@ -142,35 +225,22 @@
           <item>与商户 voiceila_user_id 会话完全隔离</item>
         </feature>
         <feature name="商户管理">
-          <item>全平台商户列表与经营概况</item>
-          <item>停用/启用商户</item>
-          <item>修改商户基础信息</item>
-          <item>超级管理员与普通管理员均可访问</item>
+          <item>已迁移至 /staff/merchants</item>
         </feature>
         <feature name="全局AI设置">
-          <item>AI服务商CRUD</item>
-          <item>全局OCR/LLM/TTS引擎选择</item>
-          <item>平台统一配置/商户自主选配模式</item>
-          <item>超级管理员与普通管理员均可访问</item>
+          <item>已迁移至 /staff/ai</item>
         </feature>
         <feature name="短信配置(仅超管)">
-          <item>/admin/sms 腾讯云 SecretId/Key/模板/签名</item>
-          <item>TENCENT_SMS_SDK_APP_ID 环境变量</item>
-          <item>启用后超管登录强制短信验证码</item>
+          <item>已迁移至 /staff/sms</item>
         </feature>
         <feature name="管理员账号(仅超管)">
-          <item>/admin/admins 添加普通管理员</item>
-          <item>platform_admins 表(role=super|regular)</item>
+          <item>已迁移至 /staff/admins</item>
         </feature>
         <feature name="运营日志(仅超管)">
-          <item>/admin/logs 近30天审计日志</item>
-          <item>短信/登录/账号/报错等分类筛选</item>
-          <item>导出 Excel</item>
+          <item>已迁移至 /staff/logs</item>
         </feature>
         <feature name="外部调用统计(仅超管)">
-          <item>/admin/api-usage 短信与AI等调用记录</item>
-          <item>按服务类型/状态筛选与汇总次数</item>
-          <item>导出 Excel(便于费用统计)</item>
+          <item>已迁移至 /staff/api-usage</item>
         </feature>
       </module>
 
@@ -204,7 +274,7 @@
       <module name="门店管理">
         <feature name="门店档案">
           <item>新增/编辑/删除门店</item>
-          <item>省市区三级联动地址</item>
+          <item>AddressPicker 地图选点地址(省市区+详细)</item>
           <item>设为当前操作门店</item>
         </feature>
       </module>
@@ -379,6 +449,7 @@
         </feature>
         <feature name="店铺信息">
           <item>店铺名称/电话/地址</item>
+          <item>地址 StoreAddressPicker(AddressPicker) 地图选点</item>
         </feature>
         <feature name="门店启停">
           <item>门店启用/停用</item>
@@ -434,6 +505,12 @@
           <item>AI 配置 API 密钥脱敏(maskProviderCredentials)</item>
           <item>公开会员注册 IP 限流+邀请码原子扣减</item>
           <item>管理端 DB 异常不再默认超管权限</item>
+          <item>商户会话 HMAC 签名(merchant-session-token)</item>
+          <item>VOICEILA_SESSION_SECRET 生产必填</item>
+          <item>voiceila_app 低权限数据库角色</item>
+          <item>instrumentation 生产配置启动校验</item>
+          <item>商户关键操作失败审计(结账/退货/作废/微信收款)</item>
+          <item>npm run cleanup:platform-logs 日志保留清理</item>
         </feature>
         <feature name="功能地图维护">
           <item>map/system-function-map.xml 版本与 changeLogs</item>
@@ -460,7 +537,10 @@
     <explain name="绑定手机号">POST /api/auth/bind-phone 校验短信码写入 wechat_users.bound_phone；MerchantProfileGate 仅补全缺失商户字段。</explain>
     <explain name="销售开单">路由 /dashboard；POST /api/sales/checkout 在单事务内写入订单、扣减库存(原子 SQL)、FIFO 批次、会员余额/积分与优惠券；SalesPage 单次 API 提交。</explain>
     <explain name="商品AI入库">配置驱动入库+统一 OCR/LLM；商品图经 product_images 与 raw API 展示，HEIC 转 JPEG。</explain>
-    <explain name="平台管理后台">/admin 分级：super 与 regular(platform_admins)；15min 空闲退出；会话 voiceila_admin_session 为 Web Crypto HMAC(VOICEILA_SESSION_SECRET)，Edge Middleware 可校验。</explain>
+    <explain name="平台管理后台">已迁移为智弘选员工后台 /staff；/admin/* 301 重定向；会话 voiceila_admin_session 为 Web Crypto HMAC(VOICEILA_SESSION_SECRET)；超管 platform_admins.role=super，普通员工 staff_profiles + menu_permissions。</explain>
+    <explain name="智弘选员工后台">/staff/login 鉴权；layout 按 isStaffPathAllowed 过滤菜单；CRM/员工 API 走 /api/staff/*；系统配置类仍 /api/admin/*；StaffAccountMenu 右上角个人信息。</explain>
+    <explain name="商户入驻">登录后 resolveOnboardingState 引导 /onboarding/register；LocationPickerField 跳转 pick-location；register API 写 merchants/business_profiles/stores 与 lat/lng；?ref= 员工邀请码经 cookie 绑定 referral。</explain>
+    <explain name="统一地址选点">AddressPicker 包装 LocationPickerField + useOnboardingLocationPick；pick-location 读 map-lbs 配置选 MapPickPanel 或 ListPickPanel；resolvePickLocationCoord 微信内优先 JSSDK；首屏 getDefaultPickCoord 避免无手势定位被拒。</explain>
     <explain name="RBAC">merchant_roles/merchant_user_roles；老板配菜单权限，店员固定模块；顶栏角色名。</explain>
     <explain name="短信服务">system_config 表 + sendTencentSms；DescribeSmsSignList 自动对齐签名；platform_audit_logs 与 platform_api_usage_logs 记录收发与费用统计。</explain>
     <explain name="系统设置">店主级配置；自主选配含 AI 与角色权限；数据均限当前门店上下文。</explain>
@@ -472,7 +552,7 @@
     <explain name="DB租户隔离">POST /api/db/execute 经 lib/app-db/tenant-scope 校验；按表策略 owner/store/merchant 过滤；store 范围含 owner + 店员商户授权门店；创建/删除门店时刷新租户缓存。</explain>
     <explain name="生产部署">Ubuntu 4C8G：PostgreSQL 本机 + PM2 单进程 Next(3000) + Nginx HTTPS；OCR 使用云厂商 API，不跑 Paddle 本地服务。</explain>
     <explain name="SessionContext">商户 layout SessionProvider 单次拉取 /api/auth/session-context，SalesPage/MerchantProfileGate/设置页复用。</explain>
-    <explain name="应用层安全加固">lib/auth：store-access(门店归属)、sms-code/randomSmsCode、rate-limit、sms-memory 验证锁定、cookie-options(Secure)、dev-login、allowed-host 生产 Origin 校验；API 层 global-config/providers 脱敏、member-register 限流与事务邀请码。</explain>
+    <explain name="应用层安全加固">lib/auth：store-access(门店归属)、merchant-session-token(商户 HMAC Cookie)、session-secret(生产密钥)、sms-code/randomSmsCode、rate-limit、sms-memory 验证锁定、cookie-options(Secure)、dev-login、allowed-host 生产 Origin 校验；API 层 global-config/providers 脱敏、member-register 限流与事务邀请码；DB 角色 voiceila_app；instrumentation 启动校验。</explain>
     <explain name="移动端卡片列表">库存/会员/历史开单/盘点在 &lt;768px 使用 merchant-mobile-card；PC 保留宽表 merchant-desktop-only。</explain>
     <explain name="统一条码扫码">hooks/useBarcodeInput 封装文本/扫码枪/BarcodeDetector 相机；开单 lookupByBarcode、盘点 scanTakeByCode 共用；统一错误文案 BARCODE_SCAN_ERRORS。</explain>
     <explain name="移动端布局变量">--merchant-bottom-nav-h 与 --merchant-mobile-topbar-h 统一底栏与移动顶栏高度；页内 fixed 底栏使用 merchant-fixed-above-nav 避让底栏导航。</explain>
@@ -487,20 +567,26 @@
       <group name="统计">/api/analytics/summary</group>
       <group name="认证">/api/auth/send-code, phone-login, bind-phone, bind-phone/status, admin-login, admin-send-code, wechat/qrcode, callback, poll, sync-session, wechat/mp-login, mp-phone, mp-config, session-context, session(开发wechat_scan)</group>
       <group name="公开">/api/public/member-register(限流), /api/public/legal</group>
-      <group name="管理">/api/admin/merchants, /api/admin/admins, /api/admin/audit-logs, /api/admin/api-usage, /api/admin/system-config/sms</group>
+      <group name="入驻">/api/auth/onboarding/status, /api/auth/onboarding/register, /api/auth/wechat/jssdk-config</group>
+      <group name="地图">/api/config/map-lbs, /api/map/nearby, /api/map/place-search, /api/map/reverse-geocode</group>
+      <group name="员工">/api/staff/crm, /api/staff/employees, /api/staff/employees/[id], /api/staff/employees/[id]/photo, /api/staff/photos/[filename], /api/staff/employees/picker</group>
+      <group name="管理">/api/admin/merchants, /api/admin/admins, /api/admin/audit-logs, /api/admin/api-usage, /api/admin/system-config/sms, /api/admin/system-config/map, /api/admin/system-config/payment, /api/admin/system-config/legal</group>
       <group name="商品图">/api/product-images, /api/product-images/raw/[storeId]/[filename]</group>
     </api>
     <database>
-      <table>platform_admins, platform_audit_logs, platform_api_usage_logs, system_config, wechat_users.bound_phone, phone_accounts, ai_provider(provider_type tts), ai_global_config(tts_provider_id), store_analytics_advice</table>
+      <table>platform_admins, platform_audit_logs, platform_api_usage_logs, system_config, wechat_users.bound_phone, phone_accounts, ai_provider(provider_type tts), ai_global_config(tts_provider_id), store_analytics_advice, staff_profiles, staff_referral_leads, staff_subordinate_relations, merchants.referred_staff_id</table>
     </database>
     <permission>
-      <rule>超管：merchants,ai,sms,admins,logs,api-usage</rule>
-      <rule>普通管理员：merchants,ai</rule>
+      <rule>超管员工：crm,merchants,employees,ai,sms,map,payment,legal,admins,logs,api-usage</rule>
+      <rule>普通员工：menu_permissions 勾选模块(默认 crm)</rule>
+      <rule>平台管理员(platform_admins)：merchants,ai 等(兼容旧模型)</rule>
       <rule>商户：RBAC 菜单 + 授权门店数据隔离</rule>
     </permission>
     <router>
-      <merchant>/, /login, /bind-phone, /store-select, /dashboard, /(protected)/*</merchant>
-      <admin>/admin/login, /admin/merchants, /admin/ai, /admin/sms, /admin/admins, /admin/logs, /admin/api-usage</admin>
+      <merchant>/, /login, /bind-phone, /store-select, /onboarding/*, /dashboard, /(protected)/*</merchant>
+      <staff>/staff/login, /staff/crm, /staff/merchants, /staff/employees, /staff/ai, /staff/sms, /staff/map, /staff/payment, /staff/legal, /staff/admins, /staff/logs, /staff/api-usage</staff>
+      <admin>/admin/* → 301 /staff/*</admin>
+      <public>/onboarding/pick-location(选点页 middleware 放行)</public>
     </router>
     <env>TENCENT_SMS_SDK_APP_ID, WECHAT_OPEN_*, WECHAT_MP_APP_ID, WECHAT_MP_APP_SECRET, DATABASE_URL, PG_POOL_MAX, VOICEILA_SESSION_SECRET(超管会话签名), NODE_ENV=production, NEXT_PUBLIC_ENABLE_MAGIC_LOGIN=0, VOICEILA_ALLOW_DEV_LOGIN=0, VOICEILA_SMS_DEBUG=0, VOICEILA_SUPER_ADMIN_PHONES, VOICEILA_SUPER_ADMIN_CODE(生产勿设)</env>
     <deploy>
@@ -508,7 +594,7 @@
       <script>scripts/deploy-production.sh</script>
       <config>ecosystem.config.cjs</config>
       <doc>DEPLOY-PRODUCTION.md</doc>
-      <snapshot>map/snapshots/V2.9-system-function-map.xml</snapshot>
+      <snapshot>map/snapshots/V3.2-system-function-map.xml</snapshot>
     </deploy>
   </extend>
 </system>

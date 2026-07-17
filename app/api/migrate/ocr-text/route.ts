@@ -23,7 +23,7 @@ export async function POST(req: NextRequest) {
   }
   try {
     const pool = getPool();
-    const userId = getSessionUserId(req);
+    const userId = await getSessionUserId(req);
     const merchant = userId ? await getMerchantByOwner(pool, userId) : null;
     const merchantId = merchant?.id ?? null;
     const parts: string[] = [];

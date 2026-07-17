@@ -38,7 +38,7 @@ async function canManageProvider(
   if (!row.rows[0]) return { ok: false, error: "服务商不存在" };
   const p = row.rows[0] as { merchant_id: string | null; is_system: boolean };
   if (admin) return { ok: true };
-  const userId = getSessionUserId(req);
+  const userId = await getSessionUserId(req);
   if (!userId) return { ok: false, error: "未登录" };
   const global = await getGlobalConfig(pool);
   if (global?.config_mode !== "merchant") return { ok: false, error: "当前为平台统一配置" };

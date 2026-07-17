@@ -19,11 +19,12 @@ type Props = {
   open: boolean;
   storeId: string;
   productCode: string;
+  variant?: "pc" | "h5";
   onClose: () => void;
   onConfirm: (selections: { item: SizePickerItem; quantity: number }[]) => void;
 };
 
-export function SalesSizePickerModal({ open, storeId, productCode, onClose, onConfirm }: Props) {
+export function SalesSizePickerModal({ open, storeId, productCode, variant = "pc", onClose, onConfirm }: Props) {
   const [items, setItems] = useState<SizePickerItem[]>([]);
   const [loading, setLoading] = useState(false);
   const [selectedColor, setSelectedColor] = useState("");
@@ -102,8 +103,8 @@ export function SalesSizePickerModal({ open, storeId, productCode, onClose, onCo
   }
 
   return (
-    <div className="sales-picker-overlay" onClick={onClose} role="presentation">
-      <div className="sales-picker" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true">
+    <div className={`sales-picker-overlay ${variant === "h5" ? "sales-picker-overlay--h5" : ""}`} onClick={onClose} role="presentation">
+      <div className={`sales-picker ${variant === "h5" ? "sales-picker--h5" : ""}`} onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true">
         <div className="sales-picker__head">
           <div className="flex gap-3 min-w-0">
             <div className="sales-picker__thumb">
@@ -218,16 +219,18 @@ export function SalesSizePickerModal({ open, storeId, productCode, onClose, onCo
         )}
 
         <div className="sales-picker__actions">
-          <button type="button" className="sales-picker__btn-cancel" onClick={onClose}>
-            取消
-          </button>
+          {variant !== "h5" ? (
+            <button type="button" className="sales-picker__btn-cancel" onClick={onClose}>
+              取消
+            </button>
+          ) : null}
           <button
             type="button"
-            className="sales-picker__btn-primary"
+            className={`sales-picker__btn-primary ${variant === "h5" ? "sales-picker__btn-primary--full" : ""}`}
             onClick={handleConfirm}
             disabled={loading || !selectedItem || quantity < 1}
           >
-            加入开单
+            {variant === "h5" ? "确定" : "加入开单"}
           </button>
         </div>
       </div>

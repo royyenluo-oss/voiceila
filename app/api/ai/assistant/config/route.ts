@@ -6,7 +6,7 @@ import { getMerchantByOwner } from "@/lib/merchant/ensure";
 import { resolveAssistantScripts } from "@/lib/merchant/resolve-assistant-scripts";
 
 export async function GET(req: NextRequest) {
-  const userId = getSessionUserId(req);
+  const userId = await getSessionUserId(req);
   if (!userId) return jsonErr("未登录", 401);
 
   const pool = getPool();

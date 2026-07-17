@@ -70,6 +70,8 @@ type VoiceAssistantContextValue = {
   speakCheckoutSuccess: (orderNo: string) => Promise<void>;
   speakAddProduct: (style: string, color: string, size: string) => Promise<void>;
   sendChat: (message: string, quickAction?: string) => Promise<void>;
+  /** H5 按住说话时打断 TTS */
+  stopSpeaking: () => void;
 };
 
 const VoiceAssistantContext = createContext<VoiceAssistantContextValue | null>(null);
@@ -283,6 +285,13 @@ export function VoiceAssistantProvider({ children }: { children: ReactNode }) {
   const toggleVoice = useCallback(() => {
     setVoiceEnabled(!voiceEnabled);
   }, [setVoiceEnabled, voiceEnabled]);
+
+  const stopSpeaking = useCallback(() => {
+    speakGenRef.current += 1;
+    stopAudio();
+    setIsSpeaking(false);
+    setBubbleText("");
+  }, [stopAudio]);
 
   const speakText = useCallback(
     (text: string, _pose?: AvatarPose) => {
@@ -532,6 +541,7 @@ export function VoiceAssistantProvider({ children }: { children: ReactNode }) {
       speakCheckoutSuccess,
       speakAddProduct,
       sendChat,
+      stopSpeaking,
     }),
     [
       assistantEnabled,
@@ -559,6 +569,7 @@ export function VoiceAssistantProvider({ children }: { children: ReactNode }) {
       speakCheckoutSuccess,
       speakAddProduct,
       sendChat,
+      stopSpeaking,
     ]
   );
 

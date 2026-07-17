@@ -34,7 +34,8 @@ import { learnInboundFieldPools, loadInboundFieldDict } from "@/lib/inbound-dict
 import { mergeDraftLines } from "@/lib/inbound-merge";
 import { persistInboundLines } from "@/lib/inbound-persist";
 import { STOCK_SIZES, LETTER_SIZES, newInboundLine, type InboundLineDraft, type SizeKey, type LetterSizeKey, type InboundSizeMode } from "@/lib/inbound-types";
-import { lineHasInboundQty, switchLineSizeMode, totalInboundQty } from "@/lib/inbound-size-grid";
+import { lineHasInboundQty, switchLineSizeMode, totalInboundQty, detectSizeModeFromText, normalizeLetterSize } from "@/lib/inbound-size-grid";
+import { normalizeSizeToken } from "@/lib/inbound-merge";
 import {
   buildInboundLinePatchFromOcrTag,
   matchProductTypeId,
@@ -43,7 +44,13 @@ import type { OcrTagPipelineDebug } from "@/lib/ocr-tag/pipeline-debug";
 import type { OcrTagJson } from "@/lib/ocr-tag/tag-json";
 import { sanitizeColorField } from "@/lib/ocr-tag/color-sanitize";
 import { normalizeImageFileForUpload, pickImageDisplayUrl } from "@/lib/product-images/client-normalize";
+import { InboundPageH5 } from "@/components/inbound/h5/InboundPageH5";
+import { useRegisterH5InboundVoice } from "@/hooks/h5-voice/useRegisterH5InboundVoice";
+import type { VoiceIntent } from "@/lib/voice/types";
+import "@/components/inbound/h5/inbound-page-h5.css";
+import { H5StoreDropdown } from "@/components/sales/h5/H5StoreDropdown";
 import { MerchantPageHeader } from "@/components/merchant/MerchantPageHeader";
+import { watchMobileH5Viewport } from "@/lib/merchant/is-mobile-h5";
 import { ComboboxField } from "./ComboboxField";
 import { useOcrTagLog } from "./OcrTagLogContext";
 import { buildInboundLinesFromPurchaseItems } from "@/lib/inbound-purchase-list";
@@ -121,6 +128,7 @@ export function InboundAiPage() {
   const [fieldErrors, setFieldErrors] = useState<InboundFieldError[]>([]);
   const [aiCodeFillEnabled, setAiCodeFillEnabled] = useState(true);
   const [platform, setPlatform] = useState<Platform>("pc");
+  const [isMobileH5, setIsMobileH5] = useState(false);
   const [dragOver, setDragOver] = useState(false);
 
   const imageInputRef = useRef<HTMLInputElement>(null);
@@ -153,7 +161,11 @@ export function InboundAiPage() {
 
   useEffect(() => {
     setPlatform(detectPlatform());
-    setAiCodeFillEnabled(readAiCodeFillEnabled());
+    const apply = (mobile: boolean) => {
+      setIsMobileH5(mobile);
+      setAiCodeFillEnabled(mobile ? true : readAiCodeFillEnabled());
+    };
+    return watchMobileH5Viewport(apply);
   }, []);
 
   const refreshStoreCodeDonors = useCallback(async () => {
@@ -562,86 +574,113 @@ export function InboundAiPage() {
     setLines((prev) => [...prev, newInboundLine(typeId, undefined, df)]);
   }
 
+  const handleVoiceInbound = useCallback(
+    (intent: Extract<VoiceIntent, { kind: "inbound_add" }>) => {
+      const df = emptyDictFieldsFromConfig(sortedDict);
+      const cat = df.category ?? "套装";
+      const typeId = matchProductTypeId(productTypes, cat, defaultTypeId);
+      const name = intent.name.trim();
+      const color = intent.color?.trim() ?? "";
+      const sizeRaw = intent.size?.trim() || "";
+      const qty = intent.qty;
+
+      setLines((prev) => {
+        let line = newInboundLine(typeId, undefined, {
+          ...df,
+          name,
+          style: intent.style ?? name,
+          ...(color ? { color: sanitizeColorField(color) } : {}),
+        });
+        syncLineLegacyFromDict(line);
+        if (sizeRaw) {
+          const mode = detectSizeModeFromText(sizeRaw);
+          line = switchLineSizeMode(line, mode);
+          if (mode === "numeric") {
+            const num =
+              normalizeSizeToken(sizeRaw) ??
+              (STOCK_SIZES.includes(sizeRaw as SizeKey) ? (sizeRaw as SizeKey) : "100");
+            line.sizeQty = { ...line.sizeQty, [num]: qty };
+          } else {
+            const letter = normalizeLetterSize(sizeRaw) ?? "均码";
+            line.letterSizeQty = { ...line.letterSizeQty, [letter]: qty };
+          }
+        } else if (qty > 1) {
+          line.letterSizeQty = { ...line.letterSizeQty, 均码: qty };
+        }
+        return applyAiCodeFillIfEnabled([...prev, line]);
+      });
+
+      const colorTip = color || "颜色待填";
+      const sizeTip = sizeRaw || "尺码待选";
+      return `已添加入库行：${name}，${colorTip}，${sizeTip}，${qty} 件，请核对后保存`;
+    },
+    [applyAiCodeFillIfEnabled, defaultTypeId, productTypes, sortedDict]
+  );
+
+  useRegisterH5InboundVoice({ onVoiceInbound: handleVoiceInbound });
+
   const uploadButtons = (
     <div className="flex flex-wrap gap-2">
-      {platform === "pc" ? (
-        <>
-          <button
-            type="button"
-            disabled={recognizing}
-            onClick={hintClick("inbound.photo", () => imageInputRef.current?.click())}
-            className="rounded-lg bg-[#ff6b00] px-4 py-2 text-sm text-white disabled:opacity-50"
-          >
-            {recognizing ? "识别中…" : "上传图片"}
-          </button>
-          <button
-            type="button"
-            disabled={recognizing}
-            onClick={hintClick("inbound.excel", () => excelInputRef.current?.click())}
-            className="rounded-lg border border-orange-300 bg-white px-4 py-2 text-sm text-orange-800 disabled:opacity-50"
-          >
-            导入 Excel 入库单
-          </button>
-        </>
-      ) : null}
-      {platform === "mobile" || platform === "miniprogram" ? (
-        <>
-          <button
-            type="button"
-            disabled={recognizing}
-            onClick={() => cameraInputRef.current?.click()}
-            className="rounded-lg bg-[#ff6b00] px-4 py-2 text-sm text-white disabled:opacity-50"
-          >
-            拍照识别
-          </button>
-          <button
-            type="button"
-            disabled={recognizing}
-            onClick={() => imageInputRef.current?.click()}
-            className="rounded-lg border border-orange-300 px-4 py-2 text-sm disabled:opacity-50"
-          >
-            相册上传
-          </button>
-          <button
-            type="button"
-            disabled={recognizing}
-            onClick={() => excelInputRef.current?.click()}
-            className="rounded-lg border border-orange-300 px-4 py-2 text-sm disabled:opacity-50"
-          >
-            {platform === "miniprogram" ? "微信文件选 Excel" : "导入 Excel"}
-          </button>
-        </>
-      ) : null}
+      <button
+        type="button"
+        disabled={recognizing}
+        onClick={hintClick("inbound.photo", () => imageInputRef.current?.click())}
+        className="merchant-btn-primary rounded-lg px-4 py-2 text-sm disabled:opacity-50"
+      >
+        {recognizing ? "识别中…" : "上传图片"}
+      </button>
+      <button
+        type="button"
+        disabled={recognizing}
+        onClick={hintClick("inbound.excel", () => excelInputRef.current?.click())}
+        className="rounded-lg border border-orange-300 bg-white px-4 py-2 text-sm text-orange-800 disabled:opacity-50"
+      >
+        导入 Excel 入库单
+      </button>
     </div>
   );
 
   return (
-    <div className={`merchant-page merchant-page--h5 ${hasData ? "pb-28" : ""}`}>
-      <MerchantPageHeader
-        title="商品入库"
-        subtitle="拍照识别吊牌或采购清单，AI 自动填充入库信息"
-        actions={
-          <div className="hidden flex-wrap items-center justify-end gap-3 md:flex">
-            <label className="flex cursor-pointer items-center gap-2 text-sm text-gray-700">
-              <input
-                type="checkbox"
-                className="h-4 w-4 rounded border-gray-300 accent-[#ff6b00]"
-                checked={aiCodeFillEnabled}
-                onChange={(e) => {
-                  const on = e.target.checked;
-                  setAiCodeFillEnabled(on);
-                  writeAiCodeFillEnabled(on);
-                }}
-              />
-              <span>AI补全条码/商品编号</span>
-            </label>
-            <button type="button" onClick={openPanel} className="merchant-btn-outline">
-              查看识别日志
-            </button>
-          </div>
-        }
-      />
+    <div
+      className={`merchant-page ${isMobileH5 ? "merchant-page--h5" : ""} ${isMobileH5 && hasData ? "pb-28" : ""}`}
+    >
+      {!isMobileH5 ? (
+        <MerchantPageHeader
+          title="商品入库"
+          subtitle="拍照识别吊牌或采购清单，AI 自动填充入库信息"
+          actions={
+            <div className="hidden flex-wrap items-center justify-end gap-3 md:flex">
+              <label className="flex cursor-pointer items-center gap-2 text-sm text-gray-700">
+                <input
+                  type="checkbox"
+                  className="h-4 w-4 rounded border-gray-300 accent-[#6366f1]"
+                  checked={aiCodeFillEnabled}
+                  onChange={(e) => {
+                    const on = e.target.checked;
+                    setAiCodeFillEnabled(on);
+                    writeAiCodeFillEnabled(on);
+                  }}
+                />
+                <span>AI补全条码/商品编号</span>
+              </label>
+              <button type="button" onClick={openPanel} className="merchant-btn-outline">
+                查看识别日志
+              </button>
+            </div>
+          }
+        />
+      ) : null}
 
+      {isMobileH5 && !hasData ? (
+        <InboundPageH5
+          recognizing={recognizing}
+          onCamera={() => cameraInputRef.current?.click()}
+          onAlbum={() => imageInputRef.current?.click()}
+          onExcel={() => excelInputRef.current?.click()}
+        />
+      ) : null}
+
+      {!isMobileH5 ? (
       <section
         className={`mx-3 rounded-xl border p-4 transition md:mx-0 ${
           dragOver ? "border-orange-400 bg-[#fff3eb]/60" : "border-orange-100 bg-[#fff3eb]"
@@ -660,68 +699,51 @@ export function InboundAiPage() {
           if (files?.length) void onPickImages(files);
         }}
       >
-        {platform !== "pc" ? (
-          <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-orange-200/80 pb-3">
-            <h2 className="text-base font-bold text-gray-900">商品入库</h2>
-            <div className="flex flex-wrap items-center gap-2">
-              <label className="flex cursor-pointer items-center gap-1.5 text-xs text-gray-700">
-                <input
-                  type="checkbox"
-                  className="h-3.5 w-3.5 rounded border-gray-300 accent-[#ff6b00]"
-                  checked={aiCodeFillEnabled}
-                  onChange={(e) => {
-                    const on = e.target.checked;
-                    setAiCodeFillEnabled(on);
-                    writeAiCodeFillEnabled(on);
-                  }}
-                />
-                <span>AI补编号</span>
-              </label>
-              <button type="button" onClick={openPanel} className="rounded-lg border border-orange-200 px-2 py-1 text-xs text-orange-800">
-                识别日志
-              </button>
-            </div>
-          </div>
-        ) : null}
         {recognizing ? (
           <p className="mb-3 text-sm font-medium text-[#ff6b00]">正在识别，请勿关闭页面…</p>
         ) : null}
         {!hasData && !recognizing ? (
           <p className="mb-3 text-center text-sm text-gray-500">
-            {platform === "pc"
-              ? "拖拽吊牌、采购清单等图片到此处，或点击下方按钮"
-              : "上传吊牌、采购清单等图片，或点击下方按钮"}
+            拖拽吊牌、采购清单等图片到此处，或点击下方按钮
           </p>
         ) : null}
         <div className={!hasData ? "flex flex-wrap justify-center gap-2 py-6" : ""}>{uploadButtons}</div>
-        <input
-          ref={imageInputRef}
-          type="file"
-          accept="image/*"
-          multiple={platform === "pc"}
-          className="hidden"
-          onChange={(e) => void onPickImages(e.target.files ?? [])}
-        />
-        <input
-          ref={cameraInputRef}
-          type="file"
-          accept="image/*"
-          capture="environment"
-          className="hidden"
-          onChange={(e) => void onPickImages(e.target.files ?? [])}
-        />
-        <input
-          ref={excelInputRef}
-          type="file"
-          accept=".xlsx,.xls,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-          className="hidden"
-          onChange={(e) => {
-            const f = e.target.files?.[0];
-            e.target.value = "";
-            if (f) void processFiles([], f);
-          }}
-        />
       </section>
+      ) : null}
+
+      <input
+        ref={imageInputRef}
+        type="file"
+        accept="image/*"
+        multiple={!isMobileH5 && platform === "pc"}
+        className="hidden"
+        onChange={(e) => void onPickImages(e.target.files ?? [])}
+      />
+      <input
+        ref={cameraInputRef}
+        type="file"
+        accept="image/*"
+        capture="environment"
+        className="hidden"
+        onChange={(e) => void onPickImages(e.target.files ?? [])}
+      />
+      <input
+        ref={excelInputRef}
+        type="file"
+        accept=".xlsx,.xls,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+        className="hidden"
+        onChange={(e) => {
+          const f = e.target.files?.[0];
+          e.target.value = "";
+          if (f) void processFiles([], f);
+        }}
+      />
+
+      {isMobileH5 && hasData ? (
+        <header className="inbound-h5__header md:hidden">
+          <H5StoreDropdown />
+        </header>
+      ) : null}
 
       {hasData ? (
         <section className="mx-3 space-y-4 md:mx-0">
@@ -959,7 +981,19 @@ export function InboundAiPage() {
         </section>
       ) : null}
 
-      {message ? (
+      {message && isMobileH5 && !hasData ? (
+        <p
+          className={`mx-4 mb-3 rounded-lg px-3 py-2 text-sm ${
+            message.includes("成功")
+              ? "bg-emerald-50 text-emerald-900"
+              : "bg-amber-50 text-amber-900"
+          }`}
+        >
+          {message}
+        </p>
+      ) : null}
+
+      {message && (!isMobileH5 || hasData) ? (
         <p
           className={`mx-3 rounded-lg px-3 py-2 text-sm md:mx-0 ${
             message.includes("成功")
@@ -991,7 +1025,7 @@ export function InboundAiPage() {
               type="button"
               disabled={loading}
               onClick={hintClick("inbound.submit", () => void submitInbound("home"))}
-              className="flex-1 rounded-xl bg-[#ff6b00] py-2.5 text-sm font-semibold text-white disabled:opacity-50"
+              className="flex-1 rounded-xl h5-btn-primary py-2.5 text-sm font-semibold disabled:opacity-50"
             >
               完成入库
             </button>

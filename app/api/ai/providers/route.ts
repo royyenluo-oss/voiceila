@@ -31,7 +31,7 @@ async function listVisibleProviders(pool: ReturnType<typeof getPool>, merchantId
 }
 
 export async function GET(req: NextRequest) {
-  const userId = getSessionUserId(req);
+  const userId = await getSessionUserId(req);
   const admin = await isPlatformAdminFromRequest(req);
   if (!userId && !admin) return jsonErr("未登录", 401);
 
@@ -52,7 +52,7 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   const pool = getPool();
   const admin = await isPlatformAdminFromRequest(req);
-  const userId = getSessionUserId(req);
+  const userId = await getSessionUserId(req);
 
   let body: Record<string, unknown>;
   try {

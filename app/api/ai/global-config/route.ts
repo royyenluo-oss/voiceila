@@ -7,7 +7,7 @@ import { getGlobalConfig, listProviders } from "@/lib/ai/resolve-config";
 import { maskProviderCredentials } from "@/lib/ai/credential-schema";
 
 export async function GET(req: NextRequest) {
-  const userId = getSessionUserId(req);
+  const userId = await getSessionUserId(req);
   const admin = await isPlatformAdminFromRequest(req);
   if (!userId && !admin) return jsonErr("未登录", 401);
   const pool = getPool();
@@ -30,6 +30,7 @@ export async function PUT(req: NextRequest) {
   const ocrId = body.ocr_provider_id ? String(body.ocr_provider_id) : null;
   const llmId = body.llm_provider_id ? String(body.llm_provider_id) : null;
   const ttsId = body.tts_provider_id ? String(body.tts_provider_id) : null;
+  const asrId = body.asr_provider_id ? String(body.asr_provider_id) : null;
 
   if (ocrId) {
     const o = await pool.query(`SELECT provider_type, is_enabled FROM ai_provider WHERE id = $1::uuid`, [ocrId]);
@@ -52,11 +53,19 @@ export async function PUT(req: NextRequest) {
     }
     if (!(t.rows[0] as { is_enabled: boolean }).is_enabled) return jsonErr("所选 TTS 引擎未启用");
   }
+  if (asrId) {
+    const a = await pool.query(`SELECT provider_type, is_enabled FROM ai_provider WHERE id = $1::uuid`, [asrId]);
+    if (!a.rows[0] || (a.rows[0] as { provider_type: string }).provider_type !== "asr") {
+      return jsonErr("语音识别引擎必须选择 ASR 类型且已配置的服务商");
+    }
+    if (!(a.rows[0] as { is_enabled: boolean }).is_enabled) return jsonErr("所选 ASR 引擎未启用");
+  }
 
   const mode = body.config_mode === "merchant" ? "merchant" : "platform";
   const allowedOcr = Array.isArray(body.merchant_allowed_ocr_ids) ? body.merchant_allowed_ocr_ids : null;
   const allowedLlm = Array.isArray(body.merchant_allowed_llm_ids) ? body.merchant_allowed_llm_ids : null;
   const allowedTts = Array.isArray(body.merchant_allowed_tts_ids) ? body.merchant_allowed_tts_ids : null;
+  const allowedAsr = Array.isArray(body.merchant_allowed_asr_ids) ? body.merchant_allowed_asr_ids : null;
   const autoFailover =
     body.auto_failover_enabled === undefined ? null : Boolean(body.auto_failover_enabled);
 
@@ -65,14 +74,16 @@ export async function PUT(req: NextRequest) {
       ocr_provider_id = COALESCE($1::uuid, ocr_provider_id),
       llm_provider_id = COALESCE($2::uuid, llm_provider_id),
       tts_provider_id = COALESCE($3::uuid, tts_provider_id),
-      config_mode = COALESCE($4, config_mode),
-      merchant_allowed_ocr_ids = COALESCE($5::uuid[], merchant_allowed_ocr_ids),
-      merchant_allowed_llm_ids = COALESCE($6::uuid[], merchant_allowed_llm_ids),
-      merchant_allowed_tts_ids = COALESCE($7::uuid[], merchant_allowed_tts_ids),
-      auto_failover_enabled = COALESCE($8, auto_failover_enabled),
+      asr_provider_id = COALESCE($4::uuid, asr_provider_id),
+      config_mode = COALESCE($5, config_mode),
+      merchant_allowed_ocr_ids = COALESCE($6::uuid[], merchant_allowed_ocr_ids),
+      merchant_allowed_llm_ids = COALESCE($7::uuid[], merchant_allowed_llm_ids),
+      merchant_allowed_tts_ids = COALESCE($8::uuid[], merchant_allowed_tts_ids),
+      merchant_allowed_asr_ids = COALESCE($9::uuid[], merchant_allowed_asr_ids),
+      auto_failover_enabled = COALESCE($10, auto_failover_enabled),
       updated_at = now()
     WHERE id = 1`,
-    [ocrId, llmId, ttsId, mode, allowedOcr, allowedLlm, allowedTts, autoFailover]
+    [ocrId, llmId, ttsId, asrId, mode, allowedOcr, allowedLlm, allowedTts, allowedAsr, autoFailover]
   );
 
   const global = await getGlobalConfig(pool);

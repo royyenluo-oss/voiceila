@@ -6,7 +6,7 @@ import { getPool } from "@/lib/db/pool";
 import { getSessionUserId } from "@/lib/auth/session-user";
 
 export async function POST(req: NextRequest) {
-  const userId = getSessionUserId(req);
+  const userId = await getSessionUserId(req);
   if (!userId) {
     return NextResponse.json({ data: null, error: { message: "Unauthorized" } }, { status: 401 });
   }

@@ -19,7 +19,7 @@ function parseStoreId(req: NextRequest, body?: Record<string, unknown>): string 
 }
 
 export async function GET(req: NextRequest) {
-  const userId = getSessionUserId(req);
+  const userId = await getSessionUserId(req);
   if (!userId) return jsonErr("未登录", 401);
 
   const storeId = parseStoreId(req);
@@ -37,7 +37,7 @@ export async function GET(req: NextRequest) {
 }
 
 export async function PUT(req: NextRequest) {
-  const userId = getSessionUserId(req);
+  const userId = await getSessionUserId(req);
   if (!userId) return jsonErr("未登录", 401);
 
   let body: Record<string, unknown>;

@@ -1,0 +1,114 @@
+/* H5 入库页 — 对齐 log/MINE/入库.png */
+
+.inbound-h5 {
+  min-height: calc(100dvh - var(--merchant-bottom-nav-h, 4.5rem));
+  background: #f5f6fa;
+  color: #111827;
+}
+
+.inbound-h5__header {
+  display: flex;
+  align-items: center;
+  padding: 0.65rem 1rem 0.35rem;
+  background: #fff;
+}
+
+.inbound-h5__body {
+  padding: 1rem 1rem 1.5rem;
+}
+
+.inbound-h5__grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.75rem;
+}
+
+.inbound-h5__card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.65rem;
+  min-height: 8.5rem;
+  padding: 1.25rem 0.75rem;
+  border: none;
+  border-radius: 16px;
+  background: #fff;
+  box-shadow: 0 4px 18px rgba(15, 23, 42, 0.06);
+  cursor: pointer;
+}
+
+.inbound-h5__card:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.inbound-h5__card--wide {
+  grid-column: 1 / -1;
+  flex-direction: row;
+  justify-content: flex-start;
+  gap: 0.85rem;
+  min-height: auto;
+  padding: 1.1rem 1rem;
+}
+
+.inbound-h5__icon-wrap {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 3.25rem;
+  height: 3.25rem;
+  border-radius: 14px;
+  flex-shrink: 0;
+}
+
+.inbound-h5__icon-wrap img {
+  width: 1.75rem;
+  height: 1.75rem;
+  object-fit: contain;
+}
+
+.inbound-h5__icon-wrap--camera {
+  background: #eef2ff;
+}
+
+.inbound-h5__icon-wrap--album {
+  background: #fff3eb;
+}
+
+.inbound-h5__icon-wrap--excel {
+  background: #ecfeff;
+}
+
+.inbound-h5__card-text {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.2rem;
+  min-width: 0;
+}
+
+.inbound-h5__card-label {
+  font-size: 0.9375rem;
+  font-weight: 700;
+  color: #111827;
+}
+
+.inbound-h5__card-sub {
+  font-size: 0.75rem;
+  color: #9ca3af;
+}
+
+.inbound-h5__status {
+  margin: 1rem 0 0;
+  text-align: center;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: #6366f1;
+}
+
+@media (min-width: 768px) {
+  .inbound-h5 {
+    display: none;
+  }
+}

@@ -12,6 +12,9 @@
 
 # testing
 /coverage
+/playwright-report
+/test-results
+k6.config.local.json
 
 # next.js
 /.next/

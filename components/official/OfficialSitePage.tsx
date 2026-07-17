@@ -142,12 +142,24 @@ function CheckIcon() {
   );
 }
 
+function HeroVisual() {
+  return (
+    <div className="official-hero__visual" aria-hidden>
+      <div className="official-hero__visual-frame">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src="/official/hero.png" alt="" className="official-hero__img" />
+      </div>
+    </div>
+  );
+}
+
 export function OfficialSitePage() {
   return (
     <div className="official-site">
       <OfficialSiteNav />
 
       <section className="official-hero">
+        <div className="official-hero__bg" aria-hidden />
         <div className="official-hero__inner">
           <div className="official-hero__copy">
             <h1 className="official-hero__title">
@@ -181,12 +193,7 @@ export function OfficialSitePage() {
               </div>
             </div>
           </div>
-          <div className="official-hero__visual" aria-hidden>
-            <div className="official-hero__card">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src="/official/hero.png" alt="" className="official-hero__img" />
-            </div>
-          </div>
+          <HeroVisual />
         </div>
       </section>
 
@@ -210,7 +217,7 @@ export function OfficialSitePage() {
         </div>
       </section>
 
-      <section className="official-tech official-section--cream">
+      <section className="official-tech official-section--surface">
         <div className="official-section__inner official-tech__inner">
           <div className="official-tech__copy">
             <h2 className="official-section__title official-section__title--left">技术优势</h2>
@@ -241,6 +248,9 @@ export function OfficialSitePage() {
       </section>
 
       <section className="official-cta">
+        <div className="official-cta__bg" aria-hidden>
+          <div className="official-cta__overlay" aria-hidden />
+        </div>
         <div className="official-cta__inner">
           <h2 className="official-cta__title">立即开启智能进销存之旅</h2>
           <p className="official-cta__subtitle">免费试用 30 天，无需信用卡，随时可取消</p>

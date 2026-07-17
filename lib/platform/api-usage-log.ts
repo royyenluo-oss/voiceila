@@ -36,10 +36,7 @@ export async function writeApiUsageLog(
         JSON.stringify(entry.metadata ?? {}),
       ]
     );
-    await pool.query(
-      `DELETE FROM platform_api_usage_logs WHERE created_at < now() - interval '30 days'`
-    );
-  } catch {
-    /* ignore */
+  } catch (e) {
+    console.error("[api-usage-log] write failed:", e instanceof Error ? e.message : e);
   }
 }

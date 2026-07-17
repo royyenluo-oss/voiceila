@@ -24,6 +24,7 @@ import {
 } from "@/lib/platform/admin-registry";
 import { ADMIN_COOKIE_MAX_AGE, touchAdminActivity } from "@/lib/auth/session-activity";
 import { writeAuditLog } from "@/lib/platform/audit-log";
+import { touchStaffLastLogin } from "@/lib/platform/staff-registry";
 
 export async function POST(req: NextRequest) {
   const blocked = guardSmsRelatedApi(req);
@@ -87,6 +88,7 @@ export async function POST(req: NextRequest) {
   }
 
   await activatePlatformAdminOnLogin(pool, phone);
+  await touchStaffLastLogin(pool, phone);
   await writeAuditLog(pool, {
     category: "admin",
     action: "admin_login",

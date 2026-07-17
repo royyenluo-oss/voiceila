@@ -7,7 +7,7 @@ import { getMerchantByOwner } from "@/lib/merchant/ensure";
 import { invokeTts } from "@/lib/ai/tts-client";
 
 export async function POST(req: NextRequest) {
-  const userId = getSessionUserId(req);
+  const userId = await getSessionUserId(req);
   if (!userId) return jsonErr("未登录", 401);
 
   let body: { text?: string };

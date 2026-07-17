@@ -1,9 +1,13 @@
 "use client";
 
+import { H5PageShell } from "@/components/h5/H5PageShell";
+import { SettingsPageH5 } from "@/components/settings/h5/SettingsPageH5";
+import "@/components/settings/h5/settings-page-h5.css";
 import { MerchantPageHeader } from "@/components/merchant/MerchantPageHeader";
 import { MerchantMobilePcHint } from "@/components/merchant/MerchantMobilePcHint";
 
 import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
 import { createAppDbClient } from "@/lib/app-db/client";
 import { getOwnerUserId } from "@/lib/owner-session";
 import { exportWorkbook } from "@/lib/excel-export";
@@ -12,15 +16,29 @@ import { InboundDictSettings } from "@/components/inbound/InboundDictSettings";
 import { AiSettingsPanel } from "@/components/ai/AiSettingsPanel";
 import { RoleSettingsPanel } from "@/components/merchant/RoleSettingsPanel";
 import { StoreWechatPaySettings } from "@/components/payment/StoreWechatPaySettings";
+import { StoreAddressPicker } from "@/components/settings/StoreAddressPicker";
 import { useSessionContext } from "@/components/auth/SessionContext";
+import { watchMobileH5Viewport } from "@/lib/merchant/is-mobile-h5";
+import { consumeAllLocationPicks } from "@/lib/onboarding/pick-session";
+import { buildFullAddress } from "@/lib/onboarding/picked-location";
+import { getCurrentStoreCookie } from "@/lib/store-session";
+import { notifyStoresUpdated } from "@/lib/store-scope";
+
+const SETTINGS_H5_PANEL_KEY = "voiceila_settings_h5_panel";
 
 type Store = { id: string; name: string; is_active?: boolean | null };
 type Tab = "shop" | "stores" | "pay" | "backup" | "migrate" | "dict" | "merchantAi" | "roles";
 
+const INDUSTRY_LABELS: Record<string, string> = {
+  clothing: "服装服饰",
+  other: "其他",
+};
+
 export default function SettingsPage() {
+  const router = useRouter();
   const supabase = useMemo(() => createAppDbClient(), []);
   const { toast } = useVoiceilaToast();
-  const { permissions, roleKey, loading: sessionLoading } = useSessionContext();
+  const { permissions, roleKey, loading: sessionLoading, merchant } = useSessionContext();
   const [tab, setTab] = useState<Tab>("shop");
   const [aiConfigMode, setAiConfigMode] = useState<"platform" | "merchant">("platform");
   const [canManageRoles, setCanManageRoles] = useState(false);
@@ -28,6 +46,9 @@ export default function SettingsPage() {
   const [shopName, setShopName] = useState("");
   const [shopPhone, setShopPhone] = useState("");
   const [shopAddr, setShopAddr] = useState("");
+  const [industryLabel, setIndustryLabel] = useState("");
+  const [isMobileH5, setIsMobileH5] = useState(false);
+  const [h5Panel, setH5Panel] = useState<null | "shop" | "dict">(null);
   const [selStore, setSelStore] = useState<string>("");
   const [pay, setPay] = useState({
     pay_cash_enabled: true,
@@ -68,17 +89,27 @@ export default function SettingsPage() {
     setSelStore((prev) => (prev && list.some((s) => s.id === prev) ? prev : list[0]?.id ?? ""));
   }, [supabase]);
 
-  const loadShop = useCallback(async () => {
-    const oid = await getOwnerUserId(supabase);
-    if (!oid) return;
-    const { data } = await supabase.from("business_profiles").select("*").eq("owner_user_id", oid).maybeSingle();
-    const row = data as { shop_name?: string; contact_phone?: string; address?: string } | null;
-    if (row) {
-      setShopName(row.shop_name ?? "");
-      setShopPhone(row.contact_phone ?? "");
-      setShopAddr(row.address ?? "");
-    }
-  }, [supabase]);
+  const loadShop = useCallback(
+    async (opts?: { skipAddress?: boolean }) => {
+      const oid = await getOwnerUserId(supabase);
+      if (!oid) return;
+      const [{ data: profile }, { data: merchantRow }] = await Promise.all([
+        supabase.from("business_profiles").select("*").eq("owner_user_id", oid).maybeSingle(),
+        supabase.from("merchants").select("industry").eq("owner_user_id", oid).maybeSingle(),
+      ]);
+      const row = profile as { shop_name?: string; contact_phone?: string; address?: string } | null;
+      if (row) {
+        setShopName(row.shop_name ?? "");
+        setShopPhone(row.contact_phone ?? "");
+        if (!opts?.skipAddress) {
+          setShopAddr(row.address ?? "");
+        }
+      }
+      const industry = (merchantRow as { industry?: string } | null)?.industry ?? "";
+      setIndustryLabel(INDUSTRY_LABELS[industry] ?? industry);
+    },
+    [supabase]
+  );
 
   const loadStoreSettings = useCallback(async () => {
     if (!selStore) return;
@@ -136,12 +167,32 @@ export default function SettingsPage() {
     });
   }, [selStore, supabase]);
 
+  useEffect(() => watchMobileH5Viewport(setIsMobileH5), []);
+
   useEffect(() => {
-    queueMicrotask(() => {
-      void refreshStores();
-      void loadShop();
-    });
-  }, [refreshStores, loadShop]);
+    if (!isMobileH5) return;
+    const saved = sessionStorage.getItem(SETTINGS_H5_PANEL_KEY);
+    if (saved === "shop" || saved === "dict") setH5Panel(saved);
+  }, [isMobileH5]);
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      const picked = await consumeAllLocationPicks();
+      if (cancelled) return;
+      if (picked) {
+        setShopAddr(buildFullAddress(picked.location, picked.detail));
+        setH5Panel("shop");
+        sessionStorage.setItem(SETTINGS_H5_PANEL_KEY, "shop");
+      }
+      await refreshStores();
+      if (cancelled) return;
+      await loadShop({ skipAddress: Boolean(picked) });
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [loadShop, refreshStores]);
 
   useEffect(() => {
     queueMicrotask(() => {
@@ -223,7 +274,29 @@ export default function SettingsPage() {
       { onConflict: "owner_user_id" }
     );
     if (error) toast(error.message, "error");
-    else toast("店铺信息已保存", "success");
+    else {
+      toast("店铺信息已保存", "success");
+      const name = shopName.trim() || "Voiceila进销存";
+      const storeIds =
+        stores.length > 0
+          ? stores.map((s) => s.id)
+          : (
+              await supabase.from("stores").select("id").eq("owner_user_id", oid)
+            ).data?.map((s: { id: string }) => s.id) ?? [];
+      const currentStoreId = getCurrentStoreCookie();
+      const targets =
+        storeIds.length <= 1
+          ? storeIds
+          : currentStoreId && storeIds.includes(currentStoreId)
+            ? [currentStoreId]
+            : storeIds.slice(0, 1);
+      for (const id of targets) {
+        await supabase.from("stores").update({ name }).eq("id", id);
+      }
+      void refreshStores();
+      void loadShop();
+      notifyStoresUpdated();
+    }
   }
 
   async function toggleStoreActive(s: Store) {
@@ -306,6 +379,12 @@ export default function SettingsPage() {
     toast("备份导出完成", "success");
   }
 
+  async function handleLogout() {
+    await supabase.auth.signOut();
+    router.replace("/");
+    router.refresh();
+  }
+
   const tabs: { id: Tab; label: string }[] = [
     { id: "shop", label: "店铺信息" },
     { id: "stores", label: "门店启停" },
@@ -318,9 +397,85 @@ export default function SettingsPage() {
   ];
 
   return (
-    <div className="merchant-page">
-      <MerchantPageHeader title="系统设置" subtitle="店铺信息、支付规则、备份与权限配置" />
-      <MerchantMobilePcHint feature="系统设置" />
+    <>
+      {isMobileH5 ? (
+        <H5PageShell hideHeader>
+            {h5Panel ? (
+              <div className="settings-h5">
+                <div className="settings-h5__panel-head">
+                  <button
+                    type="button"
+                    className="settings-h5__back"
+                    onClick={() => {
+                      setH5Panel(null);
+                      sessionStorage.removeItem(SETTINGS_H5_PANEL_KEY);
+                    }}
+                  >
+                    返回
+                  </button>
+                  <span>{h5Panel === "shop" ? "店铺信息" : "字典配置"}</span>
+                </div>
+                {h5Panel === "shop" ? (
+                  <form onSubmit={saveShop} className="settings-h5__panel-form space-y-3">
+                    <label className="block text-sm">
+                      店铺名称
+                      <input value={shopName} onChange={(e) => setShopName(e.target.value)} className="mt-1 h5-field" />
+                    </label>
+                    <label className="block text-sm">
+                      联系电话
+                      <input value={shopPhone} onChange={(e) => setShopPhone(e.target.value)} className="mt-1 h5-field" />
+                    </label>
+                    <label className="block text-sm">
+                      地址
+                      <div className="mt-1">
+                        <StoreAddressPicker address={shopAddr} onAddressChange={setShopAddr} variant="h5" />
+                      </div>
+                    </label>
+                    <button type="submit" className="h5-btn-primary w-full rounded-lg px-4 py-2.5 text-sm">
+                      保存
+                    </button>
+                  </form>
+                ) : null}
+                {h5Panel === "dict" ? (
+                  <div className="settings-h5__panel-form">
+                    <InboundDictSettings />
+                  </div>
+                ) : null}
+              </div>
+            ) : (
+              <SettingsPageH5
+                displayName={merchant?.contact_name ?? ""}
+                shopName={shopName || merchant?.shop_name || ""}
+                industryLabel={industryLabel}
+                address={shopAddr || merchant?.address || ""}
+                templateCount={0}
+                sizeCount={lists.sizes.length}
+                categoryCount={lists.types.length}
+                appVersion="0.1.0"
+                onOpenShop={() => {
+                  sessionStorage.setItem(SETTINGS_H5_PANEL_KEY, "shop");
+                  setH5Panel("shop");
+                }}
+                onOpenTemplates={() => {
+                  sessionStorage.setItem(SETTINGS_H5_PANEL_KEY, "dict");
+                  setH5Panel("dict");
+                }}
+                onOpenSizes={() => {
+                  sessionStorage.setItem(SETTINGS_H5_PANEL_KEY, "dict");
+                  setH5Panel("dict");
+                }}
+                onOpenCategories={() => {
+                  sessionStorage.setItem(SETTINGS_H5_PANEL_KEY, "dict");
+                  setH5Panel("dict");
+                }}
+                onLogout={() => void handleLogout()}
+              />
+            )}
+          </H5PageShell>
+      ) : (
+        <div className="merchant-page">
+          <MerchantPageHeader title="系统设置" subtitle="店铺信息、支付规则、备份与权限配置" />
+          <MerchantMobilePcHint feature="系统设置" />
       <div className="merchant-tabs-scroll">
         {tabs.map((t) => (
           <button
@@ -346,9 +501,11 @@ export default function SettingsPage() {
           </label>
           <label className="block text-sm">
             地址
-            <input value={shopAddr} onChange={(e) => setShopAddr(e.target.value)} className="mt-1 w-full rounded-lg border px-3 py-2" />
+            <div className="mt-1">
+              <StoreAddressPicker address={shopAddr} onAddressChange={setShopAddr} variant={isMobileH5 ? "h5" : "pc"} />
+            </div>
           </label>
-          <button type="submit" className="rounded-lg bg-[#ff6b00] px-4 py-2 text-sm text-white">
+          <button type="submit" className="h5-btn-primary md:merchant-btn-primary rounded-lg px-4 py-2 text-sm">
             保存
           </button>
         </form>
@@ -527,7 +684,7 @@ export default function SettingsPage() {
               <button
                 type="button"
                 onClick={() => setMigrateReportOpen(null)}
-                className="rounded-lg bg-[#ff6b00] px-4 py-2 text-sm text-white"
+                className="h5-btn-primary md:merchant-btn-primary rounded-lg px-4 py-2 text-sm"
               >
                 关闭
               </button>
@@ -535,6 +692,8 @@ export default function SettingsPage() {
           </div>
         </div>
       ) : null}
-    </div>
+        </div>
+      )}
+    </>
   );
 }

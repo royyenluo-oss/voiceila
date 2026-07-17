@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { sessionCookieOptions } from "@/lib/auth/cookie-options";
+import { setMerchantSessionCookie } from "@/lib/auth/merchant-session-cookie";
 import { guardSmsRelatedApi } from "@/lib/auth/sms-api-guard";
 import { isMagicPhoneMatch } from "@/lib/auth/magic-login";
 import { isValidCnMobile, normalizePhone } from "@/lib/auth/phone-utils";
@@ -12,8 +12,8 @@ import {
   incrementMerchantLogin,
   getMerchantForUser,
 } from "@/lib/merchant/ensure";
-import { MERCHANT_COOKIE_MAX_AGE, touchMerchantActivity } from "@/lib/auth/session-activity";
 import { writeAuditLog } from "@/lib/platform/audit-log";
+import { STAFF_REF_COOKIE, bindStaffReferralLead } from "@/lib/auth/staff-referral";
 
 export async function POST(req: NextRequest) {
   const blocked = guardSmsRelatedApi(req);
@@ -74,6 +74,15 @@ export async function POST(req: NextRequest) {
   }
 
   try {
+    const refCode = req.cookies.get(STAFF_REF_COOKIE)?.value;
+    if (refCode) {
+      await bindStaffReferralLead(pool, phone, refCode);
+    }
+  } catch {
+    /* ignore referral bind errors */
+  }
+
+  try {
     await ensureMerchantContextForLogin(pool, userId, phone);
     const merchant = await getMerchantForUser(pool, userId);
     if (merchant?.status === "disabled") {
@@ -100,10 +109,11 @@ export async function POST(req: NextRequest) {
     token: "cookie-session",
     message: "ok",
   });
-  res.cookies.set("voiceila_user_id", userId, {
-    ...sessionCookieOptions(req),
-    maxAge: MERCHANT_COOKIE_MAX_AGE,
-  });
-  touchMerchantActivity(res, req);
+  try {
+    await setMerchantSessionCookie(res, userId, req);
+  } catch (e) {
+    const msg = e instanceof Error ? e.message : "会话写入失败";
+    return NextResponse.json({ message: msg }, { status: 503 });
+  }
   return res;
 }

@@ -8,7 +8,20 @@
     "build:release": "NODE_ENV=development npm install && NODE_ENV=production npm run build",
     "start": "next start",
     "lint": "eslint",
+    "test:unit": "vitest run --config vitest.config.mts",
+    "test:api": "vitest run --config vitest.api.config.mts",
+    "test": "npm run test:unit && npm run test:api",
+    "test:e2e": "node scripts/run-e2e.mjs",
+    "test:e2e:attach": "PLAYWRIGHT_SKIP_WEBSERVER=1 node scripts/run-e2e.mjs",
+    "test:perf": "node scripts/run-k6.mjs tests/perf/health.js",
+    "test:perf:large": "node scripts/run-k6.mjs tests/perf/large-dataset-smoke.js",
+    "test:perf:stress": "node scripts/run-k6.mjs tests/perf/stress-health.js",
+    "test:perf:spike": "node scripts/run-k6.mjs tests/perf/stress-spike.js",
+    "test:gate": "npm run lint && npm run test && npm run test:e2e",
     "db:migrate": "node scripts/migrate.mjs",
+    "db:setup-test": "node scripts/setup-test-db.mjs",
+    "db:create-app-user": "node scripts/create-app-db-user.mjs",
+    "cleanup:platform-logs": "node scripts/cleanup-platform-logs.mjs",
     "map:snapshot": "bash scripts/map-snapshot.sh",
     "verify:admin-session": "node scripts/verify-admin-session-token.mjs",
     "pm2:start": "pm2 start ecosystem.config.cjs",
@@ -32,16 +45,20 @@
     "xlsx-js-style": "^1.2.0"
   },
   "devDependencies": {
+    "@playwright/test": "^1.60.0",
     "@tailwindcss/postcss": "^4",
     "@types/node": "^20",
     "@types/pg": "^8.20.0",
     "@types/react": "^19",
     "@types/react-dom": "^19",
+    "@vitest/coverage-v8": "^4.1.8",
     "eslint": "^9",
     "eslint-config-next": "16.2.4",
     "pm2": "^6.0.14",
     "tailwindcss": "^4",
     "tsx": "^4.22.4",
-    "typescript": "^5"
+    "typescript": "^5",
+    "vite-tsconfig-paths": "^6.1.1",
+    "vitest": "^4.1.8"
   }
 }

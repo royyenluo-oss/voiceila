@@ -109,6 +109,26 @@ const TEMPLATE_UI: Record<string, TemplateUiMode> = {
     ...BAIDU_PAIR,
     credentialHint: "百度语音技术短文本在线合成，使用 API Key + Secret Key 换取 token 后调用 text2audio",
   },
+  baidu_asr: {
+    ...BAIDU_PAIR,
+    credentialHint: "百度语音识别（录后识别），与 TTS 共用 API Key + Secret Key",
+  },
+  xfyun_iat_realtime: {
+    showAdvanced: false,
+    credentialFields: [
+      { storage: "api_key", label: "APIKey", placeholder: "讯飞控制台 APIKey", required: true },
+      { storage: "secret_key", label: "APISecret", placeholder: "讯飞控制台 APISecret", required: true },
+    ],
+    credentialHint: "讯飞语音听写 WebSocket；还需在扩展配置填写 app_id（APPID）",
+  },
+  xfyun_asr_batch: {
+    showAdvanced: false,
+    credentialFields: [
+      { storage: "api_key", label: "APIKey", placeholder: "讯飞控制台 APIKey", required: true },
+      { storage: "secret_key", label: "APISecret", placeholder: "讯飞控制台 APISecret", required: true },
+    ],
+    credentialHint: "讯飞语音转写 WebAPI（录后识别）；还需在扩展配置填写 app_id（APPID）",
+  },
   custom: {
     showAdvanced: true,
     credentialFields: [{ storage: "api_key", label: "API Key / Token", placeholder: "可选", required: false }],

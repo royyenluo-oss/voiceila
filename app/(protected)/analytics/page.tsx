@@ -3,9 +3,13 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useCurrentStore } from "@/hooks/useCurrentStore";
 import { exportWorkbook } from "@/lib/excel-export";
+import { H5PageShell } from "@/components/h5/H5PageShell";
+import { AnalyticsPageH5 } from "@/components/analytics/h5/AnalyticsPageH5";
+import "@/components/analytics/h5/analytics-page-h5.css";
 import { MerchantPageHeader } from "@/components/merchant/MerchantPageHeader";
 import { MerchantMobilePcHint } from "@/components/merchant/MerchantMobilePcHint";
 import { useVoiceilaToast } from "@/components/VoiceilaToast";
+import { useRegisterH5AnalyticsVoice } from "@/hooks/h5-voice/useRegisterH5AnalyticsVoice";
 import { useUiHint } from "@/lib/merchant/use-ui-hint";
 
 type MarginRow = {
@@ -33,11 +37,19 @@ type Summary = {
   salesCount: number;
   todaySalesSum: number;
   todaySalesQty: number;
+  todayOrderCount: number;
+  yesterdaySalesSum: number;
+  yesterdayOrderCount: number;
+  monthSalesSum: number;
+  prevMonthSalesSum: number;
   invQty: number;
   invCost: number;
   topProducts: { name: string; qty: number; code: string }[];
+  topProductsHot: { name: string; qty: number; code: string; revenue: number }[];
+  salesTrend7d: { label: string; amount: number }[];
   marginRows: MarginRow[];
   turnoverRows: TurnoverRow[];
+  lowStockItems: { name: string; code: string; stock: number; safe: number }[];
   aiText: string;
 };
 
@@ -49,8 +61,8 @@ function Bar({ label, value, max }: { label: string; value: number; max: number 
         <span>{label}</span>
         <span>{value}</span>
       </div>
-      <div className="h-2 w-full overflow-hidden rounded-full bg-gray-100">
-        <div className="h-full rounded-full bg-[#ff6b00] transition-all" style={{ width: `${w}%` }} />
+        <div className="h-2 w-full overflow-hidden rounded-full bg-gray-100">
+        <div className="h-full rounded-full bg-[#6366f1] transition-all" style={{ width: `${w}%` }} />
       </div>
     </div>
   );
@@ -88,6 +100,8 @@ export default function AnalyticsPage() {
       void load();
     });
   }, [load]);
+
+  useRegisterH5AnalyticsVoice({ storeId });
 
   const memberNew = summary?.memberNew ?? 0;
   const memberTotal = summary?.memberTotal ?? 0;
@@ -152,34 +166,8 @@ export default function AnalyticsPage() {
   const maxTop = Math.max(...topProducts.map((t) => t.qty), 1);
   const maxRank = Math.max(...storeRank.map((t) => t.amt), 1);
 
-  return (
-    <div className="merchant-page merchant-analytics-page">
-      <MerchantPageHeader
-        title="数据统计"
-        subtitle="销售、会员、库存与经营分析"
-        actions={
-          <>
-            <select
-              value={range}
-              onChange={(e) => setRange(e.target.value as "7" | "30" | "90")}
-              onFocus={hintFocus("analytics.range")}
-              className="merchant-select"
-              disabled={loading}
-            >
-              <option value="7">近7天</option>
-              <option value="30">近30天</option>
-              <option value="90">近90天</option>
-            </select>
-            <button type="button" onClick={exportAll} className="merchant-btn-primary" disabled={loading || !summary}>
-              导出 Excel
-            </button>
-          </>
-        }
-      />
-
-      <MerchantMobilePcHint feature="数据统计" />
-
-      <div className={loading ? "pointer-events-none opacity-60" : undefined}>
+  const body = (
+    <div className={loading ? "pointer-events-none opacity-60" : undefined}>
       <div className="merchant-stat-grid">
         <section className="merchant-stat-card">
           <h3>会员概览</h3>
@@ -300,7 +288,40 @@ export default function AnalyticsPage() {
           )}
         </div>
       </section>
-      </div>
     </div>
+  );
+
+  return (
+    <H5PageShell>
+      <div className="merchant-page merchant-analytics-page">
+        <AnalyticsPageH5 summary={summary} loading={loading} />
+        <div className="hidden md:block">
+          <MerchantPageHeader
+            title="数据统计"
+            subtitle="销售、会员、库存与经营分析"
+            actions={
+              <>
+                <select
+                  value={range}
+                  onChange={(e) => setRange(e.target.value as "7" | "30" | "90")}
+                  onFocus={hintFocus("analytics.range")}
+                  className="merchant-select"
+                  disabled={loading}
+                >
+                  <option value="7">近7天</option>
+                  <option value="30">近30天</option>
+                  <option value="90">近90天</option>
+                </select>
+                <button type="button" onClick={exportAll} className="merchant-btn-primary" disabled={loading || !summary}>
+                  导出 Excel
+                </button>
+              </>
+            }
+          />
+          <MerchantMobilePcHint feature="数据统计" />
+          {body}
+        </div>
+      </div>
+    </H5PageShell>
   );
 }

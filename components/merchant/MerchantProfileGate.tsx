@@ -1,14 +1,10 @@
 "use client";
 
-import { FormEvent, useEffect, useMemo, useState } from "react";
-import {
-  getPreferredDefaultRegion,
-  listCityLabels,
-  listDistrictLabels,
-  listProvinceLabels,
-  parseSpaceSeparatedAddress,
-} from "@/lib/china-region";
+import { FormEvent, useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
+import { AddressPicker } from "@/components/address/AddressPicker";
 import type { MerchantProfileField } from "@/lib/merchant/ensure";
+import { MOBILE_H5_MEDIA } from "@/lib/merchant/is-mobile-h5";
 import { useSessionContext } from "@/components/auth/SessionContext";
 
 type Status = {
@@ -20,18 +16,18 @@ type Status = {
 };
 
 export function MerchantProfileGate({ children }: { children: React.ReactNode }) {
+  const router = useRouter();
   const session = useSessionContext();
   const [status, setStatus] = useState<Status | null>(null);
   const [shopName, setShopName] = useState("");
   const [contactName, setContactName] = useState("");
   const [contactPhone, setContactPhone] = useState("");
-  const defaultRegion = useMemo(() => getPreferredDefaultRegion(), []);
-  const [province, setProvince] = useState(defaultRegion.province);
-  const [city, setCity] = useState(defaultRegion.city);
-  const [district, setDistrict] = useState(defaultRegion.district);
-  const [addressDetail, setAddressDetail] = useState("");
+  const [address, setAddress] = useState("");
+  const [isMobileH5, setIsMobileH5] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+
+  const isOwner = session.roleKey === "owner" || session.roleKey === null;
 
   const missing = status?.profileMissing ?? [];
   const needShop = missing.includes("shop_name");
@@ -39,13 +35,13 @@ export function MerchantProfileGate({ children }: { children: React.ReactNode })
   const needPhone = missing.includes("contact_phone");
   const needAddress = missing.includes("address");
 
-  const provinceOptions = useMemo(() => listProvinceLabels(), []);
-  const cityOptions = useMemo(() => listCityLabels(province), [province]);
-  const districtOptions = useMemo(() => listDistrictLabels(province, city), [province, city]);
-
-  function buildAddress() {
-    return `${province} ${city} ${district} ${addressDetail}`.trim();
-  }
+  useEffect(() => {
+    const mq = window.matchMedia(MOBILE_H5_MEDIA);
+    const sync = () => setIsMobileH5(mq.matches);
+    sync();
+    mq.addEventListener("change", sync);
+    return () => mq.removeEventListener("change", sync);
+  }, []);
 
   useEffect(() => {
     if (session.loading) return;
@@ -54,6 +50,12 @@ export function MerchantProfileGate({ children }: { children: React.ReactNode })
       return;
     }
     if (session.portal !== "merchant") return;
+
+    if (!session.profileComplete && isOwner) {
+      router.replace("/onboarding/register");
+      return;
+    }
+
     const j = {
       profileComplete: session.profileComplete,
       profileMissing: session.profileMissing,
@@ -64,18 +66,8 @@ export function MerchantProfileGate({ children }: { children: React.ReactNode })
     if (j.merchant?.shop_name) setShopName(j.merchant.shop_name);
     if (j.merchant?.contact_name) setContactName(j.merchant.contact_name);
     if (j.merchant?.contact_phone) setContactPhone(j.merchant.contact_phone);
-    if (j.merchant?.address) {
-      const r = parseSpaceSeparatedAddress(j.merchant.address);
-      if (r.matched) {
-        setProvince(r.province);
-        setCity(r.city);
-        setDistrict(r.district);
-        setAddressDetail(r.detail);
-      } else {
-        setAddressDetail(j.merchant.address);
-      }
-    }
-  }, [session]);
+    if (j.merchant?.address) setAddress(j.merchant.address);
+  }, [session, isOwner, router]);
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
@@ -104,12 +96,11 @@ export function MerchantProfileGate({ children }: { children: React.ReactNode })
       payload.contact_phone = contactPhone.trim();
     }
     if (needAddress) {
-      const addr = buildAddress();
-      if (!addr || !addressDetail.trim()) {
+      if (!address.trim()) {
         setError("请填写完整地址");
         return;
       }
-      payload.address = addr;
+      payload.address = address.trim();
     }
 
     setSaving(true);
@@ -126,6 +117,14 @@ export function MerchantProfileGate({ children }: { children: React.ReactNode })
     }
     setStatus({ profileComplete: true, profileMissing: [] });
     void session.refresh();
+  }
+
+  if (session.loading || (!session.profileComplete && isOwner)) {
+    return (
+      <main className="flex min-h-[100dvh] items-center justify-center bg-[#fff8f5]">
+        <p className="text-sm text-gray-500">正在跳转…</p>
+      </main>
+    );
   }
 
   if (!status) return <>{children}</>;
@@ -184,60 +183,12 @@ export function MerchantProfileGate({ children }: { children: React.ReactNode })
               </label>
             ) : null}
             {needAddress ? (
-              <>
-                <div className="grid grid-cols-3 gap-2">
-                  <select
-                    value={province}
-                    onChange={(e) => {
-                      const p = e.target.value;
-                      const c = listCityLabels(p)[0] ?? "";
-                      setProvince(p);
-                      setCity(c);
-                      setDistrict(listDistrictLabels(p, c)[0] ?? "");
-                    }}
-                    className="rounded-lg border px-2 py-2 text-sm"
-                  >
-                    {provinceOptions.map((x) => (
-                      <option key={x} value={x}>
-                        {x}
-                      </option>
-                    ))}
-                  </select>
-                  <select
-                    value={city}
-                    onChange={(e) => {
-                      const c = e.target.value;
-                      setCity(c);
-                      setDistrict(listDistrictLabels(province, c)[0] ?? "");
-                    }}
-                    className="rounded-lg border px-2 py-2 text-sm"
-                  >
-                    {cityOptions.map((x) => (
-                      <option key={x} value={x}>
-                        {x}
-                      </option>
-                    ))}
-                  </select>
-                  <select
-                    value={district}
-                    onChange={(e) => setDistrict(e.target.value)}
-                    className="rounded-lg border px-2 py-2 text-sm"
-                  >
-                    {districtOptions.map((x) => (
-                      <option key={x} value={x}>
-                        {x}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <input
-                  value={addressDetail}
-                  onChange={(e) => setAddressDetail(e.target.value)}
-                  placeholder="详细地址（街道门牌号）*"
-                  className="w-full rounded-lg border px-3 py-2 text-sm"
-                  required
-                />
-              </>
+              <AddressPicker
+                label="店铺地址 *"
+                address={address}
+                onAddressChange={setAddress}
+                variant={isMobileH5 ? "h5" : "pc"}
+              />
             ) : null}
           </div>
           {error ? <p className="mt-2 text-sm text-red-600">{error}</p> : null}

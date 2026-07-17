@@ -15,6 +15,10 @@ DATABASE_URL=postgresql://postgres:YOUR_PASSWORD@127.0.0.1:5432/voiceila
 # VOICEILA_OWNER_USER_ID=00000000-0000-4000-8000-000000000001
 
 # 生产安全（务必配置）
+# VOICEILA_SESSION_SECRET=随机长字符串（会话 HMAC，勿与 DATABASE_URL 混用）
+# DATABASE_URL=postgresql://voiceila_app:***@127.0.0.1:5432/voiceila
+# DATABASE_ADMIN_URL=postgresql://postgres:***@127.0.0.1:5432/voiceila  # 仅迁移用
+# 创建 voiceila_app: node scripts/create-app-db-user.mjs
 # VOICEILA_SUPER_ADMIN_PHONES=13800000000,13900000000
 # VOICEILA_SUPER_ADMIN_CODE=仅开发/短信未启用时使用，生产请留空并启用短信
 # VOICEILA_ALLOW_DEV_LOGIN=0
@@ -54,9 +58,9 @@ DATABASE_URL=postgresql://postgres:YOUR_PASSWORD@127.0.0.1:5432/voiceila
 # WECHAT_OPEN_REDIRECT_URI=https://你的域名/api/auth/wechat/callback
 # WECHAT_OPEN_REDIRECT_URI=auto
 
-# 微信小程序（mp.weixin.qq.com 申请的 AppID / AppSecret，若做小程序登录）
-# WECHAT_MINI_APP_ID=wx你的小程序AppID
-# WECHAT_MINI_APP_SECRET=你的小程序AppSecret
+# 微信小程序（mp.weixin.qq.com → 开发管理 → 开发设置；WebView 壳登录 / getPhoneNumber）
+# WECHAT_MP_APP_ID=wx你的小程序AppID
+# WECHAT_MP_APP_SECRET=你的小程序AppSecret
 
 # 前端是否展示「微信扫码」Tab（未接入时可先关）
 # NEXT_PUBLIC_WECHAT_LOGIN_ENABLED=0

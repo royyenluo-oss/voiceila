@@ -31,6 +31,23 @@ export function encodeRedirectUriForWxLogin(redirectUri: string): string {
   return encodeURIComponent(normalizeRedirectUri(redirectUri));
 }
 
+/** 微信内置浏览器：公众号 / 网页 OAuth（非扫码） */
+export function buildOAuth2AuthorizeUrl(
+  appId: string,
+  redirectUri: string,
+  state: string,
+  scope: "snsapi_userinfo" | "snsapi_base" = "snsapi_userinfo"
+): string {
+  const redirect = encodeURIComponent(normalizeRedirectUri(redirectUri));
+  return (
+    `https://open.weixin.qq.com/connect/oauth2/authorize?appid=${appId}` +
+    `&redirect_uri=${redirect}` +
+    `&response_type=code&scope=${scope}` +
+    `&state=${encodeURIComponent(state)}` +
+    `#wechat_redirect`
+  );
+}
+
 /** 新标签页直接打开：微信官方扫码页（与头条等站点一致） */
 export function buildQrConnectUrl(appId: string, redirectUri: string, state: string): string {
   const redirect = encodeURIComponent(normalizeRedirectUri(redirectUri));

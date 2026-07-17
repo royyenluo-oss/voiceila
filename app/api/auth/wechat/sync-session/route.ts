@@ -1,8 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { jsonErr } from "@/lib/api/json-error";
 import { wechatStatePoll } from "@/lib/auth/wechat-login-state";
-import { sessionCookieOptions } from "@/lib/auth/cookie-options";
-import { MERCHANT_COOKIE_MAX_AGE, touchMerchantActivity } from "@/lib/auth/session-activity";
+import { setMerchantSessionCookie } from "@/lib/auth/merchant-session-cookie";
 
 /** 扫码登录页轮询成功后，在主窗口写入与回调页一致的登录 Cookie */
 export async function POST(req: NextRequest) {
@@ -22,10 +21,6 @@ export async function POST(req: NextRequest) {
   }
 
   const res = NextResponse.json({ ok: true, userId: entry.userId });
-  res.cookies.set("voiceila_user_id", entry.userId, {
-    ...sessionCookieOptions(req),
-    maxAge: MERCHANT_COOKIE_MAX_AGE,
-  });
-  touchMerchantActivity(res, req);
+  await setMerchantSessionCookie(res, entry.userId, req);
   return res;
 }

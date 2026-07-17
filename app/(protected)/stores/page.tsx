@@ -1,17 +1,12 @@
 "use client";
 
 import { MerchantPageHeader } from "@/components/merchant/MerchantPageHeader";
+import { AddressPicker } from "@/components/address/AddressPicker";
 import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import { createAppDbClient } from "@/lib/app-db/client";
 import { getCurrentStoreCookie, setCurrentStoreCookie } from "@/lib/store-session";
 import { getOwnerUserId } from "@/lib/owner-session";
-import {
-  getPreferredDefaultRegion,
-  listCityLabels,
-  listDistrictLabels,
-  listProvinceLabels,
-  parseSpaceSeparatedAddress,
-} from "@/lib/china-region";
+import { MOBILE_H5_MEDIA } from "@/lib/merchant/is-mobile-h5";
 
 type Store = {
   id: string;
@@ -25,34 +20,19 @@ export default function StoresPage() {
   const [stores, setStores] = useState<Store[]>([]);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [name, setName] = useState("");
-  const defaultRegion = useMemo(() => getPreferredDefaultRegion(), []);
-  const [province, setProvince] = useState(defaultRegion.province);
-  const [city, setCity] = useState(defaultRegion.city);
-  const [district, setDistrict] = useState(defaultRegion.district);
-  const [addressDetail, setAddressDetail] = useState("");
+  const [address, setAddress] = useState("");
   const [contact, setContact] = useState("");
   const [message, setMessage] = useState("");
   const [loading, setLoading] = useState(false);
+  const [isMobileH5, setIsMobileH5] = useState(false);
 
-  const provinceOptions = useMemo(() => listProvinceLabels(), []);
-  const cityOptions = useMemo(() => listCityLabels(province), [province]);
-  const districtOptions = useMemo(() => listDistrictLabels(province, city), [province, city]);
-
-  function buildAddress() {
-    return `${province} ${city} ${district} ${addressDetail}`.trim();
-  }
-
-  function parseAddress(addr: string) {
-    const r = parseSpaceSeparatedAddress(addr);
-    if (r.matched) {
-      setProvince(r.province);
-      setCity(r.city);
-      setDistrict(r.district);
-      setAddressDetail(r.detail);
-      return;
-    }
-    setAddressDetail(r.detail);
-  }
+  useEffect(() => {
+    const mq = window.matchMedia(MOBILE_H5_MEDIA);
+    const sync = () => setIsMobileH5(mq.matches);
+    sync();
+    mq.addEventListener("change", sync);
+    return () => mq.removeEventListener("change", sync);
+  }, []);
 
   const loadStores = useCallback(async () => {
     const ownerUserId = await getOwnerUserId(supabase);
@@ -96,12 +76,13 @@ export default function StoresPage() {
     }
 
     setLoading(true);
+    const addr = address.trim();
     if (editingId) {
       const { error } = await supabase
         .from("stores")
         .update({
           name: name.trim(),
-          address: buildAddress(),
+          address: addr,
           contact: contact.trim(),
         })
         .eq("id", editingId)
@@ -116,7 +97,7 @@ export default function StoresPage() {
       const { error } = await supabase.from("stores").insert({
         owner_user_id: ownerUserId,
         name: name.trim(),
-        address: buildAddress(),
+        address: addr,
         contact: contact.trim(),
       });
       if (error) {
@@ -130,7 +111,7 @@ export default function StoresPage() {
     setLoading(false);
     setEditingId(null);
     setName("");
-    setAddressDetail("");
+    setAddress("");
     setContact("");
     await loadStores();
   }
@@ -138,7 +119,7 @@ export default function StoresPage() {
   function handleEdit(store: Store) {
     setEditingId(store.id);
     setName(store.name);
-    parseAddress(store.address ?? "");
+    setAddress(store.address ?? "");
     setContact(store.contact ?? "");
   }
 
@@ -165,64 +146,12 @@ export default function StoresPage() {
         subtitle="可新增、编辑、删除门店；切换当前门店请使用页面右上角。"
       />
 
-      <form onSubmit={handleSubmit} className="merchant-card grid gap-3 md:grid-cols-3">
+      <form onSubmit={handleSubmit} className="merchant-card grid gap-3 md:grid-cols-2">
         <input
           value={name}
           onChange={(event) => setName(event.target.value)}
           placeholder="门店名称"
           className="rounded-lg border border-gray-300 px-3 py-2 text-sm"
-        />
-        <select
-          value={province}
-          onChange={(event) => {
-            const nextProvince = event.target.value;
-            const cities = listCityLabels(nextProvince);
-            const nextCity = cities[0] ?? "";
-            const nextDistrict = listDistrictLabels(nextProvince, nextCity)[0] ?? "";
-            setProvince(nextProvince);
-            setCity(nextCity);
-            setDistrict(nextDistrict);
-          }}
-          className="rounded-lg border border-gray-300 px-3 py-2 text-sm"
-        >
-          {provinceOptions.map((item) => (
-            <option key={item} value={item}>
-              {item}
-            </option>
-          ))}
-        </select>
-        <select
-          value={city}
-          onChange={(event) => {
-            const nextCity = event.target.value;
-            const nextDistrict = listDistrictLabels(province, nextCity)[0] ?? "";
-            setCity(nextCity);
-            setDistrict(nextDistrict);
-          }}
-          className="rounded-lg border border-gray-300 px-3 py-2 text-sm"
-        >
-          {cityOptions.map((item) => (
-            <option key={item} value={item}>
-              {item}
-            </option>
-          ))}
-        </select>
-        <select
-          value={district}
-          onChange={(event) => setDistrict(event.target.value)}
-          className="rounded-lg border border-gray-300 px-3 py-2 text-sm"
-        >
-          {districtOptions.map((item) => (
-            <option key={item} value={item}>
-              {item}
-            </option>
-          ))}
-        </select>
-        <input
-          value={addressDetail}
-          onChange={(event) => setAddressDetail(event.target.value)}
-          placeholder="详细地址（街道门牌号）"
-          className="rounded-lg border border-gray-300 px-3 py-2 text-sm md:col-span-2"
         />
         <input
           value={contact}
@@ -230,7 +159,15 @@ export default function StoresPage() {
           placeholder="联系方式"
           className="rounded-lg border border-gray-300 px-3 py-2 text-sm"
         />
-        <div className="md:col-span-3 flex gap-2">
+        <div className="md:col-span-2">
+          <AddressPicker
+            label="门店地址"
+            address={address}
+            onAddressChange={setAddress}
+            variant={isMobileH5 ? "h5" : "pc"}
+          />
+        </div>
+        <div className="md:col-span-2 flex gap-2">
           <button type="submit" disabled={loading} className="merchant-btn-primary">
             {editingId ? "保存编辑" : "新增门店"}
           </button>
@@ -240,7 +177,7 @@ export default function StoresPage() {
               onClick={() => {
                 setEditingId(null);
                 setName("");
-                setAddressDetail("");
+                setAddress("");
                 setContact("");
               }}
               className="rounded-lg border border-gray-300 px-4 py-2 text-sm"

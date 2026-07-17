@@ -1,0 +1,49 @@
+.page {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  padding: 80rpx 48rpx 48rpx;
+  box-sizing: border-box;
+}
+
+.brand {
+  margin-bottom: 120rpx;
+}
+
+.brand__title {
+  display: block;
+  font-size: 48rpx;
+  font-weight: 700;
+  color: #312e81;
+}
+
+.brand__sub {
+  display: block;
+  margin-top: 12rpx;
+  font-size: 28rpx;
+  color: #64748b;
+}
+
+.center {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 24rpx;
+}
+
+.retry {
+  margin-top: 32rpx;
+  width: 80%;
+}
+
+.link {
+  background: transparent;
+  color: #6366f1;
+  font-size: 28rpx;
+}
+
+.link::after {
+  border: none;
+}

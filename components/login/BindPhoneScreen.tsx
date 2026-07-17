@@ -5,12 +5,23 @@ import { useRouter } from "next/navigation";
 import { isValidCnMobile, normalizePhone } from "@/lib/auth/phone-utils";
 import { normalizeSmsCodeInput, SMS_CODE_LENGTH } from "@/lib/auth/sms-code";
 import { parseJsonResponse } from "@/lib/api/safe-json";
+import { navigateByOnboarding } from "@/lib/auth/onboarding-nav";
+import { redirectMiniProgram } from "@/lib/miniprogram-bridge";
 import { MerchantAuthHeader } from "@/components/layout/MerchantAuthHeader";
 import "@/components/merchant/merchant-theme.css";
 
-type Props = { nextPath?: string };
+function detectMiniProgram(): boolean {
+  if (typeof window === "undefined") return false;
+  const w = window as unknown as { __wxjs_environment?: string };
+  if (w.__wxjs_environment === "miniprogram") return true;
+  return /miniProgram/i.test(navigator.userAgent || "");
+}
 
-export function BindPhoneScreen({ nextPath = "/store-select" }: Props) {
+function openNativeMpBindPhone() {
+  redirectMiniProgram("/pages/bind-phone/bind-phone", "navigateTo");
+}
+
+export function BindPhoneScreen() {
   const router = useRouter();
   const [phone, setPhone] = useState("");
   const [code, setCode] = useState("");
@@ -18,6 +29,7 @@ export function BindPhoneScreen({ nextPath = "/store-select" }: Props) {
   const [loading, setLoading] = useState(false);
   const [statusNote, setStatusNote] = useState("");
   const [checking, setChecking] = useState(true);
+  const [isMiniProgram, setIsMiniProgram] = useState(false);
 
   const phoneOk = isValidCnMobile(phone);
 
@@ -45,7 +57,7 @@ export function BindPhoneScreen({ nextPath = "/store-select" }: Props) {
         return;
       }
       if (j.bound || !j.requireBind) {
-        router.replace(nextPath);
+        await navigateByOnboarding(router);
         return;
       }
     } catch (e) {
@@ -53,7 +65,11 @@ export function BindPhoneScreen({ nextPath = "/store-select" }: Props) {
     } finally {
       setChecking(false);
     }
-  }, [router, nextPath]);
+  }, [router]);
+
+  useEffect(() => {
+    setIsMiniProgram(detectMiniProgram());
+  }, []);
 
   useEffect(() => {
     void checkStatus();
@@ -101,8 +117,7 @@ export function BindPhoneScreen({ nextPath = "/store-select" }: Props) {
         setStatusNote(j.error ?? j.message ?? "绑定失败");
         return;
       }
-      router.replace(nextPath);
-      router.refresh();
+      await navigateByOnboarding(router);
     } catch (e) {
       setStatusNote(e instanceof Error ? e.message : "绑定异常");
     } finally {
@@ -121,12 +136,29 @@ export function BindPhoneScreen({ nextPath = "/store-select" }: Props) {
   return (
     <main className="merchant-shell flex min-h-[100dvh] flex-col bg-gradient-to-br from-slate-50 via-indigo-50/40 to-violet-50/50 px-4 py-6">
       <div className="mx-auto w-full max-w-lg">
-        <MerchantAuthHeader title="绑定手机号" backHref="/login" backLabel="返回" />
+        <MerchantAuthHeader
+          title="绑定手机号"
+          backHref={isMiniProgram ? undefined : "/login"}
+          backLabel="返回"
+        />
       <div className="rounded-2xl border border-gray-200/90 bg-white p-6 shadow-sm">
         <h1 className="text-xl font-bold text-gray-900">绑定手机号</h1>
         <p className="mt-2 text-sm text-gray-500">
-          微信登录须先绑定手机号方可使用系统，验证码将发送至您的手机。
+          微信登录须先绑定手机号方可使用系统。
         </p>
+
+        {isMiniProgram ? (
+          <div className="mt-6 space-y-3">
+            <button
+              type="button"
+              onClick={openNativeMpBindPhone}
+              className="w-full rounded-xl bg-indigo-600 py-3.5 text-base font-semibold text-white"
+            >
+              微信手机号一键绑定
+            </button>
+            <p className="text-center text-xs text-gray-400">或使用短信验证码绑定</p>
+          </div>
+        ) : null}
 
         <label className="mt-6 block text-xs font-medium text-gray-500">手机号</label>
         <input

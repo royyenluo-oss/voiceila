@@ -38,7 +38,7 @@ export async function POST(req: NextRequest) {
         : MIGRATE_ORDER_TABLE_SYSTEM;
   try {
     const pool = getPool();
-    const userId = getSessionUserId(req);
+    const userId = await getSessionUserId(req);
     const merchant = userId ? await getMerchantByOwner(pool, userId) : null;
     const merchantId = merchant?.id ?? null;
     const llmOut = await invokeLlmWithFailover(

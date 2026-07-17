@@ -1,0 +1,25 @@
+{
+  "pages": [
+    "pages/login/login",
+    "pages/index/index",
+    "pages/bind-phone/bind-phone",
+    "pages/home/home",
+    "pages/choose-location/choose-location",
+    "pages/voice-record/voice-record"
+  ],
+  "window": {
+    "navigationBarTitleText": "智弘选科技",
+    "navigationBarBackgroundColor": "#6366f1",
+    "navigationBarTextStyle": "white",
+    "backgroundColor": "#f8fafc"
+  },
+  "permission": {
+    "scope.userLocation": {
+      "desc": "你的位置信息将用于选择店铺地址"
+    }
+  },
+  "requiredPrivateInfos": ["chooseLocation"],
+  "style": "v2",
+  "sitemapLocation": "sitemap.json",
+  "lazyCodeLoading": "requiredComponents"
+}

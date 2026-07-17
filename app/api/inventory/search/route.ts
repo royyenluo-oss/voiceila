@@ -4,7 +4,7 @@ import { getSessionUserId } from "@/lib/auth/session-user";
 import { assertUserOwnsStore } from "@/lib/auth/store-access";
 
 export async function GET(req: NextRequest) {
-  const userId = getSessionUserId(req);
+  const userId = await getSessionUserId(req);
   if (!userId) {
     return NextResponse.json({ ok: false, error: "未登录" }, { status: 401 });
   }

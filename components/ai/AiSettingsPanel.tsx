@@ -48,7 +48,7 @@ import {
 type Provider = {
   id: string;
   name: string;
-  provider_type: "ocr" | "llm" | "tts";
+  provider_type: "ocr" | "llm" | "tts" | "asr";
   version_tag: string;
   template_key: string;
   api_url: string;
@@ -75,17 +75,19 @@ type GlobalConfig = {
   ocr_provider_id: string | null;
   llm_provider_id: string | null;
   tts_provider_id: string | null;
+  asr_provider_id: string | null;
   config_mode: "platform" | "merchant";
   merchant_allowed_ocr_ids: string[];
   merchant_allowed_llm_ids: string[];
   merchant_allowed_tts_ids: string[];
+  merchant_allowed_asr_ids: string[];
   auto_failover_enabled?: boolean;
 };
 
 const emptyForm = {
   id: "",
   name: "",
-  provider_type: "ocr" as "ocr" | "llm" | "tts",
+  provider_type: "ocr" as "ocr" | "llm" | "tts" | "asr",
   version_tag: "",
   template_key: "custom",
   api_url: "",
@@ -107,6 +109,7 @@ export function AiSettingsPanel({ portal = "merchant" }: { portal?: "admin" | "m
   const [ocrId, setOcrId] = useState("");
   const [llmId, setLlmId] = useState("");
   const [ttsId, setTtsId] = useState("");
+  const [asrId, setAsrId] = useState("");
   const [configMode, setConfigMode] = useState<"platform" | "merchant">("platform");
   const [autoFailoverEnabled, setAutoFailoverEnabled] = useState(false);
   const [modalOpen, setModalOpen] = useState(false);
@@ -115,9 +118,11 @@ export function AiSettingsPanel({ portal = "merchant" }: { portal?: "admin" | "m
   const [merchantOcrId, setMerchantOcrId] = useState("");
   const [merchantLlmId, setMerchantLlmId] = useState("");
   const [merchantTtsId, setMerchantTtsId] = useState("");
+  const [merchantAsrId, setMerchantAsrId] = useState("");
   const [allowedOcrIds, setAllowedOcrIds] = useState<Set<string>>(new Set());
   const [allowedLlmIds, setAllowedLlmIds] = useState<Set<string>>(new Set());
   const [allowedTtsIds, setAllowedTtsIds] = useState<Set<string>>(new Set());
+  const [allowedAsrIds, setAllowedAsrIds] = useState<Set<string>>(new Set());
   const [ocrUsageStats, setOcrUsageStats] = useState<OcrUsageStat[]>([]);
   const [ocrUsageTotal, setOcrUsageTotal] = useState(0);
 
@@ -142,6 +147,7 @@ export function AiSettingsPanel({ portal = "merchant" }: { portal?: "admin" | "m
       setOcrId(gJson.global.ocr_provider_id ?? "");
       setLlmId(gJson.global.llm_provider_id ?? "");
       setTtsId(gJson.global.tts_provider_id ?? "");
+      setAsrId(gJson.global.asr_provider_id ?? "");
       setConfigMode(gJson.global.config_mode ?? "platform");
       setAutoFailoverEnabled(Boolean(gJson.global.auto_failover_enabled));
     }
@@ -149,18 +155,21 @@ export function AiSettingsPanel({ portal = "merchant" }: { portal?: "admin" | "m
       const mcRes = await fetch("/api/ai/merchant-config");
       const mcJson = (await mcRes.json()) as {
         configMode?: string;
-        merchantConfig?: { ocr_provider_id?: string; llm_provider_id?: string; tts_provider_id?: string };
+        merchantConfig?: { ocr_provider_id?: string; llm_provider_id?: string; tts_provider_id?: string; asr_provider_id?: string };
         allowedOcr?: Provider[];
         allowedLlm?: Provider[];
         allowedTts?: Provider[];
+        allowedAsr?: Provider[];
       };
       if (mcJson.merchantConfig?.ocr_provider_id) setMerchantOcrId(mcJson.merchantConfig.ocr_provider_id);
       if (mcJson.merchantConfig?.llm_provider_id) setMerchantLlmId(mcJson.merchantConfig.llm_provider_id);
       if (mcJson.merchantConfig?.tts_provider_id) setMerchantTtsId(mcJson.merchantConfig.tts_provider_id);
+      if (mcJson.merchantConfig?.asr_provider_id) setMerchantAsrId(mcJson.merchantConfig.asr_provider_id);
       if (mcJson.configMode) setConfigMode(mcJson.configMode as "platform" | "merchant");
       setAllowedOcrIds(new Set((mcJson.allowedOcr ?? []).map((p) => p.id)));
       setAllowedLlmIds(new Set((mcJson.allowedLlm ?? []).map((p) => p.id)));
       setAllowedTtsIds(new Set((mcJson.allowedTts ?? []).map((p) => p.id)));
+      setAllowedAsrIds(new Set((mcJson.allowedAsr ?? []).map((p) => p.id)));
     }
     setLoading(false);
   }, [portal]);
@@ -177,6 +186,7 @@ export function AiSettingsPanel({ portal = "merchant" }: { portal?: "admin" | "m
         ocr_provider_id: merchantOcrId,
         llm_provider_id: merchantLlmId,
         tts_provider_id: merchantTtsId,
+        asr_provider_id: merchantAsrId,
       }),
     });
     const j = (await res.json()) as { ok?: boolean; error?: string };
@@ -200,6 +210,11 @@ export function AiSettingsPanel({ portal = "merchant" }: { portal?: "admin" | "m
     if (!isAdmin && configMode === "merchant" && allowedTtsIds.size) return allowedTtsIds.has(p.id);
     return true;
   });
+  const enabledAsr = providers.filter((p) => {
+    if (!p.is_enabled || p.provider_type !== "asr") return false;
+    if (!isAdmin && configMode === "merchant" && allowedAsrIds.size) return allowedAsrIds.has(p.id);
+    return true;
+  });
 
   async function saveGlobal() {
     if (!isAdmin) {
@@ -213,10 +228,12 @@ export function AiSettingsPanel({ portal = "merchant" }: { portal?: "admin" | "m
         ocr_provider_id: ocrId || null,
         llm_provider_id: llmId || null,
         tts_provider_id: ttsId || null,
+        asr_provider_id: asrId || null,
         config_mode: configMode,
         merchant_allowed_ocr_ids: enabledOcr.map((p) => p.id),
         merchant_allowed_llm_ids: enabledLlm.map((p) => p.id),
         merchant_allowed_tts_ids: enabledTts.map((p) => p.id),
+        merchant_allowed_asr_ids: enabledAsr.map((p) => p.id),
         auto_failover_enabled: autoFailoverEnabled,
       }),
     });
@@ -488,10 +505,12 @@ export function AiSettingsPanel({ portal = "merchant" }: { portal?: "admin" | "m
   const ocrProviders = providers.filter((p) => p.provider_type === "ocr");
   const llmProviders = providers.filter((p) => p.provider_type === "llm");
   const ttsProviders = providers.filter((p) => p.provider_type === "tts");
+  const asrProviders = providers.filter((p) => p.provider_type === "asr");
 
   function providerTypeLabel(type: Provider["provider_type"]) {
     if (type === "ocr") return "OCR";
     if (type === "tts") return "语音合成";
+    if (type === "asr") return "语音识别";
     return "LLM";
   }
 
@@ -597,6 +616,18 @@ export function AiSettingsPanel({ portal = "merchant" }: { portal?: "admin" | "m
               ))}
             </select>
           </label>
+          <label className="block text-sm md:col-span-2">
+            语音识别引擎（ASR）
+            <select value={asrId} onChange={(e) => setAsrId(e.target.value)} disabled={!isAdmin} className="mt-1 w-full rounded-lg border px-3 py-2">
+              <option value="">请选择</option>
+              {enabledAsr.map((p) => (
+                <option key={p.id} value={p.id}>{p.name} ({p.version_tag})</option>
+              ))}
+            </select>
+            <span className="mt-1 block text-xs text-gray-500">
+              讯飞「实时听写」：H5 边说边出字；百度/讯飞「录后识别」：录完再显示文案。识别后均经 LLM 理解再执行。
+            </span>
+          </label>
         </div>
         {portal === "admin" && isAdmin ? (
           <label
@@ -648,6 +679,15 @@ export function AiSettingsPanel({ portal = "merchant" }: { portal?: "admin" | "m
                 <select value={merchantTtsId} onChange={(e) => setMerchantTtsId(e.target.value)} className="mt-1 w-full rounded-lg border px-3 py-2">
                   <option value="">请选择</option>
                   {enabledTts.map((p) => (
+                    <option key={p.id} value={p.id}>{p.name}</option>
+                  ))}
+                </select>
+              </label>
+              <label className="block text-sm md:col-span-2">
+                本商户语音识别
+                <select value={merchantAsrId} onChange={(e) => setMerchantAsrId(e.target.value)} className="mt-1 w-full rounded-lg border px-3 py-2">
+                  <option value="">请选择</option>
+                  {enabledAsr.map((p) => (
                     <option key={p.id} value={p.id}>{p.name}</option>
                   ))}
                 </select>
@@ -747,16 +787,47 @@ export function AiSettingsPanel({ portal = "merchant" }: { portal?: "admin" | "m
         {renderProviderTable(ttsProviders, false)}
       </section>
 
+      <section>
+        <div className="mb-2 flex items-center justify-between">
+          <h3 className="font-medium text-gray-800">语音识别服务商</h3>
+          {canManageProviders ? (
+            <button
+              type="button"
+              onClick={() => {
+                const t = AI_TEMPLATES.find((x) => x.key === "xfyun_iat_realtime");
+                setForm({
+                  ...emptyForm,
+                  provider_type: "asr",
+                  template_key: "xfyun_iat_realtime",
+                  name: t?.label ?? "讯飞语音听写（实时出字）",
+                  api_url: t?.apiUrl ?? "",
+                  auth_type: t?.authType ?? "api-key",
+                  model_name: t?.modelName ?? "zh_cn",
+                  version_tag: "1.0",
+                  extra_config: { ...(t?.extraConfig ?? {}), secret_key: "", app_id: "" },
+                });
+                setModalOpen(true);
+              }}
+              className="rounded-lg border border-indigo-300 px-3 py-1.5 text-sm text-indigo-700"
+            >
+              新增 ASR 服务商
+            </button>
+          ) : null}
+        </div>
+        {renderProviderTable(asrProviders, false)}
+      </section>
+
       {modalOpen && canManageProviders ? (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
           <form onSubmit={submitProvider} className="max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-2xl bg-white p-6 shadow-xl">
             <h3 className="text-lg font-semibold">{form.id ? "编辑" : "新增"} AI 服务商</h3>
             <div className="mt-4 grid gap-3">
               <input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="服务商名称 *" className="rounded-lg border px-3 py-2 text-sm" required />
-              <select value={form.provider_type} onChange={(e) => setForm({ ...form, provider_type: e.target.value as "ocr" | "llm" | "tts" })} className="rounded-lg border px-3 py-2 text-sm">
+              <select value={form.provider_type} onChange={(e) => setForm({ ...form, provider_type: e.target.value as "ocr" | "llm" | "tts" | "asr" })} className="rounded-lg border px-3 py-2 text-sm">
                 <option value="ocr">OCR</option>
                 <option value="llm">LLM</option>
                 <option value="tts">语音合成</option>
+                <option value="asr">语音识别</option>
               </select>
               <input value={form.version_tag} onChange={(e) => setForm({ ...form, version_tag: e.target.value })} placeholder="版本号 *" className="rounded-lg border px-3 py-2 text-sm" required />
               <select value={form.template_key} onChange={(e) => applyTemplate(e.target.value)} className="rounded-lg border px-3 py-2 text-sm">
@@ -1205,10 +1276,32 @@ export function AiSettingsPanel({ portal = "merchant" }: { portal?: "admin" | "m
                   </div>
                 </div>
               ) : null}
+              {form.template_key === "xfyun_iat_realtime" || form.template_key === "xfyun_asr_batch" ? (
+                <label className="block text-sm">
+                  讯飞 APPID
+                  <input
+                    value={String(form.extra_config.app_id ?? "")}
+                    onChange={(e) =>
+                      setForm({
+                        ...form,
+                        extra_config: { ...form.extra_config, app_id: e.target.value.trim() },
+                      })
+                    }
+                    placeholder="控制台 APPID，如 35bfede6"
+                    className="mt-1 w-full rounded-lg border px-3 py-2 text-sm font-mono"
+                    required
+                  />
+                  <span className="mt-1 block text-xs text-gray-500">
+                    {form.template_key === "xfyun_iat_realtime"
+                      ? "实时听写：H5 边说边出字，说完后仍经 LLM 解析执行"
+                      : "录后识别：录完再显示文案，与百度 ASR 交互一致"}
+                  </span>
+                </label>
+              ) : null}
               {form.provider_type === "llm" ? (
                 <input type="number" step="0.01" value={form.temperature} onChange={(e) => setForm({ ...form, temperature: Number(e.target.value) })} placeholder="温度值" className="rounded-lg border px-3 py-2 text-sm" />
               ) : null}
-              {form.provider_type !== "tts" ? (
+              {form.provider_type !== "tts" && form.provider_type !== "asr" ? (
               <textarea value={form.ocr_prompt} onChange={(e) => setForm({ ...form, ocr_prompt: e.target.value })} rows={2} className="rounded-lg border px-3 py-2 text-sm" placeholder="OCR 提示词" />
               ) : null}
               {form.provider_type === "llm" ? (
@@ -1233,9 +1326,9 @@ export function AiSettingsPanel({ portal = "merchant" }: { portal?: "admin" | "m
                     placeholder="User 用户提示词（含 {ocr} 占位符）"
                   />
                 </>
-              ) : (
+              ) : form.provider_type !== "asr" ? (
                 <textarea value={form.struct_prompt} onChange={(e) => setForm({ ...form, struct_prompt: e.target.value })} rows={2} className="rounded-lg border px-3 py-2 text-sm" placeholder="结构化提示词" />
-              )}
+              ) : null}
               <label className="flex items-center gap-2 text-sm">
                 <input type="checkbox" checked={form.is_enabled} onChange={(e) => setForm({ ...form, is_enabled: e.target.checked })} />
                 启用

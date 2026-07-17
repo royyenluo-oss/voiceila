@@ -1,6 +1,5 @@
 import { randomUUID } from "crypto";
 import { NextRequest, NextResponse } from "next/server";
-import { sessionCookieOptions } from "@/lib/auth/cookie-options";
 import { isDevWechatScanLoginEnabled } from "@/lib/auth/dev-login";
 import { getPool } from "@/lib/db/pool";
 import {
@@ -9,18 +8,17 @@ import {
   incrementMerchantLogin,
 } from "@/lib/merchant/ensure";
 import {
-  getMerchantActivityValid,
-  MERCHANT_COOKIE_MAX_AGE,
-  touchMerchantActivity,
-} from "@/lib/auth/session-activity";
-
-const UUID = /^[0-9a-f-]{36}$/i;
+  clearMerchantSessionCookies,
+  refreshMerchantSessionCookie,
+  setMerchantSessionCookie,
+} from "@/lib/auth/merchant-session-cookie";
+import { getSessionUserId } from "@/lib/auth/session-user";
 
 export async function GET(req: NextRequest) {
-  const uid = req.cookies.get("voiceila_user_id")?.value ?? "";
-  if (UUID.test(uid) && getMerchantActivityValid(req)) {
-    const res = NextResponse.json({ user: { id: uid } });
-    touchMerchantActivity(res, req);
+  const userId = await getSessionUserId(req);
+  if (userId) {
+    const res = NextResponse.json({ user: { id: userId } });
+    await refreshMerchantSessionCookie(res, userId, req);
     return res;
   }
   return NextResponse.json({ user: null });
@@ -68,11 +66,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ message: `登录落库失败：${msg}` }, { status: 500 });
     }
     const res = NextResponse.json({ user: { id } });
-    res.cookies.set("voiceila_user_id", id, {
-      ...sessionCookieOptions(req),
-      maxAge: MERCHANT_COOKIE_MAX_AGE,
-    });
-    touchMerchantActivity(res, req);
+    await setMerchantSessionCookie(res, id, req);
     try {
       const pool = getPool();
       await ensureMerchantForUser(pool, id);
@@ -89,7 +83,6 @@ export async function POST(req: NextRequest) {
 
 export async function DELETE() {
   const res = NextResponse.json({ ok: true });
-  res.cookies.set("voiceila_user_id", "", { path: "/", maxAge: 0 });
-  res.cookies.set("voiceila_merchant_activity", "", { path: "/", maxAge: 0 });
+  clearMerchantSessionCookies(res);
   return res;
 }

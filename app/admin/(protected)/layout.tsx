@@ -14,6 +14,7 @@ const SUPER_NAV = [
   { href: "/admin/admins", label: "管理员账号", roles: ["super"] as const },
   { href: "/admin/legal", label: "协议与隐私", roles: ["super"] as const },
   { href: "/admin/sms", label: "短信配置", roles: ["super"] as const },
+  { href: "/admin/map", label: "地图设置", roles: ["super"] as const },
   { href: "/admin/payment", label: "支付配置", roles: ["super"] as const },
   { href: "/admin/logs", label: "运营日志", roles: ["super"] as const },
   { href: "/admin/api-usage", label: "外部调用统计", roles: ["super"] as const },

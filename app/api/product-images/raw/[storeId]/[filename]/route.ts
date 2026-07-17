@@ -12,7 +12,7 @@ const UPLOAD_ROOT = path.join(process.cwd(), "public", "uploads", "products");
 type RouteParams = { params: Promise<{ storeId: string; filename: string }> };
 
 export async function GET(req: NextRequest, ctx: RouteParams) {
-  const userId = getSessionUserId(req);
+  const userId = await getSessionUserId(req);
   if (!userId) {
     return new NextResponse("未登录", { status: 401 });
   }

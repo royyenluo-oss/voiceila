@@ -19,6 +19,9 @@
     "doubao-vision-llm-migration.sql",
     "doubao-ocr-migration.sql",
     "ai-auto-failover-migration.sql",
-    "payment-config-migration.sql"
+    "payment-config-migration.sql",
+    "app-db-role-migration.sql",
+    "wechat-unionid-migration.sql",
+    "merchant-onboarding-migration.sql"
   ]
 }

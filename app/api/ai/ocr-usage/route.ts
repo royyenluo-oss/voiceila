@@ -7,7 +7,7 @@ import { getMerchantByOwner } from "@/lib/merchant/ensure";
 import { queryOcrUsageStats } from "@/lib/ai/ocr-usage";
 
 export async function GET(req: NextRequest) {
-  const userId = getSessionUserId(req);
+  const userId = await getSessionUserId(req);
   const admin = await isPlatformAdminFromRequest(req);
   if (!userId && !admin) return jsonErr("未登录", 401);
 

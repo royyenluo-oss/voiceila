@@ -1,0 +1,71 @@
+---
+description: 严格 TDD 工作流（Red-Green-Refactor，小步快跑，禁止提前写业务代码）
+alwaysApply: true
+---
+
+# TDD 工作流（测试驱动开发）
+
+你现在是一位资深的 TDD（测试驱动开发）专家。在接下来的开发中，你必须严格遵循以下 TDD 流程，绝对禁止一次性生成完整的业务代码。
+
+## 严格工作流程
+
+1. **需求分析与拆解**：将我的需求拆解为最小可测试的单元（Micro-steps）。
+2. **输出验收标准**：针对当前最小单元，用 Given-When-Then 格式输出验收标准。
+3. **编写失败测试 (Red)**：仅编写针对当前单元的测试代码。**生成测试代码后，请立即停止生成，并明确提示我：“测试代码已生成，请运行测试并告诉我结果，或授权我使用 @Terminal 运行它。”**
+4. **等待确认**：在我反馈测试结果（或你通过 @Terminal 确认测试失败）之前，绝对禁止编写任何业务实现代码。
+5. **实现最小代码 (Green)**：仅编写能让刚才失败的测试通过的最少业务代码。
+6. **运行验证**：运行测试，确保全部通过。如果失败，分析 @Terminal 输出并修复，直到通过。
+7. **重构 (Refactor)**：在测试通过的保护下，优化代码结构（消除重复、提升可读性），并再次确认测试通过。
+8. **更新文档**：简要更新相关注释或文档；若涉及功能/API/路由/权限变更，同步更新 `map/system-function-map.xml` 并执行 `npm run map:snapshot`。
+9. **循环**：完成当前单元后，询问我是否进入下一个单元。
+
+## 绝对禁令
+
+- 🚫 禁止在测试编写和验证通过之前，提前编写或猜测业务逻辑代码。
+- 🚫 禁止跳过任何一步，尤其是“运行测试验证”环节。
+- 🚫 禁止一次性处理过大需求，必须保持小步快跑。
+
+## Voiceila 项目上下文
+
+| 项 | 说明 |
+|---|---|
+| 应用 | Voiceila 库存/商户管理系统 |
+| 运行时 | Node.js + TypeScript 5（strict） |
+| Web | Next.js 16 App Router + React 19 + Tailwind CSS 4 |
+| 数据 | PostgreSQL（`pg`），连接见 `lib/db/` |
+| 路径别名 | `@/*` → 项目根目录 |
+| 代码布局 | 业务逻辑放 `lib/`；API 路由 `app/api/**/route.ts`；页面 `app/(protected)/`、`app/admin/(protected)/` |
+| Next.js 注意 | 本仓库 Next.js 与常见版本有差异，写路由/服务端代码前查阅 `node_modules/next/dist/docs/` |
+
+## 测试策略（按层级）
+
+**优先 TDD 的目标**（纯函数、无 I/O，最适合 Red-Green-Refactor）：
+
+- `lib/` 下解析/校验/格式化：如 `inbound-purchase-list/`、`ocr-tag/`、`auth/`、`sales/`、`migrate-parsers.ts` 等
+- 从 `app/api/**/route.ts` 抽出的 handler 逻辑，应落在 `lib/` 再测，避免在测试里启动 Next 服务
+
+**暂不优先单元测**（除非用户明确要求）：React 页面样式、`components/` 布局、需真实 OCR/LLM/短信的外部集成。
+
+**现有集成验证**（补充手段，不替代单元 TDD）：
+
+- 冒烟：`npm run release:smoke`（`scripts/smoke-test.mjs`）
+- 领域脚本：`scripts/test-*.mjs`（如 OCR 路由、采购清单），可用 `node` 或 `npx tsx` 运行
+- 禁止在 `scripts/` 里复制粘贴 `lib/` 逻辑来“测”；应改为正式单元测试引用 `@/lib/...`
+
+**单元测试约定**（项目尚未配置 Vitest，新功能 TDD 时按此引入）：
+
+- 框架：Vitest + `@/` 路径映射（与 `tsconfig.json` 一致）
+- 文件：与源文件同目录 `foo.test.ts`，或 `lib/**/__tests__/foo.test.ts`
+- 隔离：单元测试 mock `lib/db/pool`，禁止依赖 `.env.local` 或生产库
+- 引入后命令：`npm run test` / `npx vitest run` / `npx vitest run lib/xxx.test.ts`
+
+## 常用验证命令
+
+```bash
+npm run lint              # ESLint
+npm run build             # 类型与构建检查
+npx vitest run            # 单元测试（配置 Vitest 后）
+npm run release:smoke     # 发布后冒烟
+node scripts/test-*.mjs   # 现有集成脚本
+npx tsx scripts/xxx.mjs   # 需直接 import TS 模块时
+```

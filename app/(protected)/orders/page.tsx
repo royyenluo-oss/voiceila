@@ -169,12 +169,23 @@ export default function OrdersPage() {
         lines,
       }),
     });
-    const data = (await res.json()) as { ok?: boolean; message?: string; orderNo?: string };
+    const data = (await res.json()) as {
+      ok?: boolean;
+      message?: string;
+      orderNo?: string;
+      alipayGatewayRefunded?: boolean;
+      alipayRefundAmount?: number;
+      gatewayMessage?: string;
+    };
     if (!res.ok || !data.ok) {
       toast(data.message ?? "退货失败", "error");
       return;
     }
-    toast(`退货成功，单号 ${data.orderNo ?? orderNo}，已回补库存`, "success");
+    const extra =
+      data.alipayGatewayRefunded && (data.alipayRefundAmount ?? 0) > 0
+        ? `，${data.gatewayMessage ?? `支付宝已退 ¥${data.alipayRefundAmount?.toFixed(2)}`}`
+        : "";
+    toast(`退货成功，单号 ${data.orderNo ?? orderNo}，已回补库存${extra}`, "success");
     setDetail(null);
     void load();
   }

@@ -1,0 +1,171 @@
+/* H5 我的页 — 对齐 log/MINE/我的.png */
+
+.settings-h5 {
+  min-height: calc(100dvh - var(--merchant-bottom-nav-h, 4.5rem));
+  padding: 0.5rem 1rem calc(var(--merchant-bottom-nav-h, 4.5rem) + 1rem);
+  background: #f5f6fa;
+}
+
+.settings-h5__profile {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  width: 100%;
+  margin-bottom: 1rem;
+  padding: 0.85rem 0.25rem;
+  border: none;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+}
+
+.settings-h5__avatar {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 3.25rem;
+  height: 3.25rem;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #818cf8 0%, #6366f1 100%);
+  font-size: 1.25rem;
+  font-weight: 700;
+  color: #fff;
+}
+
+.settings-h5__profile-body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+}
+
+.settings-h5__profile-name {
+  font-size: 1.0625rem;
+  font-weight: 700;
+  color: #111827;
+}
+
+.settings-h5__profile-shop {
+  font-size: 0.8125rem;
+  color: #9ca3af;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.settings-h5__section {
+  margin-bottom: 0.85rem;
+}
+
+.settings-h5__section-title {
+  margin: 0 0 0.45rem 0.15rem;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: #9ca3af;
+}
+
+.settings-h5__card {
+  overflow: hidden;
+  border: 1px solid #eef0f4;
+  border-radius: 14px;
+  background: #fff;
+}
+
+.settings-h5__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  width: 100%;
+  padding: 0.95rem 1rem;
+  border: none;
+  background: #fff;
+  text-align: left;
+  cursor: pointer;
+}
+
+.settings-h5__card > .settings-h5__row + .settings-h5__row {
+  border-top: 1px solid #f3f4f6;
+}
+
+.settings-h5__row-label {
+  flex-shrink: 0;
+  font-size: 0.9375rem;
+  color: #111827;
+}
+
+.settings-h5__row-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  min-width: 0;
+}
+
+.settings-h5__row-value {
+  font-size: 0.8125rem;
+  color: #9ca3af;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 11rem;
+}
+
+.settings-h5__chevron {
+  flex-shrink: 0;
+  width: 0.45rem;
+  height: 0.45rem;
+  border-top: 1.5px solid #c4c9d4;
+  border-right: 1.5px solid #c4c9d4;
+  transform: rotate(45deg);
+}
+
+.settings-h5__chevron--muted {
+  margin-right: 0.15rem;
+}
+
+.settings-h5__logout {
+  display: block;
+  width: 100%;
+  margin-top: 0.35rem;
+  padding: 0.95rem 1rem;
+  border: 1px solid #eef0f4;
+  border-radius: 14px;
+  background: #fff;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  color: #ff6b00;
+  cursor: pointer;
+}
+
+.settings-h5__panel-head {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin-bottom: 1rem;
+  padding: 0.35rem 0.15rem;
+  font-size: 1rem;
+  font-weight: 700;
+  color: #111827;
+}
+
+.settings-h5__back {
+  border: none;
+  background: transparent;
+  padding: 0;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: #6366f1;
+  cursor: pointer;
+}
+
+.settings-h5__panel-form {
+  padding: 0.25rem 0.15rem 1rem;
+}
+
+@media (min-width: 768px) {
+  .settings-h5 {
+    display: none;
+  }
+}

@@ -34,14 +34,15 @@ async function resolvePrimaryIds(
   pool: Pool,
   merchantId: string | null,
   global: AiGlobalConfigRow
-): Promise<{ ocrId: string | null; llmId: string | null; ttsId: string | null }> {
+): Promise<{ ocrId: string | null; llmId: string | null; ttsId: string | null; asrId: string | null }> {
   let ocrId = global.ocr_provider_id;
   let llmId = global.llm_provider_id;
   let ttsId = global.tts_provider_id;
+  let asrId = global.asr_provider_id;
 
   if (global.config_mode === "merchant" && merchantId) {
     const mc = await pool.query(
-      `SELECT ocr_provider_id, llm_provider_id, tts_provider_id FROM merchant_ai_config WHERE merchant_id = $1::uuid`,
+      `SELECT ocr_provider_id, llm_provider_id, tts_provider_id, asr_provider_id FROM merchant_ai_config WHERE merchant_id = $1::uuid`,
       [merchantId]
     );
     if (mc.rows[0]) {
@@ -49,14 +50,16 @@ async function resolvePrimaryIds(
         ocr_provider_id?: string;
         llm_provider_id?: string;
         tts_provider_id?: string;
+        asr_provider_id?: string;
       };
       if (row.ocr_provider_id) ocrId = String(row.ocr_provider_id);
       if (row.llm_provider_id) llmId = String(row.llm_provider_id);
       if (row.tts_provider_id) ttsId = String(row.tts_provider_id);
+      if (row.asr_provider_id) asrId = String(row.asr_provider_id);
     }
   }
 
-  return { ocrId, llmId, ttsId };
+  return { ocrId, llmId, ttsId, asrId };
 }
 
 export async function getGlobalConfig(pool: Pool): Promise<AiGlobalConfigRow | null> {
@@ -68,10 +71,12 @@ export async function getGlobalConfig(pool: Pool): Promise<AiGlobalConfigRow | n
     ocr_provider_id: row.ocr_provider_id ? String(row.ocr_provider_id) : null,
     llm_provider_id: row.llm_provider_id ? String(row.llm_provider_id) : null,
     tts_provider_id: row.tts_provider_id ? String(row.tts_provider_id) : null,
+    asr_provider_id: row.asr_provider_id ? String(row.asr_provider_id) : null,
     config_mode: (row.config_mode as AiGlobalConfigRow["config_mode"]) ?? "platform",
     merchant_allowed_ocr_ids: (row.merchant_allowed_ocr_ids as string[]) ?? [],
     merchant_allowed_llm_ids: (row.merchant_allowed_llm_ids as string[]) ?? [],
     merchant_allowed_tts_ids: (row.merchant_allowed_tts_ids as string[]) ?? [],
+    merchant_allowed_asr_ids: (row.merchant_allowed_asr_ids as string[]) ?? [],
     auto_failover_enabled: row.auto_failover_enabled === true,
   };
 }
@@ -86,11 +91,35 @@ export async function resolveEffectiveTts(pool: Pool, merchantId: string | null)
   return tts;
 }
 
+export async function resolveEffectiveAsr(pool: Pool, merchantId: string | null): Promise<AiProviderRow | null> {
+  const global = await getGlobalConfig(pool);
+  if (!global) return null;
+  const { asrId, ttsId } = await resolvePrimaryIds(pool, merchantId, global);
+  if (asrId) {
+    const asr = await loadProvider(pool, asrId);
+    if (asr && asr.provider_type === "asr") return asr;
+  }
+  // 兼容：未配置 ASR 时，百度录后可回退 TTS 密钥
+  if (ttsId) {
+    const tts = await loadProvider(pool, ttsId);
+    if (tts && tts.template_key === "baidu_tts") {
+      return {
+        ...tts,
+        provider_type: "asr",
+        template_key: "baidu_asr",
+        api_url: "https://vop.baidu.com/pro_api",
+        extra_config: { ...tts.extra_config, interaction_mode: "batch" },
+      };
+    }
+  }
+  return null;
+}
+
 export async function resolveEffectiveEngines(pool: Pool, merchantId: string | null): Promise<EffectiveAiEngines> {
   const global = await getGlobalConfig(pool);
   if (!global) throw new Error("AI 全局配置未初始化，请执行 merchant-ai-migration.sql");
 
-  const { ocrId, llmId, ttsId } = await resolvePrimaryIds(pool, merchantId, global);
+  const { ocrId, llmId, ttsId, asrId } = await resolvePrimaryIds(pool, merchantId, global);
 
   const ocr = await loadProvider(pool, ocrId);
   const llm = await loadProvider(pool, llmId);
@@ -103,10 +132,12 @@ export async function resolveEffectiveEngines(pool: Pool, merchantId: string | n
     if (row && row.provider_type === "tts") tts = row;
   }
 
-  return { ocr, llm, tts, configMode: global.config_mode };
+  const asr = await resolveEffectiveAsr(pool, merchantId);
+
+  return { ocr, llm, tts, asr, configMode: global.config_mode };
 }
 
-export async function listProviders(pool: Pool, type?: "ocr" | "llm" | "tts", enabledOnly = false) {
+export async function listProviders(pool: Pool, type?: "ocr" | "llm" | "tts" | "asr", enabledOnly = false) {
   const clauses: string[] = [];
   const vals: unknown[] = [];
   if (type) {

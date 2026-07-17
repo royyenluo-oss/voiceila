@@ -11,7 +11,7 @@ function maskPhone(phone: string): string {
 }
 
 export async function GET(req: NextRequest) {
-  const userId = getSessionUserId(req);
+  const userId = await getSessionUserId(req);
   if (!userId) return jsonErr("未登录", 401);
 
   const pool = getPool();

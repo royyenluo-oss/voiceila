@@ -15,7 +15,7 @@ function parseKind(raw: string): StoreCertKind | null {
 }
 
 export async function POST(req: NextRequest) {
-  const userId = getSessionUserId(req);
+  const userId = await getSessionUserId(req);
   if (!userId) return jsonErr("未登录", 401);
 
   let form: FormData;

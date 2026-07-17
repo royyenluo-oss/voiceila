@@ -9,7 +9,7 @@ import { fetchAssistantDataSnapshot } from "@/lib/merchant/assistant-data";
 import { fillAssistantTemplate } from "@/lib/merchant/assistant-defaults";
 
 export async function GET(req: NextRequest) {
-  const userId = getSessionUserId(req);
+  const userId = await getSessionUserId(req);
   if (!userId) return jsonErr("未登录", 401);
 
   const storeId = req.nextUrl.searchParams.get("storeId")?.trim() ?? "";

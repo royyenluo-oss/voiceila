@@ -1,10 +1,13 @@
 /** 内存态扫码登录 state（本地开发；生产建议 Redis） */
 
+export type WechatLoginMode = "qr" | "inapp";
+
 type Entry = {
   status: "pending" | "ok" | "error";
   userId?: string;
   message?: string;
   createdAt: number;
+  mode: WechatLoginMode;
 };
 
 const store = new Map<string, Entry>();
@@ -17,9 +20,9 @@ function prune() {
   }
 }
 
-export function wechatStateCreate(state: string) {
+export function wechatStateCreate(state: string, mode: WechatLoginMode = "qr") {
   prune();
-  store.set(state, { status: "pending", createdAt: Date.now() });
+  store.set(state, { status: "pending", createdAt: Date.now(), mode });
 }
 
 export function wechatStateComplete(state: string, userId: string) {

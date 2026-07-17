@@ -1,6 +1,7 @@
 import type { PoolClient } from "pg";
 import { assertUserOwnsStore } from "@/lib/auth/store-access";
 import { getPool } from "@/lib/db/pool";
+import { executeAlipayRefundForSale } from "@/lib/alipay/refund-service";
 
 export type RefundLine = {
   inventory_item_id: string | null;
@@ -25,7 +26,13 @@ export type RefundInput = {
   lines: RefundLine[];
 };
 
-export type RefundResult = { orderId: string; orderNo: string };
+export type RefundResult = {
+  orderId: string;
+  orderNo: string;
+  alipayGatewayRefunded?: boolean;
+  alipayRefundAmount?: number;
+  gatewayMessage?: string;
+};
 
 async function addReturnBatchTx(
   client: PoolClient,
@@ -58,6 +65,32 @@ export async function executeSaleRefund(input: RefundInput): Promise<RefundResul
   }
 
   const client = await pool.connect();
+  let gatewaySplit = { alipayAmount: 0, cashAmount: input.refundTotal, gatewayRefunded: false, message: "" as string | undefined };
+  try {
+    const origPreview = await pool.query<{ paid_alipay: number }>(
+      `SELECT paid_alipay FROM sales_orders WHERE id = $1::uuid AND store_id = $2::uuid`,
+      [input.refOrderId, input.storeId]
+    );
+    const paidAlipayOnOrig = Number(origPreview.rows[0]?.paid_alipay ?? 0);
+    if (paidAlipayOnOrig > 0) {
+      const gw = await executeAlipayRefundForSale(pool, {
+        storeId: input.storeId,
+        refOrderId: input.refOrderId,
+        paidAlipayOnOrig,
+        refundTotal: input.refundTotal,
+        reason: `退货单 ${input.orderNo}`,
+      });
+      gatewaySplit = {
+        alipayAmount: gw.alipayAmount,
+        cashAmount: gw.cashAmount,
+        gatewayRefunded: gw.gatewayRefunded,
+        message: gw.message,
+      };
+    }
+  } catch (e) {
+    throw new Error(e instanceof Error ? e.message : "支付宝退款失败");
+  }
+
   try {
     await client.query("BEGIN");
 
@@ -78,10 +111,18 @@ export async function executeSaleRefund(input: RefundInput): Promise<RefundResul
       ) VALUES (
         $1::uuid, $2, 'walk_in', NULL, 'retail', $3,
         $4, 0, 0, NULL, 0,
-        $4, $4, 0, 0, 0,
+        $4, $6, $7, 0, 0,
         'refund', $5::uuid, 'completed'
       ) RETURNING id`,
-      [input.storeId, input.orderNo, input.salesStaff || "店员", input.refundTotal, input.refOrderId]
+      [
+        input.storeId,
+        input.orderNo,
+        input.salesStaff || "店员",
+        input.refundTotal,
+        input.refOrderId,
+        gatewaySplit.cashAmount,
+        gatewaySplit.alipayAmount,
+      ]
     );
     const newOrderId = orderIns.rows[0]?.id;
     if (!newOrderId) throw new Error("退货单创建失败");
@@ -129,7 +170,13 @@ export async function executeSaleRefund(input: RefundInput): Promise<RefundResul
     }
 
     await client.query("COMMIT");
-    return { orderId: newOrderId, orderNo: input.orderNo };
+    return {
+      orderId: newOrderId,
+      orderNo: input.orderNo,
+      alipayGatewayRefunded: gatewaySplit.gatewayRefunded,
+      alipayRefundAmount: gatewaySplit.alipayAmount,
+      gatewayMessage: gatewaySplit.message,
+    };
   } catch (e) {
     await client.query("ROLLBACK");
     throw e;

@@ -187,15 +187,19 @@ export default function AdminPaymentConfigPage() {
           </label>
         </section>
 
-        <section className="space-y-3 rounded-xl border border-dashed border-slate-300 bg-slate-50 p-4 opacity-80">
-          <h3 className="font-semibold text-slate-700">支付宝（占位，本期未接入）</h3>
+        <section className="space-y-4 rounded-xl border border-blue-100 bg-blue-50/40 p-4">
+          <h3 className="font-semibold text-slate-800">支付宝（电脑网站支付）</h3>
+          <p className="text-xs text-slate-600">
+            推荐在 <code className="text-xs">.env.local</code> 配置密钥；此处可作为数据库备用。应用网关请填：
+            <span className="font-mono"> https://www.zhihongxuan.com/api/payment/alipay/notify</span>
+          </p>
           <label className="flex items-center gap-2 text-sm">
-            <input type="checkbox" checked={alipayEnabled} onChange={(e) => setAlipayEnabled(e.target.checked)} disabled />
-            启用支付宝（暂未开放）
+            <input type="checkbox" checked={alipayEnabled} onChange={(e) => setAlipayEnabled(e.target.checked)} />
+            启用支付宝（数据库配置，env 优先）
           </label>
           <label className="block text-sm">
             App ID
-            <input value={alipayAppId} onChange={(e) => setAlipayAppId(e.target.value)} disabled className="mt-1 w-full rounded-lg border px-3 py-2 text-sm opacity-60" />
+            <input value={alipayAppId} onChange={(e) => setAlipayAppId(e.target.value)} className="mt-1 w-full rounded-lg border px-3 py-2 font-mono text-sm" />
           </label>
         </section>
 

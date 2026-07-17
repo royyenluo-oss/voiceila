@@ -6,7 +6,7 @@ import { OWNER_DEFAULT_PERMISSIONS } from "@/lib/auth/menu-permissions";
 import { getMerchantByOwner } from "@/lib/merchant/ensure";
 
 export async function GET(req: NextRequest) {
-  const userId = getSessionUserId(req);
+  const userId = await getSessionUserId(req);
   if (!userId) return jsonErr("未登录", 401);
   const pool = getPool();
   const merchant = await getMerchantByOwner(pool, userId);
@@ -20,7 +20,7 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
-  const userId = getSessionUserId(req);
+  const userId = await getSessionUserId(req);
   if (!userId) return jsonErr("未登录", 401);
   const pool = getPool();
   const merchant = await getMerchantByOwner(pool, userId);
@@ -48,8 +48,11 @@ export async function POST(req: NextRequest) {
 
   const r = await pool.query(
     `INSERT INTO merchant_roles (merchant_id, name, permissions, is_system)
-     VALUES ($1::uuid, $2, $3::text[], false) RETURNING *`,
+     VALUES ($1::uuid, $2, $3::text[], false)
+     ON CONFLICT (merchant_id, name) DO NOTHING
+     RETURNING *`,
     [merchant.id, name, perms]
   );
+  if (!r.rows[0]) return jsonErr("角色名称已存在", 409);
   return jsonOk({ role: r.rows[0] });
 }

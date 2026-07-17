@@ -14,6 +14,10 @@ import { isValidCnMobile, normalizePhone } from "@/lib/auth/phone-utils";
 import { normalizeSmsCodeInput, SMS_CODE_LENGTH } from "@/lib/auth/sms-code";
 import { fetchWechatMpConfig, wechatMpLogin } from "@/lib/auth/wechat-mp-client";
 import { isWechatBrowser } from "@/lib/merchant/is-wechat-browser";
+import { MOBILE_H5_MEDIA } from "@/lib/merchant/is-mobile-h5";
+import { navigateByOnboarding } from "@/lib/auth/onboarding-nav";
+import { redirectMiniProgram } from "@/lib/miniprogram-bridge";
+import { STAFF_REF_COOKIE, STAFF_REF_PARAM } from "@/lib/auth/staff-referral";
 import { AGREEMENT_WARN_TEXT } from "@/lib/legal-config";
 import { OfficialSiteNav } from "@/components/official/OfficialSiteNav";
 import "@/components/official/official-site.css";
@@ -59,6 +63,7 @@ export function LoginScreen() {
 
   const [isMiniProgram, setIsMiniProgram] = useState(false);
   const [isWechatInApp, setIsWechatInApp] = useState(false);
+  const [isMobileH5, setIsMobileH5] = useState(false);
   const [agreed, setAgreed] = useState(false);
   const [phone, setPhone] = useState("");
   const [code, setCode] = useState("");
@@ -94,16 +99,7 @@ export function LoginScreen() {
         /* ignore */
       }
 
-      let next = "/store-select";
-      try {
-        const r = await fetch("/api/auth/bind-phone/status", { credentials: "include" });
-        const j = (await r.json()) as { requireBind?: boolean };
-        if (r.ok && j.requireBind) next = "/bind-phone";
-      } catch {
-        /* ignore */
-      }
-      router.replace(next);
-      router.refresh();
+      await navigateByOnboarding(router);
     },
     [router]
   );
@@ -129,9 +125,27 @@ export function LoginScreen() {
     setIsWechatInApp(isWechatBrowser());
     const err = new URLSearchParams(window.location.search).get("wechat_error");
     if (err) setStatusNote(decodeURIComponent(err));
+
+    const ref = new URLSearchParams(window.location.search).get(STAFF_REF_PARAM);
+    if (ref?.trim()) {
+      const code = ref.trim().toUpperCase();
+      document.cookie = `${STAFF_REF_COOKIE}=${encodeURIComponent(code)}; path=/; max-age=${60 * 60 * 24 * 30}; SameSite=Lax`;
+      try {
+        sessionStorage.setItem(STAFF_REF_COOKIE, code);
+      } catch {
+        /* ignore */
+      }
+    }
+
     if (inMp) {
       void fetchWechatMpConfig().then((j) => setMpConfigured(Boolean(j.mpConfigured)));
     }
+
+    const mq = window.matchMedia(MOBILE_H5_MEDIA);
+    const syncViewport = () => setIsMobileH5(mq.matches);
+    syncViewport();
+    mq.addEventListener("change", syncViewport);
+    return () => mq.removeEventListener("change", syncViewport);
   }, []);
 
   async function handleMiniProgramLogin() {
@@ -169,8 +183,7 @@ export function LoginScreen() {
         router.replace("/bind-phone");
         return;
       }
-      router.replace("/store-select");
-      router.refresh();
+      await navigateByOnboarding(router);
     } catch (e) {
       setStatusNote(e instanceof Error ? e.message : "小程序登录失败");
     } finally {
@@ -184,7 +197,15 @@ export function LoginScreen() {
       try {
         const r = await fetch("/api/auth/session", { credentials: "include" });
         const j = (await r.json()) as { user?: { id: string } | null };
-        if (!cancelled && j.user?.id) router.replace("/store-select");
+        if (!cancelled && j.user?.id) {
+          await navigateByOnboarding(router);
+          return;
+        }
+        /* 小程序 WebView 内已有原生登录；/login/mp 正在换票，勿打断 */
+        const path = window.location.pathname;
+        if (!cancelled && detectMiniProgram() && !path.startsWith("/login/mp")) {
+          redirectMiniProgram("/pages/login/login", "reLaunch");
+        }
       } catch {
         /* ignore */
       }
@@ -331,6 +352,16 @@ export function LoginScreen() {
     }
   }, []);
 
+  async function parseJsonResponse<T>(res: Response): Promise<T | null> {
+    const text = await res.text();
+    if (!text.trim()) return null;
+    try {
+      return JSON.parse(text) as T;
+    } catch {
+      return null;
+    }
+  }
+
   async function handleSendCode() {
     if (!requireAgreement()) return;
     setStatusNote("");
@@ -345,7 +376,11 @@ export function LoginScreen() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ phone: normalizePhone(phone) }),
       });
-      const j = (await res.json()) as { ok?: boolean; message?: string };
+      const j = await parseJsonResponse<{ ok?: boolean; message?: string }>(res);
+      if (!j) {
+        setStatusNote(res.ok ? "服务器响应异常，请稍后重试" : `获取失败（${res.status}）`);
+        return;
+      }
       if (!res.ok) {
         setStatusNote(j.message ?? `获取失败（${res.status}）`);
         return;
@@ -371,7 +406,11 @@ export function LoginScreen() {
         credentials: "include",
         body: JSON.stringify({ phone: normalizePhone(phone), code: code.trim() }),
       });
-      const j = (await res.json()) as { user?: { id: string; phone: string }; message?: string };
+      const j = await parseJsonResponse<{ user?: { id: string; phone: string }; message?: string }>(res);
+      if (!j) {
+        setStatusNote(res.ok ? "服务器响应异常，请稍后重试" : `登录失败（${res.status}）`);
+        return;
+      }
       if (!res.ok) {
         setStatusNote(j.message ?? "登录失败");
         return;
@@ -381,8 +420,7 @@ export function LoginScreen() {
         return;
       }
       persistSession(j.user.id, j.user.phone ?? normalizePhone(phone));
-      router.replace("/store-select");
-      router.refresh();
+      await navigateByOnboarding(router);
     } catch (e) {
       setStatusNote(e instanceof Error ? e.message : "登录异常");
     } finally {
@@ -421,9 +459,136 @@ export function LoginScreen() {
     }
   }
 
+  async function handleWechatInAppLogin() {
+    setStatusNote("");
+    if (!requireAgreement()) return;
+    setLoading(true);
+    try {
+      const res = await fetch("/api/auth/wechat/oauth-url");
+      const j = (await res.json()) as {
+        ok?: boolean;
+        oauthUrl?: string;
+        error?: string;
+      };
+      if (!res.ok || !j.ok || !j.oauthUrl) {
+        setStatusNote(j.error ?? "无法打开微信登录");
+        return;
+      }
+      window.location.href = j.oauthUrl;
+    } catch (e) {
+      setStatusNote(e instanceof Error ? e.message : "微信登录失败");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  function renderAlternateLogin() {
+    /* H5：仅微信内置浏览器显示微信登录；普通手机浏览器仅验证码 */
+    if (isMobileH5) {
+      if (isMiniProgram) {
+        if (!mpConfigured) {
+          return (
+            <p className="login-msg login-msg--note" style={{ marginTop: 8 }}>
+              请配置 WECHAT_MP_APP_ID、WECHAT_MP_APP_SECRET 后使用小程序登录。
+            </p>
+          );
+        }
+        return (
+          <>
+            <div className="login-divider">其他登录方式</div>
+            <div className="login-wechat">
+              <button
+                type="button"
+                title="微信一键登录"
+                aria-label="微信一键登录"
+                onClick={handleMiniProgramLogin}
+                disabled={mpLoading}
+                className="login-wechat__btn"
+              >
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src="/login/wechat.png" alt="" width={28} height={28} />
+              </button>
+            </div>
+          </>
+        );
+      }
+      if (isWechatInApp) {
+        return (
+          <>
+            <div className="login-divider">其他登录方式</div>
+            <div className="login-wechat">
+              <button
+                type="button"
+                title="微信登录"
+                aria-label="微信登录"
+                onClick={handleWechatInAppLogin}
+                disabled={loading}
+                className="login-wechat__btn"
+              >
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src="/login/wechat.png" alt="" width={28} height={28} />
+              </button>
+            </div>
+          </>
+        );
+      }
+      return null;
+    }
+
+    /* PC：保持原逻辑（手机微信扫 PC 码） */
+    if (isMiniProgram) {
+      return (
+        <div className="login-mp-block">
+          <p>微信小程序登录</p>
+          {mpConfigured ? (
+            <button
+              type="button"
+              disabled={mpLoading}
+              onClick={handleMiniProgramLogin}
+              className="login-mp-btn"
+            >
+              {mpLoading ? "处理中…" : "微信一键登录"}
+            </button>
+          ) : (
+            <p className="login-msg login-msg--note" style={{ marginTop: 8 }}>
+              请配置 WECHAT_MP_APP_ID、WECHAT_MP_APP_SECRET 后使用小程序登录。
+            </p>
+          )}
+        </div>
+      );
+    }
+    if (isWechatInApp) {
+      return (
+        <p className="login-msg login-msg--note" style={{ marginTop: 8 }}>
+          微信内请使用手机号登录，或点击右上角「在浏览器中打开」。
+        </p>
+      );
+    }
+    return (
+      <>
+        <div className="login-divider">其他登录方式</div>
+        <div className="login-wechat">
+          <button
+            type="button"
+            title="微信扫码登录"
+            aria-label="微信扫码登录"
+            onClick={handleOpenWechatScan}
+            disabled={loading && !wechatPolling}
+            className="login-wechat__btn"
+          >
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src="/login/wechat.png" alt="" width={28} height={28} />
+          </button>
+        </div>
+      </>
+    );
+  }
+
   return (
-    <main className="login-page login-page--with-nav">
-      <OfficialSiteNav variant="minimal" showMenu={false} />
+    <main
+      className={`login-page login-page--with-nav${isMobileH5 ? " login-page--h5" : ""}`}
+    >
+      {!isMobileH5 ? <OfficialSiteNav variant="minimal" showMenu={false} /> : null}
       <div className="login-page__bg" aria-hidden />
       <div className="login-page__inner">
         <aside className="login-page__hero" aria-hidden>
@@ -439,7 +604,9 @@ export function LoginScreen() {
                 <img src="/login/logo.png" alt="" className="login-card__logo" width={56} height={56} />
                 <div>
                   <h1 className="login-card__title">Voiceila</h1>
-                  <p className="login-card__subtitle">验证手机号即可登录</p>
+                  {!isMobileH5 ? (
+                    <p className="login-card__subtitle">验证手机号即可登录</p>
+                  ) : null}
                 </div>
               </Link>
             </header>
@@ -520,52 +687,7 @@ export function LoginScreen() {
               {loading && !wechatPolling ? "登录中…" : "登录/注册"}
             </button>
 
-            {isMiniProgram ? (
-              <div className="login-mp-block">
-                <p>微信小程序登录</p>
-                {mpConfigured ? (
-                  <>
-                    <button
-                      type="button"
-                      disabled={mpLoading}
-                      onClick={handleMiniProgramLogin}
-                      className="login-mp-btn"
-                    >
-                      {mpLoading ? "处理中…" : "微信一键登录"}
-                    </button>
-                  </>
-                ) : (
-                  <p className="login-msg login-msg--note" style={{ marginTop: 8 }}>
-                    请配置 WECHAT_MP_APP_ID、WECHAT_MP_APP_SECRET 后使用小程序登录。
-                  </p>
-                )}
-              </div>
-            ) : (
-              <>
-                {isWechatInApp ? (
-                  <p className="login-msg login-msg--note" style={{ marginTop: 8 }}>
-                    微信内请使用手机号登录，或点击右上角「在浏览器中打开」。
-                  </p>
-                ) : (
-                  <>
-                    <div className="login-divider">其他登录方式</div>
-                    <div className="login-wechat">
-                      <button
-                        type="button"
-                        title="微信扫码登录"
-                        aria-label="微信扫码登录"
-                        onClick={handleOpenWechatScan}
-                        disabled={loading && !wechatPolling}
-                        className="login-wechat__btn"
-                      >
-                        {/* eslint-disable-next-line @next/next/no-img-element */}
-                        <img src="/login/wechat.png" alt="" width={28} height={28} />
-                      </button>
-                    </div>
-                  </>
-                )}
-              </>
-            )}
+            {renderAlternateLogin()}
 
             {agreementWarn ? (
               <p className="login-msg login-msg--error">{agreementWarn}</p>
@@ -577,9 +699,11 @@ export function LoginScreen() {
         </div>
       </div>
 
-      <footer className="login-footer">
-        ©2026-现在 zhihongxuan.com 版权所有 沪ICP备2026020917号
-      </footer>
+      {!isMobileH5 ? (
+        <footer className="login-footer">
+          ©2026-现在 zhihongxuan.com 版权所有 沪ICP备2026020917号
+        </footer>
+      ) : null}
     </main>
   );
 }

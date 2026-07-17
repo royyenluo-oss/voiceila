@@ -9,9 +9,16 @@ export type AnalyticsSummary = {
   salesCount: number;
   todaySalesSum: number;
   todaySalesQty: number;
+  todayOrderCount: number;
+  yesterdaySalesSum: number;
+  yesterdayOrderCount: number;
+  monthSalesSum: number;
+  prevMonthSalesSum: number;
   invQty: number;
   invCost: number;
   topProducts: { name: string; qty: number; code: string }[];
+  topProductsHot: { name: string; qty: number; code: string; revenue: number }[];
+  salesTrend7d: { label: string; amount: number }[];
   marginRows: {
     itemId: string;
     name: string;
@@ -28,6 +35,7 @@ export type AnalyticsSummary = {
     sold: number;
     turnoverDays: number | null;
   }[];
+  lowStockItems: { name: string; code: string; stock: number; safe: number }[];
   aiText: string;
 };
 
@@ -50,7 +58,38 @@ export async function fetchStoreAnalyticsSummary(
   todayStart.setHours(0, 0, 0, 0);
   const todayIso = todayStart.toISOString();
 
-  const [memberR, salesR, todaySalesR, todayQtyR, invR, topR, salesByCodeR, invByCodeR, lowStockR] =
+  const yesterdayStart = new Date(todayStart);
+  yesterdayStart.setDate(yesterdayStart.getDate() - 1);
+  const yesterdayIso = yesterdayStart.toISOString();
+
+  const monthStart = new Date(todayStart.getFullYear(), todayStart.getMonth(), 1);
+  const monthIso = monthStart.toISOString();
+  const prevMonthStart = new Date(todayStart.getFullYear(), todayStart.getMonth() - 1, 1);
+  const prevMonthIso = prevMonthStart.toISOString();
+
+  const trendStart = new Date(todayStart);
+  trendStart.setDate(trendStart.getDate() - 6);
+  const trendIso = trendStart.toISOString();
+
+  const WEEKDAY = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"] as const;
+
+  const [
+    memberR,
+    salesR,
+    todaySalesR,
+    todayQtyR,
+    todayOrderR,
+    yesterdaySalesR,
+    yesterdayOrderR,
+    monthSalesR,
+    prevMonthSalesR,
+    trendR,
+    invR,
+    topR,
+    salesByCodeR,
+    invByCodeR,
+    lowStockR,
+  ] =
     await Promise.all([
       pool.query<{ new_c: string; total_c: string }>(
         `SELECT
@@ -77,6 +116,48 @@ export async function fetchStoreAnalyticsSummary(
          INNER JOIN sales_orders o ON o.id = soi.order_id
          WHERE o.store_id = $1::uuid AND o.order_kind = 'sale' AND o.created_at >= $2::timestamptz`,
         [storeId, todayIso]
+      ),
+      pool.query<{ c: string }>(
+        `SELECT COUNT(*)::text AS c
+         FROM sales_orders
+         WHERE store_id = $1::uuid AND order_kind = 'sale'
+           AND created_at >= $2::timestamptz`,
+        [storeId, todayIso]
+      ),
+      pool.query<{ s: string }>(
+        `SELECT COALESCE(SUM(total_amount), 0)::text AS s
+         FROM sales_orders
+         WHERE store_id = $1::uuid AND order_kind = 'sale'
+           AND created_at >= $2::timestamptz AND created_at < $3::timestamptz`,
+        [storeId, yesterdayIso, todayIso]
+      ),
+      pool.query<{ c: string }>(
+        `SELECT COUNT(*)::text AS c
+         FROM sales_orders
+         WHERE store_id = $1::uuid AND order_kind = 'sale'
+           AND created_at >= $2::timestamptz AND created_at < $3::timestamptz`,
+        [storeId, yesterdayIso, todayIso]
+      ),
+      pool.query<{ s: string }>(
+        `SELECT COALESCE(SUM(total_amount), 0)::text AS s
+         FROM sales_orders
+         WHERE store_id = $1::uuid AND order_kind = 'sale' AND created_at >= $2::timestamptz`,
+        [storeId, monthIso]
+      ),
+      pool.query<{ s: string }>(
+        `SELECT COALESCE(SUM(total_amount), 0)::text AS s
+         FROM sales_orders
+         WHERE store_id = $1::uuid AND order_kind = 'sale'
+           AND created_at >= $2::timestamptz AND created_at < $3::timestamptz`,
+        [storeId, prevMonthIso, monthIso]
+      ),
+      pool.query<{ d: Date; s: string }>(
+        `SELECT date_trunc('day', created_at)::date AS d, COALESCE(SUM(total_amount), 0)::text AS s
+         FROM sales_orders
+         WHERE store_id = $1::uuid AND order_kind = 'sale' AND created_at >= $2::timestamptz
+         GROUP BY 1
+         ORDER BY 1`,
+        [storeId, trendIso]
       ),
       pool.query<{ qty: string; cost: string }>(
         `SELECT COALESCE(SUM(current_stock), 0)::text AS qty,
@@ -139,6 +220,11 @@ export async function fetchStoreAnalyticsSummary(
   const salesCount = Number(salesR.rows[0]?.c ?? 0);
   const todaySalesSum = Number(todaySalesR.rows[0]?.s ?? 0);
   const todaySalesQty = Number(todayQtyR.rows[0]?.q ?? 0);
+  const todayOrderCount = Number(todayOrderR.rows[0]?.c ?? 0);
+  const yesterdaySalesSum = Number(yesterdaySalesR.rows[0]?.s ?? 0);
+  const yesterdayOrderCount = Number(yesterdayOrderR.rows[0]?.c ?? 0);
+  const monthSalesSum = Number(monthSalesR.rows[0]?.s ?? 0);
+  const prevMonthSalesSum = Number(prevMonthSalesR.rows[0]?.s ?? 0);
   const invQty = Number(invR.rows[0]?.qty ?? 0);
   const invCost = Math.round(Number(invR.rows[0]?.cost ?? 0) * 100) / 100;
 
@@ -147,6 +233,33 @@ export async function fetchStoreAnalyticsSummary(
     qty: Number(r.qty),
     code: r.code,
   }));
+
+  const revenueByCode = new Map(
+    salesByCodeR.rows.map((r) => [r.code, Number(r.revenue)])
+  );
+
+  const topProductsHot = topProducts.slice(0, 4).map((p) => ({
+    ...p,
+    revenue: revenueByCode.get(p.code) ?? 0,
+  }));
+
+  const trendMap = new Map(
+    trendR.rows.map((r) => {
+      const d = r.d instanceof Date ? r.d : new Date(r.d);
+      const key = d.toISOString().slice(0, 10);
+      return [key, Number(r.s ?? 0)] as const;
+    })
+  );
+  const salesTrend7d: { label: string; amount: number }[] = [];
+  for (let i = 0; i < 7; i++) {
+    const d = new Date(trendStart);
+    d.setDate(d.getDate() + i);
+    const key = d.toISOString().slice(0, 10);
+    salesTrend7d.push({
+      label: WEEKDAY[d.getDay()],
+      amount: trendMap.get(key) ?? 0,
+    });
+  }
 
   const invByCode = new Map(
     invByCodeR.rows.map((r) => [
@@ -244,11 +357,19 @@ export async function fetchStoreAnalyticsSummary(
     salesCount,
     todaySalesSum,
     todaySalesQty,
+    todayOrderCount,
+    yesterdaySalesSum,
+    yesterdayOrderCount,
+    monthSalesSum,
+    prevMonthSalesSum,
     invQty,
     invCost,
     topProducts,
+    topProductsHot,
+    salesTrend7d,
     marginRows: margins,
     turnoverRows,
+    lowStockItems,
     aiText,
   };
 }

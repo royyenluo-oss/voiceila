@@ -15,11 +15,16 @@
 ## 环境变量（`.env.local`）
 
 ```env
-DATABASE_URL=postgresql://postgres:***@127.0.0.1:5432/voiceila
+DATABASE_URL=postgresql://voiceila_app:***@127.0.0.1:5432/voiceila
 NODE_ENV=production
+
+# 会话签名（必填，随机 32+ 字符）
+VOICEILA_SESSION_SECRET=your-random-secret-here
 
 # 登录与安全
 NEXT_PUBLIC_ENABLE_MAGIC_LOGIN=0
+VOICEILA_ALLOW_DEV_LOGIN=0
+VOICEILA_SMS_DEBUG=0
 NEXT_PUBLIC_WECHAT_LOGIN_ENABLED=1
 
 # 微信开放平台
@@ -120,6 +125,17 @@ server {
     }
 }
 ```
+
+## 日志清理（cron）
+
+运营审计与外部 API 调用日志保留 30 天，需每日清理（勿在每次写入时删表）：
+
+```bash
+# 建议 crontab: 0 3 * * *
+cd /path/to/voiceila && npm run cleanup:platform-logs
+```
+
+结账/退货/作废/微信收款失败会写入 `platform_audit_logs`（category=merchant），可在管理后台 **运营日志** 查看。
 
 ## 备份
 

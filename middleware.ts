@@ -6,8 +6,9 @@ import {
   isAllowedRequestOrigin,
   pageHostForbiddenResponse,
 } from "@/lib/auth/allowed-host";
-import { getMerchantActivityValid, getAdminActivityValid } from "@/lib/auth/session-activity";
+import { getAdminActivityValid } from "@/lib/auth/session-activity";
 import { getVerifiedAdminPhone } from "@/lib/auth/admin-session";
+import { getSessionUserId } from "@/lib/auth/session-user";
 
 const SENSITIVE_AUTH_API = [
   "/api/auth/send-code",
@@ -15,12 +16,21 @@ const SENSITIVE_AUTH_API = [
   "/api/auth/phone-login",
   "/api/auth/admin-login",
   "/api/auth/bind-phone",
+];
+
+/** 小程序原生 wx.request 不带 Origin/Referer，靠 wx.login code + Host 白名单 */
+const WECHAT_MP_AUTH_API = [
   "/api/auth/wechat/mp-login",
+  "/api/auth/wechat/mp-phone",
+  "/api/auth/wechat/mp-bridge",
+  "/api/mp/location-pick",
 ];
 
 /** 微信扫码链路：Host 白名单即可（state 防 CSRF），勿强制 Origin 以免部分浏览器/微信内置页不带 Referer */
 
 const MERCHANT_BIND_PHONE = "/bind-phone";
+const MERCHANT_ONBOARDING_PREFIX = "/onboarding";
+const MERCHANT_PICK_LOCATION_PATH = "/onboarding/pick-location";
 /** 商户登录后默认业务首页：销售开单 */
 export const MERCHANT_APP_HOME = "/dashboard";
 
@@ -37,10 +47,9 @@ const MERCHANT_PROTECTED_PREFIXES = [
   "/settings",
 ];
 
-const ADMIN_PROTECTED_PREFIX = "/admin";
-const ADMIN_PUBLIC = "/admin/login";
-
-const UUID = /^[0-9a-f-]{36}$/i;
+const STAFF_PROTECTED_PREFIX = "/staff";
+const STAFF_PUBLIC = "/staff/login";
+const LEGACY_ADMIN_PREFIX = "/admin";
 
 function isMerchantProtectedPath(pathname: string): boolean {
   return MERCHANT_PROTECTED_PREFIXES.some(
@@ -48,10 +57,16 @@ function isMerchantProtectedPath(pathname: string): boolean {
   );
 }
 
-function isMerchantLoggedIn(req: NextRequest) {
-  const uid = req.cookies.get("voiceila_user_id")?.value ?? "";
-  if (!UUID.test(uid)) return false;
-  return getMerchantActivityValid(req);
+function isOnboardingPath(pathname: string): boolean {
+  return pathname === MERCHANT_ONBOARDING_PREFIX || pathname.startsWith(`${MERCHANT_ONBOARDING_PREFIX}/`);
+}
+
+function isPickLocationPath(pathname: string): boolean {
+  return pathname === MERCHANT_PICK_LOCATION_PATH;
+}
+
+async function isMerchantLoggedIn(req: NextRequest) {
+  return !!(await getSessionUserId(req));
 }
 
 async function isAdminLoggedIn(req: NextRequest) {
@@ -71,61 +86,78 @@ export async function middleware(request: NextRequest) {
   }
 
   if (pathname.startsWith("/api/")) {
-    if (SENSITIVE_AUTH_API.some((p) => pathname === p || pathname.startsWith(`${p}/`))) {
-      if (!isAllowedRequestOrigin(request)) {
-        return hostForbiddenResponse();
-      }
+    const isSensitiveAuth = SENSITIVE_AUTH_API.some(
+      (p) => pathname === p || pathname.startsWith(`${p}/`)
+    );
+    const isWechatMpAuth = WECHAT_MP_AUTH_API.some(
+      (p) => pathname === p || pathname.startsWith(`${p}/`)
+    );
+    if (isSensitiveAuth && !isWechatMpAuth && !isAllowedRequestOrigin(request)) {
+      return hostForbiddenResponse();
     }
     return NextResponse.next();
   }
 
-  const isAdminArea = pathname.startsWith(ADMIN_PROTECTED_PREFIX);
-  const isAdminLogin = pathname === ADMIN_PUBLIC;
+  if (pathname.startsWith(LEGACY_ADMIN_PREFIX)) {
+    const url = request.nextUrl.clone();
+    url.pathname = `${STAFF_PROTECTED_PREFIX}${pathname.slice(LEGACY_ADMIN_PREFIX.length)}`;
+    return NextResponse.redirect(url);
+  }
+
+  const isStaffArea = pathname.startsWith(STAFF_PROTECTED_PREFIX);
+  const isStaffLogin = pathname === STAFF_PUBLIC;
   const isMerchantLogin = pathname === "/login";
   const isBindPhone = pathname === MERCHANT_BIND_PHONE;
   const isOfficialHome = pathname === "/";
 
-  if (isAdminArea) {
-    if (isAdminLogin) {
+  if (isStaffArea) {
+    if (isStaffLogin) {
       if (await isAdminLoggedIn(request)) {
         const url = request.nextUrl.clone();
-        url.pathname = "/admin/merchants";
+        url.pathname = "/staff/crm";
         return NextResponse.redirect(url);
       }
       return NextResponse.next();
     }
     if (!(await isAdminLoggedIn(request))) {
       const url = request.nextUrl.clone();
-      url.pathname = ADMIN_PUBLIC;
+      url.pathname = STAFF_PUBLIC;
       return NextResponse.redirect(url);
     }
     return NextResponse.next();
   }
 
-  if (isMerchantLoggedIn(request) && isOfficialHome) {
+  if ((await isMerchantLoggedIn(request)) && isOfficialHome) {
     const url = request.nextUrl.clone();
     url.pathname = MERCHANT_APP_HOME;
     return NextResponse.redirect(url);
   }
 
+  const merchantLoggedIn = await isMerchantLoggedIn(request);
   const isMerchantProtected = isMerchantProtectedPath(pathname);
-  if (!isMerchantLoggedIn(request) && (isMerchantProtected || isBindPhone)) {
+
+  // 地图选点页：员工后台/商户设置等共用，不要求商户 Session（结果存 sessionStorage）
+  if (isPickLocationPath(pathname)) {
+    return NextResponse.next();
+  }
+
+  if (!merchantLoggedIn && (isMerchantProtected || isBindPhone || isOnboardingPath(pathname))) {
     const url = request.nextUrl.clone();
     url.pathname = "/login";
     return NextResponse.redirect(url);
   }
-  if (isMerchantLoggedIn(request) && isMerchantLogin) {
+  if (merchantLoggedIn && isMerchantLogin) {
     const url = request.nextUrl.clone();
     url.pathname = "/store-select";
     return NextResponse.redirect(url);
   }
-  if (isMerchantLoggedIn(request) && isBindPhone) {
+  if (merchantLoggedIn && isBindPhone) {
     return NextResponse.next();
   }
 
   if (pathname === "/merchants") {
     const url = request.nextUrl.clone();
-    url.pathname = (await isAdminLoggedIn(request)) ? "/admin/merchants" : "/";
+    url.pathname = (await isAdminLoggedIn(request)) ? "/staff/crm" : "/";
     return NextResponse.redirect(url);
   }
 
@@ -139,5 +171,7 @@ export async function middleware(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)"],
+  matcher: [
+    "/((?!_next/static|_next/image|favicon.ico|MP_verify_.*\\.txt$|.*\\.(?:svg|png|jpg|jpeg|gif|webp|txt|ico)$).*)",
+  ],
 };

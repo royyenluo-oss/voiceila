@@ -8,24 +8,27 @@ import {
 } from "@/lib/auth/wechat-user";
 import {
   ensureDefaultStore,
-  ensureMerchantForUser,
   getMerchantByOwner,
+  isMerchantOnboardingComplete,
   isMerchantProfileComplete,
 } from "@/lib/merchant/ensure";
 
 export async function GET(req: NextRequest) {
-  const userId = getSessionUserId(req);
+  const userId = await getSessionUserId(req);
   if (!userId) return jsonErr("未登录", 401);
   const pool = getPool();
-  const merchant = (await getMerchantByOwner(pool, userId)) ?? (await ensureMerchantForUser(pool, userId));
+  const merchant = await getMerchantByOwner(pool, userId);
+  if (!merchant) {
+    return jsonOk({ merchant: null, profileComplete: false });
+  }
   return jsonOk({
     merchant,
-    profileComplete: isMerchantProfileComplete(merchant),
+    profileComplete: isMerchantOnboardingComplete(merchant),
   });
 }
 
 export async function PUT(req: NextRequest) {
-  const userId = getSessionUserId(req);
+  const userId = await getSessionUserId(req);
   if (!userId) return jsonErr("未登录", 401);
 
   let body: { shop_name?: string; contact_name?: string; contact_phone?: string; address?: string };
@@ -36,7 +39,8 @@ export async function PUT(req: NextRequest) {
   }
 
   const pool = getPool();
-  const cur = (await getMerchantByOwner(pool, userId)) ?? (await ensureMerchantForUser(pool, userId));
+  const cur = await getMerchantByOwner(pool, userId);
+  if (!cur) return jsonErr("请先完成店铺入驻", 400);
 
   const shopName = body.shop_name !== undefined ? String(body.shop_name).trim() : cur.shop_name?.trim() ?? "";
   const contactName =
@@ -50,7 +54,8 @@ export async function PUT(req: NextRequest) {
   }
 
   const r = await pool.query(
-    `UPDATE merchants SET shop_name = $2, contact_name = $3, contact_phone = $4, address = $5, updated_at = now()
+    `UPDATE merchants SET shop_name = $2, contact_name = $3, contact_phone = $4, address = $5,
+       onboarding_completed = true, updated_at = now()
      WHERE owner_user_id = $1::uuid RETURNING *`,
     [userId, shopName, contactName, contactPhone, address]
   );
@@ -95,5 +100,8 @@ export async function PUT(req: NextRequest) {
 
   const refreshed = await pool.query(`SELECT * FROM merchants WHERE owner_user_id = $1::uuid LIMIT 1`, [userId]);
   const merchant = refreshed.rows[0] ?? r.rows[0];
-  return jsonOk({ merchant, profileComplete: isMerchantProfileComplete(merchant as Parameters<typeof isMerchantProfileComplete>[0]) });
+  return jsonOk({
+    merchant,
+    profileComplete: isMerchantOnboardingComplete(merchant as Parameters<typeof isMerchantOnboardingComplete>[0]),
+  });
 }

@@ -4,6 +4,7 @@ import { getSessionUserId } from "@/lib/auth/session-user";
 import { jsonErr, jsonOk } from "@/lib/api/json-error";
 import { getMerchantByOwner } from "@/lib/merchant/ensure";
 import {
+  assignStaffUserRole,
   createOrUpdateStaffRole,
   listStaffMembers,
   parseStaffMemberId,
@@ -24,7 +25,7 @@ async function assertOwner(pool: ReturnType<typeof getPool>, userId: string, mer
 }
 
 export async function PUT(req: NextRequest, ctx: Ctx) {
-  const userId = getSessionUserId(req);
+  const userId = await getSessionUserId(req);
   if (!userId) return jsonErr("未登录", 401);
   const pool = getPool();
   const merchant = await getMerchantByOwner(pool, userId);
@@ -72,7 +73,8 @@ export async function PUT(req: NextRequest, ctx: Ctx) {
       [parsed.id, merchant.id]
     );
     if (!ur.rows[0]) return jsonErr("成员不存在", 404);
-    await createOrUpdateStaffRole(pool, merchant.id, roleName, permissions, ur.rows[0].role_id);
+    const roleId = await createOrUpdateStaffRole(pool, merchant.id, roleName, permissions, ur.rows[0].role_id);
+    await assignStaffUserRole(pool, merchant.id, parsed.id, roleId);
   }
 
   const members = await listStaffMembers(pool, merchant.id, merchant.owner_user_id);
@@ -80,7 +82,7 @@ export async function PUT(req: NextRequest, ctx: Ctx) {
 }
 
 export async function DELETE(req: NextRequest, ctx: Ctx) {
-  const userId = getSessionUserId(req);
+  const userId = await getSessionUserId(req);
   if (!userId) return jsonErr("未登录", 401);
   const pool = getPool();
   const merchant = await getMerchantByOwner(pool, userId);

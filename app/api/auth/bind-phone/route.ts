@@ -8,12 +8,12 @@ import { verifySmsCode } from "@/lib/auth/sms-memory";
 import { linkSessionUserToPhone } from "@/lib/auth/account-link";
 import { getBoundPhoneForUser } from "@/lib/auth/phone-binding";
 import { ensureMerchantContextForLogin, getMerchantByOwner } from "@/lib/merchant/ensure";
-import { sessionCookieOptions } from "@/lib/auth/cookie-options";
-import { MERCHANT_COOKIE_MAX_AGE, touchMerchantActivity } from "@/lib/auth/session-activity";
+import { setMerchantSessionCookie } from "@/lib/auth/merchant-session-cookie";
 import { writeAuditLog } from "@/lib/platform/audit-log";
+import { STAFF_REF_COOKIE, bindStaffReferralLead } from "@/lib/auth/staff-referral";
 
 export async function POST(req: NextRequest) {
-  const userId = getSessionUserId(req);
+  const userId = await getSessionUserId(req);
   if (!userId) {
     return jsonErr("登录已过期，请返回登录页重新微信扫码", 401);
   }
@@ -45,6 +45,15 @@ export async function POST(req: NextRequest) {
     const { canonicalUserId } = await linkSessionUserToPhone(pool, userId, phone);
 
     try {
+      const refCode = req.cookies.get(STAFF_REF_COOKIE)?.value;
+      if (refCode) {
+        await bindStaffReferralLead(pool, phone, refCode);
+      }
+    } catch {
+      /* ignore referral bind errors */
+    }
+
+    try {
       await ensureMerchantContextForLogin(pool, canonicalUserId, phone);
       const m = await getMerchantByOwner(pool, canonicalUserId);
       if (m && !m.contact_phone?.trim()) {
@@ -67,11 +76,7 @@ export async function POST(req: NextRequest) {
     });
 
     const res = NextResponse.json({ ok: true, phone, userId: canonicalUserId });
-    res.cookies.set("voiceila_user_id", canonicalUserId, {
-      ...sessionCookieOptions(req),
-      maxAge: MERCHANT_COOKIE_MAX_AGE,
-    });
-    touchMerchantActivity(res, req);
+    await setMerchantSessionCookie(res, canonicalUserId, req);
     return res;
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e);

@@ -14,6 +14,7 @@ export type WechatOpenConfig = {
 };
 
 export {
+  buildOAuth2AuthorizeUrl,
   buildQrConnectUrl,
   encodeRedirectUriForWxLogin,
   isWechatLocalCallbackHost,
@@ -53,6 +54,19 @@ export function getWechatOpenConfig(request?: RedirectRequest): WechatOpenConfig
   const appSecret = process.env.WECHAT_OPEN_APP_SECRET?.trim();
   if (!appId || !appSecret) return null;
   return { appId, appSecret, redirectUri: resolveWechatRedirectUri(request) };
+}
+
+/** 微信内置浏览器 H5：公众号服务号网页授权（WX_OFFICIAL_*） */
+export function getWechatOfficialConfig(request?: RedirectRequest): WechatOpenConfig | null {
+  const appId = process.env.WX_OFFICIAL_APPID?.trim();
+  const appSecret = process.env.WX_OFFICIAL_SECRET?.trim();
+  if (!appId || !appSecret) return null;
+  return { appId, appSecret, redirectUri: resolveWechatRedirectUri(request) };
+}
+
+/** @deprecated 使用 getWechatOfficialConfig */
+export function getWechatOauthConfig(request?: RedirectRequest): WechatOpenConfig | null {
+  return getWechatOfficialConfig(request);
 }
 
 export function newWechatLoginState(): string {

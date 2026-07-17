@@ -17,7 +17,7 @@ function withPublicUrl<T extends { image_path: string }>(row: T) {
 }
 
 export async function GET(req: NextRequest) {
-  const userId = getSessionUserId(req);
+  const userId = await getSessionUserId(req);
   if (!userId) return NextResponse.json({ ok: false, error: "未登录" }, { status: 401 });
   const storeId = req.nextUrl.searchParams.get("storeId")?.trim();
   const productCode = req.nextUrl.searchParams.get("productCode")?.trim();
@@ -35,7 +35,7 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
-  const userId = getSessionUserId(req);
+  const userId = await getSessionUserId(req);
   if (!userId) return NextResponse.json({ ok: false, error: "未登录" }, { status: 401 });
 
   let form: FormData;
@@ -87,7 +87,7 @@ export async function POST(req: NextRequest) {
 }
 
 export async function DELETE(req: NextRequest) {
-  const userId = getSessionUserId(req);
+  const userId = await getSessionUserId(req);
   if (!userId) return NextResponse.json({ ok: false, error: "未登录" }, { status: 401 });
   const id = req.nextUrl.searchParams.get("id")?.trim();
   const storeId = req.nextUrl.searchParams.get("storeId")?.trim();

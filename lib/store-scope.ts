@@ -4,6 +4,13 @@ import { getCurrentStoreCookie, setCurrentStoreCookie } from "@/lib/store-sessio
 export type OwnedStore = { id: string; name: string };
 
 export const STORE_CHANGED_EVENT = "inventory-store-changed";
+export const STORES_UPDATED_EVENT = "voiceila:stores-updated";
+
+export function notifyStoresUpdated() {
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(new CustomEvent(STORES_UPDATED_EVENT));
+  }
+}
 
 export function notifyStoreChanged(storeId: string) {
   if (typeof window !== "undefined") {

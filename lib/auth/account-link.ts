@@ -1,6 +1,6 @@
 import type { Pool } from "pg";
 import { normalizePhone } from "@/lib/auth/phone-utils";
-import { getWechatOpenidForUser } from "@/lib/auth/wechat-user";
+import { getWechatOpenidForUser, getWechatUnionidForUser } from "@/lib/auth/wechat-user";
 
 /** 手机号对应的主账号 ID（phone_accounts） */
 export async function ensurePhoneAccountUserId(pool: Pool, phone: string): Promise<string> {
@@ -25,7 +25,7 @@ export async function getPhoneAccountUserIdByPhone(pool: Pool, phone: string): P
   return r.rows[0]?.id ?? null;
 }
 
-/** 该手机号是否已绑定其他微信 openid */
+/** 该手机号是否已绑定其他微信 openid（非同一人） */
 export async function findOpenidBoundToPhone(
   pool: Pool,
   phone: string,
@@ -43,6 +43,63 @@ export async function findOpenidBoundToPhone(
   } catch {
     return null;
   }
+}
+
+async function getUnionidByOpenid(pool: Pool, openid: string): Promise<string | null> {
+  try {
+    const r = await pool.query<{ unionid: string | null }>(
+      `SELECT unionid FROM wechat_users WHERE openid = $1 LIMIT 1`,
+      [openid]
+    );
+    return r.rows[0]?.unionid?.trim() || null;
+  } catch {
+    return null;
+  }
+}
+
+/** 开放平台 / 公众号 / 小程序 openid 不同但为同一微信（unionid 一致或已合并到同一 canonical） */
+export async function isSameWechatIdentity(
+  pool: Pool,
+  openidA: string,
+  openidB: string
+): Promise<boolean> {
+  if (!openidA || !openidB) return false;
+  if (openidA === openidB) return true;
+
+  const [unionA, unionB] = await Promise.all([
+    getUnionidByOpenid(pool, openidA),
+    getUnionidByOpenid(pool, openidB),
+  ]);
+  if (unionA && unionB && unionA === unionB) return true;
+
+  const rows = await pool.query<{ user_id: string }>(
+    `SELECT user_id FROM wechat_users WHERE openid = ANY($1::text[])`,
+    [[openidA, openidB]]
+  );
+  const userIds = [...new Set(rows.rows.map((r) => r.user_id))];
+  if (userIds.length === 1) return true;
+  if (userIds.length === 2) {
+    const canonical = await Promise.all(
+      userIds.map((id) => resolveCanonicalUserId(pool, id))
+    );
+    return canonical[0] === canonical[1];
+  }
+  return false;
+}
+
+async function isOpenidOwnedByCanonicalUser(
+  pool: Pool,
+  openid: string,
+  canonicalUserId: string
+): Promise<boolean> {
+  const r = await pool.query<{ user_id: string }>(
+    `SELECT user_id FROM wechat_users WHERE openid = $1 LIMIT 1`,
+    [openid]
+  );
+  const owner = r.rows[0]?.user_id;
+  if (!owner) return false;
+  const canonical = await resolveCanonicalUserId(pool, owner);
+  return canonical === canonicalUserId;
 }
 
 /** 将 from 用户下的商户/门店/微信资料合并到 to（canonical） */
@@ -124,15 +181,22 @@ export async function linkSessionUserToPhone(
 ): Promise<{ canonicalUserId: string; merged: boolean }> {
   const p = normalizePhone(phone);
   const openid = await getWechatOpenidForUser(pool, sessionUserId);
+  const sessionUnionid = await getWechatUnionidForUser(pool, sessionUserId);
+
+  const canonicalUserId = await ensurePhoneAccountUserId(pool, p);
 
   if (openid) {
-    const other = await findOpenidBoundToPhone(pool, p, openid);
-    if (other) {
-      throw new Error("该手机号已绑定其他微信账号，请使用原微信登录或联系管理员");
+    const otherOpenid = await findOpenidBoundToPhone(pool, p, openid);
+    if (otherOpenid) {
+      const ownedByPhoneAccount = await isOpenidOwnedByCanonicalUser(pool, otherOpenid, canonicalUserId);
+      const samePerson =
+        ownedByPhoneAccount || (await isSameWechatIdentity(pool, openid, otherOpenid));
+      if (!samePerson) {
+        throw new Error("该手机号已绑定其他微信账号，请使用原微信登录或联系管理员");
+      }
     }
   }
 
-  const canonicalUserId = await ensurePhoneAccountUserId(pool, p);
   let merged = false;
   if (sessionUserId !== canonicalUserId) {
     await mergeUserIntoCanonical(pool, sessionUserId, canonicalUserId);
@@ -149,13 +213,14 @@ export async function linkSessionUserToPhone(
   }
 
   await pool.query(
-    `INSERT INTO wechat_users (user_id, openid, bound_phone, login_type, last_login_at)
-     VALUES ($1::uuid, $2, $3, 'wechat_scan', now())
+    `INSERT INTO wechat_users (user_id, openid, unionid, bound_phone, login_type, last_login_at)
+     VALUES ($1::uuid, $2, $3, $4, 'wechat_scan', now())
      ON CONFLICT (user_id) DO UPDATE SET
        bound_phone = EXCLUDED.bound_phone,
+       unionid = COALESCE(EXCLUDED.unionid, wechat_users.unionid),
        openid = COALESCE(NULLIF(trim(EXCLUDED.openid), ''), wechat_users.openid),
        last_login_at = now()`,
-    [canonicalUserId, openid, p]
+    [canonicalUserId, openid, sessionUnionid, p]
   );
 
   return { canonicalUserId, merged };

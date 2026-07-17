@@ -67,7 +67,7 @@ export async function executeWechatMicropay(pool: Pool, input: MicropayInput): P
 
   const authCode = input.authCode.trim();
   if (!isWechatAuthCode(authCode)) {
-    throw new Error("付款码格式无效，请扫描顾客微信/支付宝付款码（18位数字）");
+    throw new Error("付款码格式无效，请扫描顾客微信付款码（18位数字）");
   }
 
   const amountFen = yuanToFen(input.amountYuan);

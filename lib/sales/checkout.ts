@@ -5,6 +5,8 @@ import { getStorePaymentConfig, isStoreWechatMicropayActive } from "@/lib/store-
 import {
   assertWechatPaymentForCheckout,
 } from "@/lib/wechat-pay/micropay-service";
+import { isAlipayBarActive } from "@/lib/alipay/config";
+import { assertAlipayPaymentForCheckout } from "@/lib/alipay/alipay-payment-shared";
 
 export type CheckoutLine = {
   inventory_item_id: string;
@@ -41,6 +43,7 @@ export type CheckoutInput = {
   paidCard: number;
   lines: CheckoutLine[];
   wechatPaymentId?: string | null;
+  alipayPaymentId?: string | null;
 };
 
 export type CheckoutResult = { orderId: string; orderNo: string };
@@ -86,6 +89,7 @@ export async function executeSaleCheckout(input: CheckoutInput): Promise<Checkou
 
   const storePayCfg = await getStorePaymentConfig(pool, input.storeId);
   const micropayActive = storePayCfg ? isStoreWechatMicropayActive(storePayCfg) : false;
+  const alipayBarActive = await isAlipayBarActive(pool);
   if (input.paidWechat > 0 && micropayActive) {
     if (!input.wechatPaymentId?.trim()) {
       throw new Error("请先点击「微信收款」扫描顾客付款码");
@@ -94,6 +98,17 @@ export async function executeSaleCheckout(input: CheckoutInput): Promise<Checkou
       paymentId: input.wechatPaymentId.trim(),
       storeId: input.storeId,
       expectedAmountYuan: input.paidWechat,
+    });
+  }
+
+  if (input.paidAlipay > 0 && alipayBarActive) {
+    if (!input.alipayPaymentId?.trim()) {
+      throw new Error("请先点击「支付宝收款」扫描顾客付款码");
+    }
+    await assertAlipayPaymentForCheckout(pool, {
+      paymentId: input.alipayPaymentId.trim(),
+      storeId: input.storeId,
+      expectedAmountYuan: input.paidAlipay,
     });
   }
 
@@ -268,6 +283,16 @@ export async function executeSaleCheckout(input: CheckoutInput): Promise<Checkou
         [input.wechatPaymentId.trim(), orderId, input.orderNo]
       );
       if (!bind.rows[0]) throw new Error("微信收款记录绑定失败");
+    }
+
+    if (input.alipayPaymentId?.trim()) {
+      const bind = await client.query(
+        `UPDATE payment_transactions SET sales_order_id = $2::uuid, sales_order_no = $3, updated_at = now()
+         WHERE id = $1::uuid AND sales_order_id IS NULL
+         RETURNING id`,
+        [input.alipayPaymentId.trim(), orderId, input.orderNo]
+      );
+      if (!bind.rows[0]) throw new Error("支付宝收款记录绑定失败");
     }
 
     await client.query("COMMIT");

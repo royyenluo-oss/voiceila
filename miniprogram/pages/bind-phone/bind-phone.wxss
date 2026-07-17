@@ -1,0 +1,42 @@
+.page {
+  min-height: 100vh;
+  padding: 48rpx 40rpx;
+  box-sizing: border-box;
+}
+
+.center {
+  padding-top: 200rpx;
+  text-align: center;
+}
+
+.card {
+  margin-top: 80rpx;
+  background: #fff;
+  border-radius: 24rpx;
+  padding: 48rpx 32rpx;
+  box-shadow: 0 8rpx 40rpx rgba(99, 102, 241, 0.08);
+}
+
+.title {
+  display: block;
+  font-size: 40rpx;
+  font-weight: 700;
+  color: #1e1b4b;
+}
+
+.desc {
+  display: block;
+  margin: 16rpx 0 48rpx;
+  line-height: 1.6;
+}
+
+.phone-btn {
+  margin-top: 16rpx;
+}
+
+.error {
+  display: block;
+  margin-top: 24rpx;
+  color: #dc2626;
+  font-size: 26rpx;
+}

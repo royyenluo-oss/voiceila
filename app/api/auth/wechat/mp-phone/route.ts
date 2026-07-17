@@ -11,7 +11,7 @@ import { ensureMerchantForUser, getMerchantByOwner } from "@/lib/merchant/ensure
  * @see https://developers.weixin.qq.com/miniprogram/dev/framework/open-ability/getPhoneNumber.html
  */
 export async function POST(req: NextRequest) {
-  const userId = getSessionUserId(req);
+  const userId = await getSessionUserId(req);
   if (!userId) return jsonErr("未登录", 401);
 
   const cfg = getWechatMpConfig();

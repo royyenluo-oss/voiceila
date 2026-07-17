@@ -1,0 +1,14 @@
+<view class="page">
+  <text class="tip">{{statusText}}</text>
+  <view class="actions">
+    <button
+      class="btn-primary"
+      bindtouchstart="onStartRecord"
+      bindtouchend="onStopRecord"
+      bindtouchcancel="onStopRecord"
+    >
+      {{recording ? '松开结束' : '按住说话'}}
+    </button>
+    <button class="link" bindtap="onBack">返回</button>
+  </view>
+</view>

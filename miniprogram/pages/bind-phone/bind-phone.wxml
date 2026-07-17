@@ -1,0 +1,22 @@
+<view class="page">
+  <view wx:if="{{checking}}" class="center">
+    <text class="muted">正在检查账号…</text>
+  </view>
+
+  <view wx:else class="card">
+    <text class="title">绑定手机号</text>
+    <text class="desc muted">首次使用需授权微信手机号，用于账号安全与门店管理</text>
+
+    <button
+      class="btn-primary phone-btn"
+      open-type="getPhoneNumber"
+      bindgetphonenumber="onGetPhoneNumber"
+      loading="{{loading}}"
+      disabled="{{loading}}"
+    >
+      微信手机号一键绑定
+    </button>
+
+    <text wx:if="{{error}}" class="error">{{error}}</text>
+  </view>
+</view>

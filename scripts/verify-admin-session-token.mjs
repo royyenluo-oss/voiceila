@@ -6,11 +6,7 @@ const VERSION = "v1";
 const enc = new TextEncoder();
 
 function sessionSecret() {
-  return (
-    process.env.VOICEILA_SESSION_SECRET?.trim() ||
-    process.env.DATABASE_URL?.trim() ||
-    "voiceila-dev-insecure-change-me"
-  );
+  return process.env.VOICEILA_SESSION_SECRET?.trim() || "voiceila-dev-insecure-change-me";
 }
 
 function base64UrlEncode(bytes) {

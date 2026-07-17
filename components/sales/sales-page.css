@@ -735,6 +735,11 @@
     padding-bottom: calc(var(--merchant-bottom-nav-h) + 4.25rem);
   }
 
+  .sales-page.merchant-page--h5-focus {
+    padding-bottom: 0;
+    background: #fff;
+  }
+
   .sales-page__mobile-checkout {
     position: fixed;
     left: 0;

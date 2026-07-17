@@ -30,10 +30,7 @@ export async function writeAuditLog(
         JSON.stringify(entry.metadata ?? {}),
       ]
     );
-    await pool.query(
-      `DELETE FROM platform_audit_logs WHERE created_at < now() - interval '30 days'`
-    );
-  } catch {
-    /* table may not exist before migration */
+  } catch (e) {
+    console.error("[audit-log] write failed:", e instanceof Error ? e.message : e);
   }
 }

@@ -21,19 +21,56 @@ export async function createOrUpdateStaffRole(
   permissions: string[],
   existingRoleId?: string | null
 ): Promise<string> {
-  if (existingRoleId) {
+  const trimmedName = roleName.trim();
+
+  async function updateRolePermissions(roleId: string): Promise<string> {
     await pool.query(
-      `UPDATE merchant_roles SET name = $3, permissions = $4::text[], updated_at = now()
-       WHERE id = $1::uuid AND merchant_id = $2::uuid AND role_key IS NULL`,
-      [existingRoleId, merchantId, roleName, permissions]
+      `UPDATE merchant_roles SET permissions = $3::text[], updated_at = now()
+       WHERE id = $1::uuid AND merchant_id = $2::uuid`,
+      [roleId, merchantId, permissions]
     );
-    return existingRoleId;
+    return roleId;
   }
+
+  async function findRoleByName(name: string) {
+    const r = await pool.query<{ id: string; role_key: string | null }>(
+      `SELECT id, role_key FROM merchant_roles WHERE merchant_id = $1::uuid AND name = $2 LIMIT 1`,
+      [merchantId, name]
+    );
+    return r.rows[0] ?? null;
+  }
+
+  if (existingRoleId) {
+    const existing = await pool.query<{ role_key: string | null; name: string }>(
+      `SELECT role_key, name FROM merchant_roles WHERE id = $1::uuid AND merchant_id = $2::uuid`,
+      [existingRoleId, merchantId]
+    );
+    const row = existing.rows[0];
+    if (!row) throw new Error("角色不存在");
+
+    if (trimmedName !== row.name) {
+      const byName = await findRoleByName(trimmedName);
+      if (byName) return updateRolePermissions(byName.id);
+      if (row.role_key) throw new Error(`${row.name} 为系统固定角色，不可改名`);
+      await pool.query(
+        `UPDATE merchant_roles SET name = $3, permissions = $4::text[], updated_at = now()
+         WHERE id = $1::uuid AND merchant_id = $2::uuid`,
+        [existingRoleId, merchantId, trimmedName, permissions]
+      );
+      return existingRoleId;
+    }
+
+    return updateRolePermissions(existingRoleId);
+  }
+
+  const byName = await findRoleByName(trimmedName);
+  if (byName) return updateRolePermissions(byName.id);
+
   const r = await pool.query<{ id: string }>(
     `INSERT INTO merchant_roles (merchant_id, name, permissions, is_system)
      VALUES ($1::uuid, $2, $3::text[], false)
      RETURNING id`,
-    [merchantId, roleName, permissions]
+    [merchantId, trimmedName, permissions]
   );
   const id = r.rows[0]?.id;
   if (!id) throw new Error("无法创建角色");

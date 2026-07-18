@@ -3,6 +3,7 @@ import { getPool } from "@/lib/db/pool";
 import { getSessionUserId } from "@/lib/auth/session-user";
 import { assertImageUpload, UploadPolicyError } from "@/lib/uploads/policy";
 import { Deadline } from "@/lib/platform/deadline";
+import { enforcePaidServiceGate } from "@/lib/ai/cost-gate";
 import { resolveEffectiveEngines } from "@/lib/ai/resolve-config";
 import { invokeOcrWithFailover, invokeLlmWithFailover } from "@/lib/ai/engine-failover";
 import { logOcrApiUsage } from "@/lib/ai/ocr-usage";
@@ -51,6 +52,9 @@ export async function POST(req: NextRequest) {
   }
   const storeId = String(form.get("storeId") ?? "").trim() || null;
   const source = String(form.get("source") ?? "inbound").trim() as "inbound" | "sales" | "inventory";
+
+  const gate = await enforcePaidServiceGate({ req, userId, service: "ocr-tag" });
+  if (gate) return gate;
 
   try {
     const pool = getPool();

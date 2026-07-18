@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getPool } from "@/lib/db/pool";
 import { getSessionUserId } from "@/lib/auth/session-user";
 import { Deadline } from "@/lib/platform/deadline";
+import { enforcePaidServiceGate } from "@/lib/ai/cost-gate";
 import { invokeLlmWithFailover } from "@/lib/ai/engine-failover";
 import {
   MIGRATE_INVENTORY_TABLE_SYSTEM,
@@ -32,6 +33,8 @@ export async function POST(req: NextRequest) {
   if (!["inventory", "order", "member"].includes(dataKind)) {
     return NextResponse.json({ ok: false, error: "dataKind 无效" }, { status: 400 });
   }
+  const gate = await enforcePaidServiceGate({ req, userId, service: "migrate-parse" });
+  if (gate) return gate;
   const system =
     dataKind === "inventory"
       ? MIGRATE_INVENTORY_TABLE_SYSTEM

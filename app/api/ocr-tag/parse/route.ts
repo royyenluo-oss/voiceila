@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getPool } from "@/lib/db/pool";
 import { getSessionUserId } from "@/lib/auth/session-user";
 import { Deadline } from "@/lib/platform/deadline";
+import { enforcePaidServiceGate } from "@/lib/ai/cost-gate";
 import { resolveEffectiveEngines } from "@/lib/ai/resolve-config";
 import { invokeLlmWithFailover } from "@/lib/ai/engine-failover";
 import { mergeOcrTagResult } from "@/lib/ocr-tag/merge-tag-json";
@@ -31,6 +32,9 @@ export async function POST(req: NextRequest) {
   if (!ocrText) {
     return NextResponse.json({ ok: false, error: "text 不能为空" }, { status: 400 });
   }
+
+  const gate = await enforcePaidServiceGate({ req, userId, service: "ocr-parse" });
+  if (gate) return gate;
 
   const lines = ocrText
     .split(/\r?\n/)

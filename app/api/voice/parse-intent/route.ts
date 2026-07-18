@@ -4,6 +4,7 @@ import { getSessionUserId } from "@/lib/auth/session-user";
 import { jsonErr, jsonOk } from "@/lib/api/json-error";
 import { invokeLlmWithFailover } from "@/lib/ai/engine-failover";
 import { Deadline } from "@/lib/platform/deadline";
+import { enforcePaidServiceGate } from "@/lib/ai/cost-gate";
 import { getMerchantByOwner } from "@/lib/merchant/ensure";
 import { parseVoiceIntent } from "@/lib/voice/parse-voice-intent";
 import { parseVoiceIntentFromLlmText } from "@/lib/voice/parse-voice-intent-from-llm";
@@ -25,6 +26,9 @@ export async function POST(req: NextRequest) {
 
   const text = String(body.text ?? "").trim();
   if (!text) return jsonErr("缺少 text");
+
+  const voiceGate = await enforcePaidServiceGate({ req, userId, service: "voice-intent" });
+  if (voiceGate) return voiceGate;
 
   const rulesIntent = parseVoiceIntent(text);
 

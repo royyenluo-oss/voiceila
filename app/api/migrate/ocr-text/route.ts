@@ -3,6 +3,7 @@ import { getPool } from "@/lib/db/pool";
 import { getSessionUserId } from "@/lib/auth/session-user";
 import { assertImageUpload, assertBatchLimits, UploadPolicyError } from "@/lib/uploads/policy";
 import { Deadline } from "@/lib/platform/deadline";
+import { enforcePaidServiceGate } from "@/lib/ai/cost-gate";
 import { invokeOcrWithFailover } from "@/lib/ai/engine-failover";
 import { logOcrApiUsage } from "@/lib/ai/ocr-usage";
 import { getMerchantByOwner } from "@/lib/merchant/ensure";
@@ -35,6 +36,9 @@ export async function POST(req: NextRequest) {
     }
     throw e;
   }
+  const gate = await enforcePaidServiceGate({ req, userId, service: "migrate-ocr" });
+  if (gate) return gate;
+
   try {
     const pool = getPool();
     const merchant = userId ? await getMerchantByOwner(pool, userId) : null;

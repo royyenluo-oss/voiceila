@@ -5,6 +5,7 @@ import { assertUserOwnsStore } from "@/lib/auth/store-access";
 import { jsonErr, jsonOk } from "@/lib/api/json-error";
 import { invokeLlmWithFailover } from "@/lib/ai/engine-failover";
 import { Deadline } from "@/lib/platform/deadline";
+import { enforcePaidServiceGate } from "@/lib/ai/cost-gate";
 import { getMerchantByOwner } from "@/lib/merchant/ensure";
 import { buildDataReplyFromMessage, fetchAssistantDataSnapshot } from "@/lib/merchant/assistant-data";
 
@@ -34,6 +35,9 @@ export async function POST(req: NextRequest) {
   } catch {
     return jsonErr("无权访问该门店", 403);
   }
+
+  const chatGate = await enforcePaidServiceGate({ req, userId, service: "assistant-chat" });
+  if (chatGate) return chatGate;
 
   const merchant = await getMerchantByOwner(pool, userId);
   const snapshot = await fetchAssistantDataSnapshot(pool, userId, storeId);

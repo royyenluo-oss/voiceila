@@ -3,6 +3,7 @@ import { getPool } from "@/lib/db/pool";
 import { getSessionUserId } from "@/lib/auth/session-user";
 import { jsonErr, jsonOk } from "@/lib/api/json-error";
 import { invokeLlmWithFailover } from "@/lib/ai/engine-failover";
+import { Deadline } from "@/lib/platform/deadline";
 import { getMerchantByOwner } from "@/lib/merchant/ensure";
 import { parseVoiceIntent } from "@/lib/voice/parse-voice-intent";
 import { parseVoiceIntentFromLlmText } from "@/lib/voice/parse-voice-intent-from-llm";
@@ -37,7 +38,7 @@ export async function POST(req: NextRequest) {
         system: VOICE_INTENT_SYSTEM_PROMPT,
         user: buildVoiceIntentUserPrompt(text),
       }),
-      15_000
+      Deadline.after(12_000)
     );
 
     const llmIntent = parseVoiceIntentFromLlmText(llmOut.result, text);

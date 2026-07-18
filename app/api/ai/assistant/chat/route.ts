@@ -4,6 +4,7 @@ import { getSessionUserId } from "@/lib/auth/session-user";
 import { assertUserOwnsStore } from "@/lib/auth/store-access";
 import { jsonErr, jsonOk } from "@/lib/api/json-error";
 import { invokeLlmWithFailover } from "@/lib/ai/engine-failover";
+import { Deadline } from "@/lib/platform/deadline";
 import { getMerchantByOwner } from "@/lib/merchant/ensure";
 import { buildDataReplyFromMessage, fetchAssistantDataSnapshot } from "@/lib/merchant/assistant-data";
 
@@ -59,7 +60,7 @@ export async function POST(req: NextRequest) {
     (historyText ? `对话历史：\n${historyText}\n\n` : "") + `用户问题：${message}`;
 
   try {
-    const llmOut = await invokeLlmWithFailover(pool, merchant?.id ?? null, () => ({ system, user }), 60_000);
+    const llmOut = await invokeLlmWithFailover(pool, merchant?.id ?? null, () => ({ system, user }), Deadline.after(45_000));
     return jsonOk({ reply: llmOut.result.trim(), source: "llm" });
   } catch (e) {
     return jsonErr(e instanceof Error ? e.message : "AI 对话失败", 502);

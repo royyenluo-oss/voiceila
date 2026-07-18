@@ -3,6 +3,7 @@ import type { AiGlobalConfigRow, AiProviderRow } from "./types";
 import { getGlobalConfig, listProviders } from "./resolve-config";
 import { invokeOcr, invokeLlm } from "./unified-client";
 import type { PaddleOcrResult } from "@/lib/paddle-local-ocr";
+import { Deadline } from "@/lib/platform/deadline";
 
 export type FailoverInvokeResult<T> = {
   result: T;
@@ -66,6 +67,19 @@ export async function buildProviderChain(
   return ordered;
 }
 
+/** 脱敏 provider 错误消息：不暴露 raw response、URL、凭据 */
+function redactProviderError(e: unknown): string {
+  if (e instanceof Error) {
+    if (/DEADLINE_EXPIRED/i.test(e.message)) return "请求超时";
+    return e.message
+      .replace(/https?:\/\/[^\s"']+/g, "[URL]")
+      .replace(/[sS]k-[a-zA-Z0-9]{10,}/g, "[API_KEY]")
+      .replace(/Bearer\s+[^\s"']+/g, "Bearer [REDACTED]")
+      .slice(0, 150);
+  }
+  return "未知错误";
+}
+
 function formatFailoverError(
   type: "ocr" | "llm",
   errors: { provider: AiProviderRow; message: string }[],
@@ -80,7 +94,7 @@ export async function invokeOcrWithFailover(
   pool: Pool,
   merchantId: string | null,
   file: File,
-  timeoutMs: number,
+  deadline: Deadline,
 ): Promise<FailoverInvokeResult<PaddleOcrResult>> {
   const global = await getGlobalConfig(pool);
   if (!global) throw new Error("AI 全局配置未初始化");
@@ -97,8 +111,10 @@ export async function invokeOcrWithFailover(
 
   const errors: { provider: AiProviderRow; message: string }[] = [];
   for (const provider of chain) {
+    deadline.throwIfExpired();
+    const attemptMs = deadline.attemptMs(180_000);
     try {
-      const result = await invokeOcr(provider, file, timeoutMs);
+      const result = await invokeOcr(provider, file, attemptMs);
       return {
         result,
         provider,
@@ -108,7 +124,7 @@ export async function invokeOcrWithFailover(
     } catch (e) {
       errors.push({
         provider,
-        message: e instanceof Error ? e.message : "OCR 失败",
+        message: redactProviderError(e),
       });
     }
   }
@@ -120,7 +136,7 @@ export async function invokeLlmWithFailover(
   pool: Pool,
   merchantId: string | null,
   buildParams: (provider: AiProviderRow) => { system: string; user: string },
-  timeoutMs = 90_000,
+  deadline: Deadline,
 ): Promise<FailoverInvokeResult<string>> {
   const global = await getGlobalConfig(pool);
   if (!global) throw new Error("AI 全局配置未初始化");
@@ -137,9 +153,11 @@ export async function invokeLlmWithFailover(
 
   const errors: { provider: AiProviderRow; message: string }[] = [];
   for (const provider of chain) {
+    deadline.throwIfExpired();
+    const attemptMs = deadline.attemptMs(90_000);
     try {
       const params = buildParams(provider);
-      const result = await invokeLlm(provider, { ...params, timeoutMs });
+      const result = await invokeLlm(provider, { ...params, timeoutMs: attemptMs });
       return {
         result,
         provider,
@@ -149,7 +167,7 @@ export async function invokeLlmWithFailover(
     } catch (e) {
       errors.push({
         provider,
-        message: e instanceof Error ? e.message : "LLM 失败",
+        message: redactProviderError(e),
       });
     }
   }

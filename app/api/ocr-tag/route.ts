@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getPool } from "@/lib/db/pool";
 import { getSessionUserId } from "@/lib/auth/session-user";
 import { assertImageUpload, UploadPolicyError } from "@/lib/uploads/policy";
+import { Deadline } from "@/lib/platform/deadline";
 import { resolveEffectiveEngines } from "@/lib/ai/resolve-config";
 import { invokeOcrWithFailover, invokeLlmWithFailover } from "@/lib/ai/engine-failover";
 import { logOcrApiUsage } from "@/lib/ai/ocr-usage";
@@ -55,11 +56,12 @@ export async function POST(req: NextRequest) {
     const pool = getPool();
     const merchant = userId ? await getMerchantByOwner(pool, userId) : null;
     const engines = await resolveEffectiveEngines(pool, merchant?.id ?? null);
+    const pipelineDeadline = Deadline.after(150_000);
 
     let paddle;
     let ocrProvider = engines.ocr;
     try {
-      const ocrOut = await invokeOcrWithFailover(pool, merchant?.id ?? null, upload, 180_000);
+      const ocrOut = await invokeOcrWithFailover(pool, merchant?.id ?? null, upload, pipelineDeadline);
       paddle = ocrOut.result;
       ocrProvider = ocrOut.provider;
       void logOcrApiUsage(pool, {
@@ -113,7 +115,7 @@ export async function POST(req: NextRequest) {
             system: PURCHASE_LIST_SYSTEM_PROMPT,
             user: buildPurchaseListUserPrompt(ocrText),
           }),
-          90_000,
+          pipelineDeadline,
         );
         modelRaw = llmOut.result;
         llmProvider = llmOut.provider;
@@ -182,7 +184,7 @@ export async function POST(req: NextRequest) {
             user: buildInboundUserPrompt(ocrText, prompts.userPromptTemplate),
           };
         },
-        90_000,
+        pipelineDeadline,
       );
       modelRaw = llmOut.result;
       llmProvider = llmOut.provider;

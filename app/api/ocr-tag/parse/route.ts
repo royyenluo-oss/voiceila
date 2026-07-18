@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getPool } from "@/lib/db/pool";
 import { getSessionUserId } from "@/lib/auth/session-user";
+import { Deadline } from "@/lib/platform/deadline";
 import { resolveEffectiveEngines } from "@/lib/ai/resolve-config";
 import { invokeLlmWithFailover } from "@/lib/ai/engine-failover";
 import { mergeOcrTagResult } from "@/lib/ocr-tag/merge-tag-json";
@@ -54,7 +55,7 @@ export async function POST(req: NextRequest) {
           user: buildInboundUserPrompt(ocrText, prompts.userPromptTemplate),
         };
       },
-      90_000,
+      Deadline.after(100_000),
     );
     const modelRaw = llmOut.result;
     const llmProvider = llmOut.provider;

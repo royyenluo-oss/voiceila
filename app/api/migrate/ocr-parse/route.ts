@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getPool } from "@/lib/db/pool";
 import { getSessionUserId } from "@/lib/auth/session-user";
+import { Deadline } from "@/lib/platform/deadline";
 import { invokeLlmWithFailover } from "@/lib/ai/engine-failover";
 import {
   MIGRATE_INVENTORY_TABLE_SYSTEM,
@@ -48,7 +49,7 @@ export async function POST(req: NextRequest) {
         system,
         user: `以下为单据/表格 OCR 文本，请解析为 JSON：\n\n${text.slice(0, 48_000)}`,
       }),
-      90_000,
+      Deadline.after(100_000),
     );
     const raw = llmOut.result;
     const parsed = parseMigrateLlmJson(dataKind, raw);

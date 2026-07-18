@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getPool } from "@/lib/db/pool";
 import { getSessionUserId } from "@/lib/auth/session-user";
 import { assertImageUpload, assertBatchLimits, UploadPolicyError } from "@/lib/uploads/policy";
+import { Deadline } from "@/lib/platform/deadline";
 import { invokeOcrWithFailover } from "@/lib/ai/engine-failover";
 import { logOcrApiUsage } from "@/lib/ai/ocr-usage";
 import { getMerchantByOwner } from "@/lib/merchant/ensure";
@@ -41,7 +42,7 @@ export async function POST(req: NextRequest) {
     const parts: string[] = [];
     for (const f of files) {
       try {
-        const ocrOut = await invokeOcrWithFailover(pool, merchantId, f, 55_000);
+        const ocrOut = await invokeOcrWithFailover(pool, merchantId, f, Deadline.after(100_000));
         parts.push(`--- ${f.name} ---\n${ocrOut.result.text}`);
         void logOcrApiUsage(pool, {
           provider: ocrOut.provider,

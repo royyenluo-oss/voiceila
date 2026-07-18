@@ -39,3 +39,14 @@ export function collectProductionSecurityIssues(): string[] {
 
   return issues;
 }
+
+/**
+ * 生产环境安全配置断言：任何配置问题都必须导致启动失败（fail-closed）。
+ * 在 instrumentation.ts 的 Node 运行时调用，异常会中止 Next.js 启动。
+ */
+export function assertProductionSecurityConfiguration(): void {
+  const issues = collectProductionSecurityIssues();
+  if (issues.length > 0) {
+    throw new Error(`Production security configuration invalid: ${issues.join("; ")}`);
+  }
+}

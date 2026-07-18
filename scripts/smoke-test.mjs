@@ -96,9 +96,32 @@ async function testWebLogin() {
   }
 }
 
+function verifyProductionConfig() {
+  if (process.env.NODE_ENV !== "production") return;
+  const issues = [];
+  if (!process.env.VOICEILA_SESSION_SECRET?.trim()) {
+    issues.push("VOICEILA_SESSION_SECRET");
+  }
+  if (process.env.NEXT_PUBLIC_ENABLE_MAGIC_LOGIN === "1") {
+    issues.push("NEXT_PUBLIC_ENABLE_MAGIC_LOGIN=1");
+  }
+  if (process.env.VOICEILA_ALLOW_DEV_LOGIN === "1") {
+    issues.push("VOICEILA_ALLOW_DEV_LOGIN=1");
+  }
+  if (process.env.VOICEILA_SMS_DEBUG === "1") {
+    issues.push("VOICEILA_SMS_DEBUG=1");
+  }
+  if (issues.length > 0) {
+    console.error(`[smoke] 生产安全配置未通过（${issues.length} 项）: ${issues.join("；")}`);
+    process.exit(1);
+  }
+  log(true, "生产安全配置检查通过");
+}
+
 async function main() {
   console.log("[smoke] 开始冒烟测试…");
   console.log(`[smoke] OCR: ${OCR_URL}  WEB: ${WEB_URL}`);
+  verifyProductionConfig();
 
   await waitFor(`${OCR_URL.replace(/\/$/, "")}/health`, "Paddle OCR");
   await waitFor(`${WEB_URL}/login`, "进销存 Web");

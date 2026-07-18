@@ -95,6 +95,16 @@ export async function middleware(request: NextRequest) {
     if (isSensitiveAuth && !isWechatMpAuth && !isAllowedRequestOrigin(request)) {
       return hostForbiddenResponse();
     }
+    // P1.11: 对 cookie 认证的写操作强制 Origin 校验（防 CSRF）
+    const isWriteMethod = ["POST", "PUT", "DELETE", "PATCH"].includes(request.method);
+    const isCallbackApi =
+      pathname.startsWith("/api/auth/wechat/callback") ||
+      pathname.startsWith("/api/payment/") ||
+      pathname.startsWith("/api/public/") ||
+      pathname.startsWith("/api/alipay/");
+    if (isWriteMethod && !isWechatMpAuth && !isCallbackApi && !isAllowedRequestOrigin(request)) {
+      return hostForbiddenResponse();
+    }
     return NextResponse.next();
   }
 

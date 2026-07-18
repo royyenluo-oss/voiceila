@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getPool } from "@/lib/db/pool";
 import { getSessionUserId } from "@/lib/auth/session-user";
+import { assertImageUpload, UploadPolicyError } from "@/lib/uploads/policy";
 import { resolveEffectiveEngines } from "@/lib/ai/resolve-config";
 import { invokeOcrWithFailover, invokeLlmWithFailover } from "@/lib/ai/engine-failover";
 import { logOcrApiUsage } from "@/lib/ai/ocr-usage";
@@ -39,6 +40,14 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ ok: false, error: "缺少图片字段 file" }, { status: 400 });
   }
   const upload = file as File;
+  try {
+    await assertImageUpload(upload, { maxSizeBytes: 10 * 1024 * 1024 });
+  } catch (e) {
+    if (e instanceof UploadPolicyError) {
+      return NextResponse.json({ ok: false, error: e.code }, { status: e.status });
+    }
+    throw e;
+  }
   const storeId = String(form.get("storeId") ?? "").trim() || null;
   const source = String(form.get("source") ?? "inbound").trim() as "inbound" | "sales" | "inventory";
 

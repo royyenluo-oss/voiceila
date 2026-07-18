@@ -4,6 +4,7 @@ import { jsonErr, jsonOk } from "@/lib/api/json-error";
 import { getStaffById, getStaffByPhone, updateStaffProfile } from "@/lib/platform/staff-registry";
 import { requireAdminApi, withAdminActivity } from "@/lib/platform/admin-api-auth";
 import { saveStaffPhotoFile, resolveStaffPhotoUrl } from "@/lib/staff/photo-storage";
+import { assertImageUpload, UploadPolicyError } from "@/lib/uploads/policy";
 
 type Ctx = { params: Promise<{ id: string }> };
 
@@ -30,6 +31,13 @@ export async function POST(req: NextRequest, ctx: Ctx) {
 
   const file = form.get("file");
   if (!file || !(file instanceof Blob)) return jsonErr("请选择图片文件");
+
+  try {
+    await assertImageUpload(file as Blob, { maxSizeBytes: 5 * 1024 * 1024 });
+  } catch (e) {
+    if (e instanceof UploadPolicyError) return jsonErr(e.code, e.status);
+    throw e;
+  }
 
   try {
     const saved = await saveStaffPhotoFile(id, file);

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getPool } from "@/lib/db/pool";
 import { getSessionUserId } from "@/lib/auth/session-user";
+import { assertImageUpload, assertBatchLimits, UploadPolicyError } from "@/lib/uploads/policy";
 import { invokeOcrWithFailover } from "@/lib/ai/engine-failover";
 import { logOcrApiUsage } from "@/lib/ai/ocr-usage";
 import { getMerchantByOwner } from "@/lib/merchant/ensure";
@@ -21,6 +22,17 @@ export async function POST(req: NextRequest) {
   const files = form.getAll("files").filter((x): x is File => x instanceof File);
   if (!files.length) {
     return NextResponse.json({ ok: false, error: "请上传至少一张图片（字段名 files）" }, { status: 400 });
+  }
+  try {
+    assertBatchLimits(files, { maxFiles: 4, maxTotalBytes: 20 * 1024 * 1024 });
+    for (const f of files) {
+      await assertImageUpload(f, { maxSizeBytes: 10 * 1024 * 1024 });
+    }
+  } catch (e) {
+    if (e instanceof UploadPolicyError) {
+      return NextResponse.json({ ok: false, error: e.code }, { status: e.status });
+    }
+    throw e;
   }
   try {
     const pool = getPool();

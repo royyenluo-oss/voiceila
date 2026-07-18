@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getPool } from "@/lib/db/pool";
-import { getSessionUserId, isLoggedIn } from "@/lib/auth/session-user";
+import { getSessionUserId } from "@/lib/auth/session-user";
 import { assertUserOwnsStore } from "@/lib/auth/store-access";
+import { assertImageUpload, UploadPolicyError } from "@/lib/uploads/policy";
 import {
   deleteProductImage,
   insertProductImage,
@@ -55,6 +56,15 @@ export async function POST(req: NextRequest) {
   }
   if (!file || !(file instanceof Blob)) {
     return NextResponse.json({ ok: false, error: "缺少图片 file" }, { status: 400 });
+  }
+
+  try {
+    await assertImageUpload(file as Blob, { maxSizeBytes: 8 * 1024 * 1024 });
+  } catch (e) {
+    if (e instanceof UploadPolicyError) {
+      return NextResponse.json({ ok: false, error: e.code }, { status: e.status });
+    }
+    throw e;
   }
 
   const pool = getPool();

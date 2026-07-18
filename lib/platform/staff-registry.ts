@@ -1,4 +1,5 @@
 import type { Pool } from "pg";
+import { randomInt } from "node:crypto";
 import { normalizePhone } from "@/lib/auth/phone-utils";
 import { isSuperAdminPhone } from "@/lib/auth/super-admin";
 import {
@@ -52,7 +53,7 @@ export function generateInviteCode(): string {
   const chars = inviteCodeChars();
   let out = "";
   for (let i = 0; i < 8; i += 1) {
-    out += chars[Math.floor(Math.random() * chars.length)];
+    out += chars[randomInt(0, chars.length)];
   }
   return out;
 }

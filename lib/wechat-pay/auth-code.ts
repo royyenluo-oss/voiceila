@@ -1,3 +1,5 @@
+import { randomBytes } from "node:crypto";
+
 /** 微信付款码：18 位数字，10–15 开头 */
 export function isWechatAuthCode(code: string): boolean {
   const c = code.trim();
@@ -28,6 +30,6 @@ export function yuanToFen(yuan: number): number {
 
 export function buildOutTradeNo(prefix = "VW"): string {
   const ts = Date.now().toString(36).toUpperCase();
-  const rnd = Math.random().toString(36).slice(2, 8).toUpperCase();
+  const rnd = randomBytes(6).toString("hex").toUpperCase();
   return `${prefix}${ts}${rnd}`.slice(0, 32);
 }

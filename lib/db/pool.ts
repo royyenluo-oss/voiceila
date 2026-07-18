@@ -17,6 +17,10 @@ export function getPool(): Pool {
       idleTimeoutMillis: 30_000,
       connectionTimeoutMillis: 5_000,
       allowExitOnIdle: true,
+      // P2.7: 查询超时和事务空闲超时
+      statement_timeout: Number(process.env.PG_STATEMENT_TIMEOUT_MS ?? 30_000),
+      idle_in_transaction_session_timeout: Number(process.env.PG_IDLE_TXN_TIMEOUT_MS ?? 60_000),
+      application_name: "voiceila-app",
     });
   }
   return g.__voiceilaPgPool;

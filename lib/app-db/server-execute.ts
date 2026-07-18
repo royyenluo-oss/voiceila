@@ -129,11 +129,13 @@ export async function executeDbRequest(pool: Pool, req: DbRequest): Promise<DbRe
 
       const { sql: whereSql, values: wvals } = buildWhere(req.filters, 1);
       const ord = orderSql(req.orderBy);
+      // P2.1: 强制默认和最大 LIMIT，即使用户未传值
       const MAX_LIMIT = 1000;
+      const DEFAULT_LIMIT = 100;
       const lim =
         req.limit != null
-          ? `LIMIT ${Math.min(MAX_LIMIT, Math.max(0, Math.floor(req.limit)))}`
-          : "";
+          ? `LIMIT ${Math.min(MAX_LIMIT, Math.max(1, Math.floor(req.limit)))}`
+          : `LIMIT ${DEFAULT_LIMIT}`;
       const off =
         req.offset != null ? `OFFSET ${Math.max(0, Math.floor(req.offset))}` : "";
 

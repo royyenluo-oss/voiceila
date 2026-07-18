@@ -13,6 +13,7 @@ const g = globalThis as unknown as {
 };
 
 const CACHE_MS = 30_000;
+const CACHE_MAX_ENTRIES = 500; // P2.9: 容量上限，防止无界增长
 
 const DENY_MERCHANT_TABLES = new Set([
   "platform_admin_phones",
@@ -99,6 +100,18 @@ async function loadTenantContext(pool: Pool, userId: string): Promise<TenantCont
     storeIds,
   };
   cache.set(userId, { at: now, ctx });
+  // P2.9: 容量淘汰，删除最旧条目
+  if (cache.size > CACHE_MAX_ENTRIES) {
+    let oldestKey: string | null = null;
+    let oldestTime = Infinity;
+    for (const [k, v] of cache) {
+      if (v.at < oldestTime) {
+        oldestTime = v.at;
+        oldestKey = k;
+      }
+    }
+    if (oldestKey) cache.delete(oldestKey);
+  }
   return ctx;
 }
 

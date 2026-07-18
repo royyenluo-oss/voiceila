@@ -20,6 +20,25 @@ const DENY_MERCHANT_TABLES = new Set([
   "ai_global_config",
 ]);
 
+/** 关键业务表禁止通过通用数据库网关写入（P1.10），必须走专用领域命令 API */
+const DENY_WRITE_TABLES = new Set([
+  "sales_orders",
+  "sales_order_items",
+  "inventory_items",
+  "inventory_batches",
+  "members",
+  "member_transactions",
+  "stock_adjustments",
+  "inbound_items",
+  "inbound_tasks",
+  "stock_take_orders",
+  "stock_take_lines",
+  "payment_transactions",
+  "coupons",
+  "member_coupons",
+  "api_idempotency_records",
+]);
+
 const OWNER_USER_TABLES: Record<string, "owner_user_id" | "user_id"> = {
   stores: "owner_user_id",
   merchants: "owner_user_id",
@@ -304,6 +323,10 @@ function bustTenantCache(userId: string) {
 export async function enforceTenantScope(pool: Pool, userId: string, req: DbRequest): Promise<DbRequest> {
   if (DENY_MERCHANT_TABLES.has(req.table)) {
     throw new Error("该数据表不允许通过此接口访问");
+  }
+
+  if (DENY_WRITE_TABLES.has(req.table) && req.operation !== "select") {
+    throw new Error(`关键业务表 ${req.table} 不允许通过通用网关写入，请使用专用 API`);
   }
 
   const tenant = await loadTenantContext(pool, userId);

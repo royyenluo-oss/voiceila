@@ -125,6 +125,27 @@ export async function executeSaleCheckout(input: CheckoutInput): Promise<Checkou
       throw new Error("存在无效或不属于本门店的库存行");
     }
 
+    // 服务端金额重算（P1.8）：从数据库重新读取价格，拒绝客户端篡改
+    const priceRows = await client.query<{ id: string; sale_price: number }>(
+      `SELECT id, sale_price FROM inventory_items WHERE id = ANY($1::uuid[])`,
+      [itemIds]
+    );
+    const priceMap = new Map(priceRows.rows.map((r) => [r.id, Number(r.sale_price)]));
+    let serverSubtotal = 0;
+    for (const l of input.lines) {
+      const dbPrice = priceMap.get(l.inventory_item_id);
+      if (dbPrice == null) throw new Error("库存行价格缺失");
+      const expectedLineTotal =
+        Math.round(dbPrice * l.quantity * (1 - (l.discount_percent ?? 0) / 100) * 100) / 100;
+      if (Math.abs(expectedLineTotal - l.line_total) > 0.02) {
+        throw new Error(`商品 ${l.product_code} 金额不匹配`);
+      }
+      serverSubtotal += expectedLineTotal;
+    }
+    if (Math.abs(serverSubtotal - input.subtotal) > 0.02) {
+      throw new Error("订单小计金额不匹配");
+    }
+
     if (input.memberId) {
       const mr = await client.query(`SELECT id FROM members WHERE id = $1::uuid AND store_id = $2::uuid`, [
         input.memberId,

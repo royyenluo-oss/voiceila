@@ -1,14 +1,34 @@
 import { buildAuthHeaders } from "./auth-headers";
 import type { AiProviderRow } from "./types";
 import { DEFAULT_OCR_PROMPT } from "./templates";
-import { getSecretKey } from "./credential-schema";
 import { resolveDoubaoInvokeModel } from "./doubao-models";
 import { forwardImageToPaddleOcr, type PaddleOcrResult } from "@/lib/paddle-local-ocr";
 import { callTencentOcrApi } from "./tencent-ocr";
+import { safeOutboundFetch, type OutboundUrlPolicy } from "@/lib/security/outbound-url";
+import { resolveProviderApiKey, resolveProviderSecretKey } from "./provider-credentials";
+
+const AI_DEFAULT_HOSTS = [
+  "aip.baidubce.com",
+  "ocr-api.cn-hangzhou.aliyuncs.com",
+  "ark.cn-beijing.volces.com",
+  "dashscope.aliyuncs.com",
+  "api.deepseek.com",
+  "tsn.baidu.com",
+  "vop.baidu.com",
+  "ocr.tencentcloudapi.com",
+] as const;
+
+function aiUrlPolicy(): OutboundUrlPolicy {
+  const extra = (process.env.VOICEILA_AI_ALLOWED_HOSTS ?? "")
+    .split(",")
+    .map((h) => h.trim().toLowerCase())
+    .filter(Boolean);
+  return { service: "ai", allowedHosts: [...AI_DEFAULT_HOSTS, ...extra] };
+}
 
 async function fetchBaiduAccessToken(apiKey: string, secretKey: string): Promise<string> {
   const url = `https://aip.baidubce.com/oauth/2.0/token?grant_type=client_credentials&client_id=${encodeURIComponent(apiKey)}&client_secret=${encodeURIComponent(secretKey)}`;
-  const res = await fetch(url, { method: "POST", signal: AbortSignal.timeout(30_000) });
+  const res = await safeOutboundFetch(url, { method: "POST", signal: AbortSignal.timeout(30_000) }, aiUrlPolicy());
   const j = (await res.json()) as { access_token?: string; error_description?: string };
   if (!res.ok || !j.access_token) {
     throw new Error(j.error_description ?? `百度 Token 获取失败 ${res.status}`);
@@ -17,20 +37,21 @@ async function fetchBaiduAccessToken(apiKey: string, secretKey: string): Promise
 }
 
 async function invokeBaiduOcr(provider: AiProviderRow, file: File, timeoutMs: number): Promise<PaddleOcrResult> {
-  const secretKey = getSecretKey(provider.extra_config);
-  if (!provider.api_key.trim() || !secretKey) {
+  const secretKey = resolveProviderSecretKey(provider);
+  const apiKey = resolveProviderApiKey(provider);
+  if (!apiKey || !secretKey) {
     throw new Error("请配置百度 OCR 的 API Key 与 Secret Key");
   }
-  const token = await fetchBaiduAccessToken(provider.api_key, secretKey);
+  const token = await fetchBaiduAccessToken(apiKey, secretKey);
   const buf = Buffer.from(await file.arrayBuffer());
   const base64 = buf.toString("base64");
   const url = `${provider.api_url}?access_token=${encodeURIComponent(token)}`;
-  const res = await fetch(url, {
+  const res = await safeOutboundFetch(url, {
     method: "POST",
     headers: { "Content-Type": "application/x-www-form-urlencoded" },
     body: `image=${encodeURIComponent(base64)}`,
     signal: AbortSignal.timeout(timeoutMs),
-  });
+  }, aiUrlPolicy());
   const j = (await res.json()) as { words_result?: { words: string }[]; error_msg?: string };
   if (!res.ok || j.error_msg) throw new Error(j.error_msg ?? `百度 OCR 失败 ${res.status}`);
   const lines = (j.words_result ?? []).map((w, i) => ({ index: i + 1, text: w.words }));
@@ -38,15 +59,16 @@ async function invokeBaiduOcr(provider: AiProviderRow, file: File, timeoutMs: nu
 }
 
 async function invokeTencentOcr(provider: AiProviderRow, file: File, timeoutMs: number): Promise<PaddleOcrResult> {
-  const secretKey = getSecretKey(provider.extra_config);
-  if (!provider.api_key.trim() || !secretKey) {
+  const secretKey = resolveProviderSecretKey(provider);
+  const apiKey = resolveProviderApiKey(provider);
+  if (!apiKey || !secretKey) {
     throw new Error("请配置腾讯云 SecretId 与 SecretKey");
   }
   const buf = Buffer.from(await file.arrayBuffer());
   const imageBase64 = buf.toString("base64");
   const action = provider.model_name || "GeneralAccurateOCR";
   const resp = await callTencentOcrApi({
-    secretId: provider.api_key,
+    secretId: apiKey,
     secretKey,
     action,
     body: { ImageBase64: imageBase64 },
@@ -58,14 +80,14 @@ async function invokeTencentOcr(provider: AiProviderRow, file: File, timeoutMs: 
 }
 
 async function invokeAliyunOcr(provider: AiProviderRow, file: File, timeoutMs: number): Promise<PaddleOcrResult> {
-  const apiKey = provider.api_key.trim();
+  const apiKey = resolveProviderApiKey(provider);
   if (!apiKey) throw new Error("请配置阿里云 OCR API Key");
 
   const buf = Buffer.from(await file.arrayBuffer());
   const base64 = buf.toString("base64");
   const url = provider.api_url || "https://ocr-api.cn-hangzhou.aliyuncs.com/";
 
-  const res = await fetch(url, {
+  const res = await safeOutboundFetch(url, {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
@@ -76,7 +98,7 @@ async function invokeAliyunOcr(provider: AiProviderRow, file: File, timeoutMs: n
       Body: base64,
     }),
     signal: AbortSignal.timeout(timeoutMs),
-  });
+  }, aiUrlPolicy());
 
   const raw = await res.text();
   if (!res.ok) throw new Error(`阿里云 OCR 失败 ${res.status}：${raw.slice(0, 300)}`);
@@ -116,13 +138,9 @@ function guessImageMimeType(file: File): string {
 }
 
 async function invokeDoubaoOcr(provider: AiProviderRow, file: File, timeoutMs: number): Promise<PaddleOcrResult> {
-  const apiKey =
-    provider.api_key.trim() ||
-    process.env.DOUBAO_API_KEY?.trim() ||
-    process.env.ARK_API_KEY?.trim() ||
-    "";
+  const apiKey = resolveProviderApiKey(provider);
   if (!apiKey) {
-    throw new Error("未配置火山方舟 API Key（AI 服务商或环境变量 DOUBAO_API_KEY / ARK_API_KEY）");
+    throw new Error("未配置火山方舟 API Key（AI 服务商或环境变量 ARK_API_KEY）");
   }
 
   const model = resolveDoubaoInvokeModel(provider.model_name, provider.extra_config);
@@ -131,7 +149,7 @@ async function invokeDoubaoOcr(provider: AiProviderRow, file: File, timeoutMs: n
   const dataUrl = `data:${guessImageMimeType(file)};base64,${buf.toString("base64")}`;
   const url = provider.api_url || "https://ark.cn-beijing.volces.com/api/v3/chat/completions";
 
-  const res = await fetch(url, {
+  const res = await safeOutboundFetch(url, {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
@@ -151,7 +169,7 @@ async function invokeDoubaoOcr(provider: AiProviderRow, file: File, timeoutMs: n
       temperature: 0,
     }),
     signal: AbortSignal.timeout(timeoutMs),
-  });
+  }, aiUrlPolicy());
 
   const raw = await res.text();
   if (!res.ok) {
@@ -207,12 +225,12 @@ export async function invokeOcr(provider: AiProviderRow, file: File, timeoutMs =
   const fd = new FormData();
   fd.append("file", file, file.name || "upload.jpg");
   const headers = buildAuthHeaders(provider.auth_type, provider.api_key);
-  const res = await fetch(provider.api_url, {
+  const res = await safeOutboundFetch(provider.api_url, {
     method: "POST",
     headers,
     body: fd,
     signal: AbortSignal.timeout(timeoutMs),
-  });
+  }, aiUrlPolicy());
   if (!res.ok) {
     const t = await res.text().catch(() => "");
     throw new Error(`OCR 调用失败 ${res.status}${t ? `：${t.slice(0, 200)}` : ""}`);
@@ -240,29 +258,21 @@ export async function invokeLlm(
   provider: AiProviderRow,
   params: { system: string; user: string; timeoutMs?: number }
 ): Promise<string> {
-  const apiKey =
-    provider.api_key.trim() ||
-    (provider.template_key === "deepseek_llm" ? process.env.DEEPSEEK_API_KEY?.trim() : undefined) ||
-    (provider.template_key === "qianfan_llm" ? process.env.QIANFAN_API_KEY?.trim() : undefined) ||
-    (provider.template_key === "doubao_vision_llm" || provider.template_key === "doubao_llm"
-      ? process.env.DOUBAO_API_KEY?.trim() || process.env.ARK_API_KEY?.trim()
-      : undefined) ||
-    process.env.ALI_DASHSCOPE_API_KEY?.trim() ||
-    "";
+  const apiKey = resolveProviderApiKey(provider);
   if (!apiKey && provider.template_key !== "wenxin_llm") {
     const hints: Record<string, string> = {
       qianfan_llm: "未配置百度千帆 API Key（AI 服务商或环境变量 QIANFAN_API_KEY）",
-      doubao_vision_llm: "未配置火山方舟 API Key（AI 服务商或环境变量 DOUBAO_API_KEY / ARK_API_KEY）",
+      doubao_vision_llm: "未配置火山方舟 API Key（AI 服务商或环境变量 ARK_API_KEY）",
     };
     throw new Error(hints[provider.template_key] ?? "未配置 LLM API Key");
   }
 
   if (provider.template_key === "wenxin_llm") {
-    const secretKey = getSecretKey(provider.extra_config);
+    const secretKey = resolveProviderSecretKey(provider);
     if (!apiKey || !secretKey) throw new Error("请配置文心一言 API Key 与 Secret Key");
     const token = await fetchBaiduAccessToken(apiKey, secretKey);
     const url = `${provider.api_url}?access_token=${encodeURIComponent(token)}`;
-    const res = await fetch(url, {
+    const res = await safeOutboundFetch(url, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -272,7 +282,7 @@ export async function invokeLlm(
         temperature: Number(provider.temperature ?? 0.1),
       }),
       signal: AbortSignal.timeout(params.timeoutMs ?? 90_000),
-    });
+    }, aiUrlPolicy());
     const raw = await res.text();
     if (!res.ok) throw new Error(`文心一言调用失败 ${res.status}：${raw.slice(0, 300)}`);
     const data = JSON.parse(raw) as { result?: string; error_msg?: string };
@@ -291,7 +301,7 @@ export async function invokeLlm(
       ? resolveDoubaoInvokeModel(provider.model_name, provider.extra_config)
       : provider.model_name || "qwen-turbo";
 
-  const res = await fetch(provider.api_url, {
+  const res = await safeOutboundFetch(provider.api_url, {
     method: "POST",
     headers,
     body: JSON.stringify({
@@ -303,7 +313,7 @@ export async function invokeLlm(
       temperature: Number(provider.temperature ?? 0.1),
     }),
     signal: AbortSignal.timeout(params.timeoutMs ?? 90_000),
-  });
+  }, aiUrlPolicy());
 
   const raw = await res.text();
   if (!res.ok) {

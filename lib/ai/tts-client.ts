@@ -6,6 +6,12 @@ import {
   normalizeBaiduTtsFields,
   voiceVolMax,
 } from "./baidu-tts-voices";
+import { safeOutboundFetch, type OutboundUrlPolicy } from "@/lib/security/outbound-url";
+
+const TTS_ALLOWED_HOSTS = ["tsn.baidu.com", "vop.baidu.com"] as const;
+function ttsUrlPolicy(): OutboundUrlPolicy {
+  return { service: "tts", allowedHosts: [...TTS_ALLOWED_HOSTS] };
+}
 
 export type TtsInvokeParams = {
   text: string;
@@ -60,12 +66,12 @@ async function invokeBaiduTts(provider: AiProviderRow, params: TtsInvokeParams):
     `tex=${tex}&tok=${encodeURIComponent(token)}&cuid=${encodeURIComponent(cuid)}` +
     `&ctp=1&lan=zh&spd=${spd}&pit=${pit}&vol=${vol}&per=${per}&aue=${aue}`;
 
-  const res = await fetch(url, {
+  const res = await safeOutboundFetch(url, {
     method: "POST",
     headers: { "Content-Type": "application/x-www-form-urlencoded" },
     body,
     signal: AbortSignal.timeout(60_000),
-  });
+  }, ttsUrlPolicy());
 
   const contentType = res.headers.get("content-type") ?? "";
   if (contentType.includes("audio")) {

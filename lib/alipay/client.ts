@@ -6,6 +6,20 @@ import {
   yuanToAlipayAmount,
 } from "./sign";
 import type { AlipayConfig } from "./types";
+import { safeOutboundFetch, type OutboundUrlPolicy } from "@/lib/security/outbound-url";
+
+const ALIPAY_ALLOWED_HOSTS = [
+  "openapi.alipay.com",
+  "openapi-sandbox.dl.alipaydev.com",
+] as const;
+
+function alipayUrlPolicy(): OutboundUrlPolicy {
+  const extra = (process.env.VOICEILA_ALIPAY_ALLOWED_HOSTS ?? "")
+    .split(",")
+    .map((h) => h.trim().toLowerCase())
+    .filter(Boolean);
+  return { service: "alipay", allowedHosts: [...ALIPAY_ALLOWED_HOSTS, ...extra] };
+}
 
 type RequestExtras = {
   notifyUrl?: string;
@@ -58,11 +72,11 @@ export function buildAlipayPagePayForm(config: AlipayConfig, params: Record<stri
 
 async function postGateway(config: AlipayConfig, params: Record<string, string>): Promise<string> {
   const body = new URLSearchParams(params).toString();
-  const res = await fetch(config.gatewayUrl, {
+  const res = await safeOutboundFetch(config.gatewayUrl, {
     method: "POST",
     headers: { "Content-Type": "application/x-www-form-urlencoded;charset=utf-8" },
     body,
-  });
+  }, alipayUrlPolicy());
   return res.text();
 }
 

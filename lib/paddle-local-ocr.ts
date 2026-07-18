@@ -1,3 +1,11 @@
+import { safeOutboundFetch, type OutboundUrlPolicy } from "@/lib/security/outbound-url";
+
+const PADDLE_POLICY: OutboundUrlPolicy = {
+  service: "paddle-ocr",
+  allowedHosts: ["127.0.0.1", "localhost"],
+  allowPrivate: true,
+};
+
 /** 转发单张图片到本地 PaddleOCR HTTP 服务 */
 
 export type PaddleOcrLineItem = {
@@ -55,11 +63,11 @@ export async function forwardImageToPaddleOcr(
   const fd = new FormData();
   fd.append("file", file, file.name || "upload.jpg");
 
-  const res = await fetch(url, {
+  const res = await safeOutboundFetch(url, {
     method: "POST",
     body: fd,
     signal: AbortSignal.timeout(timeoutMs),
-  });
+  }, PADDLE_POLICY);
   if (!res.ok) {
     const t = await res.text().catch(() => "");
     throw new Error(`本地 OCR 服务异常 ${res.status}${t ? `：${t.slice(0, 200)}` : ""}`);

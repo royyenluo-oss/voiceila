@@ -10,9 +10,9 @@
 -->
 <system 
   name="Voicella进销存系统" 
-  version="V3.3" 
+  version="V3.4" 
   updateTime="2026-07-18" 
-  desc="Phase 0 安全与成本止损：鉴权绕过修复、SSRF防护、凭据隔离、密码学随机数、上传策略、限流门禁、共享截止时间、条码XSS修复、Nginx边缘控制、PostgREST安全、依赖锁定；快照 V3.3">
+  desc="Phase 1-5 核心架构：幂等服务、统一错误模型、服务端金额重算、关键表写入保护、CSRF写校验、DB角色收敛；强制LIMIT、statement_timeout、租户缓存容量、PgBouncer；对象存储适配器、密钥加密；后台任务表、Worker、熔断器；结构化日志、遥测、健康检查分离、多实例PM2、k6混合负载；快照 V3.4">
 
   <!-- 全局版本变更日志（永久累加，不可删除） -->
   <changeLogs>
@@ -40,6 +40,7 @@
     <log version="V3.1" time="2026-06-17" content="1.结账/退货/作废/微信收款失败写入 platform_audit_logs(merchant-audit)；2.writeAuditLog 取消每次 INSERT 同步 DELETE，改 scripts/cleanup-platform-logs.mjs 定时清理；3.快照 map/snapshots/V3.1-system-function-map.xml"/>
     <log version="V3.2" time="2026-06-21" content="1.智弘选员工后台：/staff 为主入口(/admin 301→/staff)，登录默认 /staff/crm；StaffAccountMenu 个人信息/退出；超管全菜单、普通员工按 menu_permissions 侧边栏过滤；2.员工管理：/staff/employees 添加/编辑(照片/岗位/上级下级/系统权限)，/api/staff/employees 与 /api/staff/photos；推广 ?ref= 邀请码绑定 referred_staff_id 与 CRM leads；3.CRM：/staff/crm 超管全量商户线索、员工仅看自己推广客户；4.统一地址选点：components/address/AddressPicker(LocationPickerField→/onboarding/pick-location 地图/列表)，覆盖入驻注册、店铺设置、门店管理、员工住址、商户编辑、MerchantProfileGate；H5/PC variant 自适应；5.选点体验：middleware 放行 /onboarding/pick-location(员工后台可跳转)；首屏 getDefaultPickCoord 默认上海不自动定位，点击「重新定位」才请求浏览器/微信权限；6.配置页仍走 /api/admin/*，CRM/员工走 /api/staff/*；7.快照 map/snapshots/V3.2-system-function-map.xml"/>
     <log version="V3.3" time="2026-07-18" content="Phase 0 安全与成本止损：1.鉴权绕过修复(4个OCR/LLM路由 isLoggedIn Promise 绕过→await getSessionUserId)；2.SSRF防护(lib/security/outbound-url.ts 白名单/内网/元数据/DNS/重定向拦截)；3.凭据隔离(lib/ai/provider-credentials.ts 按 provider 模板绑定环境变量，移除 ALI_DASHSCOPE_API_KEY 通用回退)；4.生产 session secret fail-closed(instrumentation.ts assertProductionSecurityConfiguration)；5.密码学随机数(staff-registry/auth-code crypto.randomInt/randomBytes)；6.上传策略(lib/uploads/policy.ts 魔数/大小/数量/聚合限制)；7.移除 Nginx /uploads/ 公开 alias；8.Redis 付费服务限流(lib/ai/cost-gate.ts 用户30/min + IP60/min，生产 fail-closed)；9.共享截止时间(lib/platform/deadline.ts 跨 provider 总预算，错误消息脱敏)；10.条码打印 XSS 修复(buildBarcodePrintHtml script 数据转义+textContent)；11.Nginx 边缘控制(limit_req_zone/limit_conn_zone 路由级速率/并发/body 限制)；12.PostgREST 安全(127.0.0.1 绑定/显式 CORS/非超级用户 anon role)；13.依赖版本锁定(全部直接依赖精确版本+安全基线文档)；快照 map/snapshots/V3.3-system-function-map.xml"/>
+    <log version="V3.4" time="2026-07-18" content="Phase 1-5 核心架构：1.幂等服务(lib/platform/idempotency.ts api_idempotency_records 表)；2.统一错误模型(lib/platform/errors.ts 稳定错误码+脱敏)；3.服务端金额重算(checkout.ts 从DB读取价格拒绝客户端篡改)；4.关键业务表写入保护(tenant-scope DENY_WRITE_TABLES 禁止sales_orders/inventory/members等通过通用网关写入)；5.CSRF写操作Origin校验(middleware扩展到所有POST/PUT/DELETE)；6.DB角色收敛(031-app-role-restricted.sql voiceila_app关键表只读)；7.强制默认LIMIT(server-execute DEFAULT_LIMIT=100 MAX=1000)；8.statement_timeout+idle_in_transaction超时(pool.ts)；9.租户缓存容量限制(tenant-scope CACHE_MAX_ENTRIES=500 LRU淘汰)；10.PgBouncer配置(deploy/pgbouncer transaction pooling连接预算)；11.对象存储适配器(lib/platform/storage types+local)；12.密钥包络加密(lib/platform/crypto AES-256-GCM)；13.后台任务持久化(032-background-jobs.sql+lib/platform/jobs worker.ts状态机+租约+退避)；14.供应商熔断器(lib/platform/circuit-breaker closed/open/half_open)；15.结构化脱敏日志(lib/platform/logger)；16.遥测指标采集(lib/platform/telemetry counter/gauge/histogram)；17.健康检查分离(/api/health liveness + /api/health/ready readiness)；18.多实例PM2(ecosystem 2 app instances + 2 workers cluster mode优雅下线)；19.k6混合业务负载测试(tests/perf/mixed-workload.js)；快照 map/snapshots/V3.4-system-function-map.xml"/>
   </changeLogs>
 
   <!-- 核心功能树：层级严格对应页面，Cursor自动维护增删改 -->
@@ -595,7 +596,7 @@
       <script>scripts/deploy-production.sh</script>
       <config>ecosystem.config.cjs</config>
       <doc>DEPLOY-PRODUCTION.md</doc>
-      <snapshot>map/snapshots/V3.3-system-function-map.xml</snapshot>
+      <snapshot>map/snapshots/V3.4-system-function-map.xml</snapshot>
     </deploy>
   </extend>
 </system>

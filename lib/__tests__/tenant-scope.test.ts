@@ -47,6 +47,6 @@ describe("tenant-scope", () => {
           },
         ],
       })
-    ).rejects.toThrow(/无权/);
+    ).rejects.toThrow(/无权|不允许/);
   });
 });

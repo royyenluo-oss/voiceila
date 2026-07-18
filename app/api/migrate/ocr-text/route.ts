@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getPool } from "@/lib/db/pool";
-import { isLoggedIn, getSessionUserId } from "@/lib/auth/session-user";
+import { getSessionUserId } from "@/lib/auth/session-user";
 import { invokeOcrWithFailover } from "@/lib/ai/engine-failover";
 import { logOcrApiUsage } from "@/lib/ai/ocr-usage";
 import { getMerchantByOwner } from "@/lib/merchant/ensure";
@@ -8,7 +8,8 @@ import { getMerchantByOwner } from "@/lib/merchant/ensure";
 export const maxDuration = 120;
 
 export async function POST(req: NextRequest) {
-  if (!isLoggedIn(req)) {
+  const userId = await getSessionUserId(req);
+  if (!userId) {
     return NextResponse.json({ ok: false, error: "未登录" }, { status: 401 });
   }
   let form: FormData;
@@ -23,7 +24,6 @@ export async function POST(req: NextRequest) {
   }
   try {
     const pool = getPool();
-    const userId = await getSessionUserId(req);
     const merchant = userId ? await getMerchantByOwner(pool, userId) : null;
     const merchantId = merchant?.id ?? null;
     const parts: string[] = [];

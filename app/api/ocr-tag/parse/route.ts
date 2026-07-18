@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getPool } from "@/lib/db/pool";
-import { isLoggedIn, getSessionUserId } from "@/lib/auth/session-user";
+import { getSessionUserId } from "@/lib/auth/session-user";
 import { resolveEffectiveEngines } from "@/lib/ai/resolve-config";
 import { invokeLlmWithFailover } from "@/lib/ai/engine-failover";
 import { mergeOcrTagResult } from "@/lib/ocr-tag/merge-tag-json";
@@ -14,7 +14,8 @@ export const maxDuration = 120;
 
 /** 仅根据 OCR 原文做结构化（可传用户手工改过的文本） */
 export async function POST(req: NextRequest) {
-  if (!isLoggedIn(req)) {
+  const userId = await getSessionUserId(req);
+  if (!userId) {
     return NextResponse.json({ ok: false, error: "未登录" }, { status: 401 });
   }
 
@@ -38,7 +39,6 @@ export async function POST(req: NextRequest) {
 
   try {
     const pool = getPool();
-    const userId = await getSessionUserId(req);
     const merchant = userId ? await getMerchantByOwner(pool, userId) : null;
     const engines = await resolveEffectiveEngines(pool, merchant?.id ?? null);
     const { systemPrompt, userPromptTemplate } = resolveInboundLlmPrompts(engines.llm);

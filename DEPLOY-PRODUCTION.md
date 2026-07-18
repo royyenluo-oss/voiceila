@@ -27,6 +27,16 @@ VOICEILA_ALLOW_DEV_LOGIN=0
 VOICEILA_SMS_DEBUG=0
 NEXT_PUBLIC_WECHAT_LOGIN_ENABLED=1
 
+# Phase 0 安全配置
+# Redis（付费 AI 限流必须；生产缺失 REDIS_URL 时付费服务返回 503）
+REDIS_URL=redis://127.0.0.1:6379
+# AI 出站白名单（逗号分隔，代码默认含百度/阿里/豆包/DeepSeek/腾讯云主机）
+VOICEILA_AI_ALLOWED_HOSTS=
+# 支付宝网关白名单（逗号分隔，默认含 openapi.alipay.com）
+VOICEILA_ALIPAY_ALLOWED_HOSTS=
+# 上传限制：商品图 8MB / 员工照片 5MB / OCR 10MB / 搬家 4文件20MB（代码内固定）
+# Nginx 默认 body 1MB；上传路由覆盖为 20MB
+
 # 微信开放平台
 WECHAT_OPEN_APP_ID=wx...
 WECHAT_OPEN_APP_SECRET=...

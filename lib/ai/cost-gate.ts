@@ -1,37 +1,15 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 import type { RateLimiter } from "@/lib/platform/rate-limit/types";
-import { MemoryRateLimiter } from "@/lib/platform/rate-limit/memory";
-import { RedisRateLimiter } from "@/lib/platform/rate-limit/redis";
-import { getRedisClient } from "@/lib/platform/redis/client";
+import { PgRateLimiter } from "@/lib/platform/rate-limit/pg";
 
 let limiter: RateLimiter | null = null;
 
-/**
- * 获取限流器：
- * - 生产（APP_DATA_ENV=production）：需要 REDIS_URL，否则 fail-closed
- * - 本地/测试：使用内存适配器
- */
-async function getLimiter(): Promise<RateLimiter | null> {
-  if (limiter) return limiter;
-
-  const env = process.env.APP_DATA_ENV ?? "";
-  const redisUrl = process.env.REDIS_URL?.trim();
-
-  if (env === "production" && !redisUrl) {
-    return null; // fail-closed
+/** 获取限流器：生产/测试均使用 PostgreSQL，无外部依赖 */
+function getLimiter(): RateLimiter {
+  if (!limiter) {
+    limiter = new PgRateLimiter();
   }
-
-  if (redisUrl && env !== "test" && env !== "local") {
-    const client = await getRedisClient();
-    if (client) {
-      limiter = new RedisRateLimiter(client);
-      return limiter;
-    }
-    if (env === "production") return null; // fail-closed
-  }
-
-  limiter = new MemoryRateLimiter();
   return limiter;
 }
 
@@ -49,7 +27,7 @@ function getClientIp(req: NextRequest): string {
 /**
  * 付费服务限流门禁：用户/分钟 + IP/分钟。
  * 返回 null 表示通过；返回 NextResponse 表示被拒绝。
- * 生产环境无 Redis 时返回 503（fail-closed）。
+ * 限流计数器存储在 PostgreSQL rate_limit_counters 表。
  */
 export async function enforcePaidServiceGate(opts: {
   req: NextRequest;
@@ -57,13 +35,7 @@ export async function enforcePaidServiceGate(opts: {
   merchantId?: string | null;
   service: string;
 }): Promise<NextResponse | null> {
-  const limiter = await getLimiter();
-  if (!limiter) {
-    return NextResponse.json(
-      { ok: false, error: "限流服务不可用，请稍后再试" },
-      { status: 503 }
-    );
-  }
+  const limiter = getLimiter();
 
   const ip = getClientIp(opts.req);
 

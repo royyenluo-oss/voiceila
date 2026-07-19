@@ -22,21 +22,6 @@ export async function GET() {
     allOk = false;
   }
 
-  // Redis（非生产环境可选）
-  if (process.env.APP_DATA_ENV === "production") {
-    try {
-      const { getRedisClient } = await import("@/lib/platform/redis/client");
-      const client = await getRedisClient();
-      checks.redis = client ? "up" : "not_configured";
-      if (!client) allOk = false;
-    } catch {
-      checks.redis = "down";
-      allOk = false;
-    }
-  } else {
-    checks.redis = "skipped";
-  }
-
   return NextResponse.json(
     {
       ok: allOk,

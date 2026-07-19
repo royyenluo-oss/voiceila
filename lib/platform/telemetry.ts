@@ -1,6 +1,6 @@
 /**
  * Phase 5 Task P5.2: 指标采集抽象
- * 提供 HTTP 延迟、错误率、连接池、Redis、任务队列等指标的采集接口。
+ * 提供 HTTP 延迟、错误率、连接池、任务队列等指标的采集接口。
  * 生产环境可接入 Prometheus / OpenTelemetry。
  */
 export type MetricType = "counter" | "gauge" | "histogram";

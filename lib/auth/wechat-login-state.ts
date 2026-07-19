@@ -1,4 +1,4 @@
-/** 内存态扫码登录 state（本地开发；生产建议 Redis） */
+/** 内存态扫码登录 state（本地开发/生产通用） */
 
 export type WechatLoginMode = "qr" | "inapp";
 

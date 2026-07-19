@@ -7,7 +7,7 @@ interface Bucket {
 
 /**
  * 进程内内存限流器：仅用于本地/测试环境。
- * 生产环境必须使用 RedisRateLimiter 保证多实例一致性。
+ * 生产环境使用 PgRateLimiter 保证多实例一致性。
  */
 export class MemoryRateLimiter implements RateLimiter {
   private buckets = new Map<string, Bucket>();

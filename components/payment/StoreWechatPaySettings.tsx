@@ -150,7 +150,7 @@ export function StoreWechatPaySettings({ storeId }: Props) {
   if (!storeId) return null;
 
   return (
-    <form onSubmit={handleSave} className="mt-4 space-y-3 rounded-xl border border-orange-200 bg-orange-50/40 p-4">
+    <form onSubmit={handleSave} className="mt-4 space-y-3 rounded-xl border border-indigo-200 bg-indigo-50/40 p-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h3 className="text-sm font-semibold text-slate-800">微信付款码收款（本门店独立配置）</h3>
@@ -276,7 +276,7 @@ export function StoreWechatPaySettings({ storeId }: Props) {
       <button
         type="submit"
         disabled={saving || loading || uploading !== null}
-        className="rounded-lg bg-[#ff6b00] px-4 py-2 text-sm text-white disabled:opacity-60"
+        className="rounded-lg bg-[#6366f1] px-4 py-2 text-sm text-white disabled:opacity-60"
       >
         {saving ? "保存中…" : "保存微信收款配置"}
       </button>

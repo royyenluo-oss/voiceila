@@ -34,6 +34,8 @@
     "ocr:install": "pip install -r paddle-ocr-server/requirements.txt paddleocr pillow opencv-python \"paddlepaddle>=3.0.0\" -i https://pypi.tuna.tsinghua.edu.cn/simple"
   },
   "dependencies": {
+    "@zxing/browser": "^0.1.5",
+    "@zxing/library": "^0.21.3",
     "element-china-area-data": "^6.1.0",
     "next": "16.2.4",
     "pg": "^8.20.0",
@@ -54,6 +56,7 @@
     "@vitest/coverage-v8": "^4.1.8",
     "eslint": "^9",
     "eslint-config-next": "16.2.4",
+    "jpeg-js": "^0.4.4",
     "pm2": "^6.0.14",
     "tailwindcss": "^4",
     "tsx": "^4.22.4",

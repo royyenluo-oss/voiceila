@@ -41,12 +41,12 @@ function PlaceholderThumb({
   const hue = hueFromText(title || subtitle || "x");
   const dim = size === "md" ? "h-16 w-16 text-sm" : "h-10 w-10 text-xs";
   const bg = brandPlaceholder
-    ? "linear-gradient(135deg, #ffe8d6 0%, #ffd4b8 100%)"
+    ? "linear-gradient(135deg, #e0e7ff 0%, #ffd4b8 100%)"
     : `linear-gradient(135deg, hsl(${hue} 55% 52%), hsl(${(hue + 40) % 360} 50% 42%))`;
-  const textColor = brandPlaceholder ? "text-[#ff6b00]" : "text-white";
+  const textColor = brandPlaceholder ? "text-[#6366f1]" : "text-white";
   return (
     <div
-      className={`flex shrink-0 items-center justify-center overflow-hidden rounded-lg border border-orange-100 font-medium shadow-sm ${textColor} ${dim} ${className ?? ""}`}
+      className={`flex shrink-0 items-center justify-center overflow-hidden rounded-lg border border-indigo-100 font-medium shadow-sm ${textColor} ${dim} ${className ?? ""}`}
       style={{ background: bg }}
       title={subtitle ? `${title} · ${subtitle}` : title}
     >

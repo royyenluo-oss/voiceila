@@ -1,5 +1,6 @@
 import { fetchMiniProgramChooseLocation } from "@/lib/miniprogram/choose-location";
 import { enrichPickedLocation } from "@/lib/onboarding/location-fill";
+import { parseMpLocQueryParam } from "@/lib/onboarding/mp-loc-query";
 import type { PickedLocation } from "@/lib/onboarding/picked-location";
 import { LOC_PICKER_RESULT_KEY } from "@/lib/tencent/locpicker";
 
@@ -90,7 +91,7 @@ let recentConsumed: {
 
 const RECENT_CONSUME_MS = 4000;
 
-/** 统一消费选点：小程序原生选点优先，其次 H5 pick-location 页 sessionStorage */
+/** 统一消费选点：URL mp_loc 兜底 → 服务端 pick 缓存 → sessionStorage */
 export async function consumeAllLocationPicks(): Promise<{
   location: PickedLocation;
   detail: string;
@@ -106,6 +107,17 @@ export async function consumeAllLocationPicks(): Promise<{
 
   consumeAllInFlight = (async () => {
     try {
+      const fromUrl = takeMpLocFromUrl();
+      if (fromUrl) {
+        clearMpPickId();
+        const location = await enrichPickedLocation(fromUrl);
+        const detail =
+          location.detail?.trim() || fromUrl.poiName?.trim() || fromUrl.address?.trim() || "";
+        const result = { location, detail };
+        recentConsumed = { ...result, at: Date.now() };
+        return result;
+      }
+
       const mpPickId = readMpPickId();
       if (mpPickId) {
         const raw = await fetchMiniProgramChooseLocation(mpPickId);
@@ -131,6 +143,23 @@ export async function consumeAllLocationPicks(): Promise<{
   })();
 
   return consumeAllInFlight;
+}
+
+/** 小程序原生页通过改写 web-view url 带回的 ?mp_loc= JSON */
+function takeMpLocFromUrl(): RawPickPayload | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const u = new URL(window.location.href);
+    const parsed = parseMpLocQueryParam(u.searchParams.get("mp_loc"));
+    if (!parsed) return null;
+
+    u.searchParams.delete("mp_loc");
+    u.searchParams.delete("mp_loc_posted");
+    window.history.replaceState({}, "", `${u.pathname}${u.search}${u.hash}`);
+    return parsed;
+  } catch {
+    return null;
+  }
 }
 
 function readMpPickId(): string | null {

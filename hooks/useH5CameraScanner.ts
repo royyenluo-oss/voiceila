@@ -1,6 +1,8 @@
 "use client";
 
-import { detectBarcodeFromBlob } from "@/lib/h5/detect-barcode-from-blob";
+import { detectBarcodeFromBlob, detectBarcodeFromVideoFrame } from "@/lib/h5/detect-barcode-from-blob";
+import { playScanSuccessBeep } from "@/lib/h5/scan-beep";
+import { initialScanHitState, noteScanHit, type ScanHitState } from "@/lib/h5/scan-hit";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 export type H5CameraMode = "scan" | "photo";
@@ -11,7 +13,8 @@ type Options = {
   onError?: (message: string) => void;
 };
 
-const SCAN_INTERVAL_MS = 280;
+const SCAN_INTERVAL_MS = 200;
+const SCAN_HIT_NEED = 2;
 
 export function useH5CameraScanner({ onBarcode, onPhoto, onError }: Options) {
   const [open, setOpen] = useState(false);
@@ -23,7 +26,10 @@ export function useH5CameraScanner({ onBarcode, onPhoto, onError }: Options) {
   const streamRef = useRef<MediaStream | null>(null);
   const scanTimerRef = useRef<number | null>(null);
   const scanningRef = useRef(false);
+  const scanBusyRef = useRef(false);
   const activeRef = useRef(false);
+  const scratchCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const hitStateRef = useRef<ScanHitState>(initialScanHitState());
   const capturedBlobRef = useRef<Blob | null>(null);
   const onBarcodeRef = useRef(onBarcode);
   const onPhotoRef = useRef(onPhoto);
@@ -42,6 +48,7 @@ export function useH5CameraScanner({ onBarcode, onPhoto, onError }: Options) {
 
   const stopScanLoop = useCallback(() => {
     scanningRef.current = false;
+    scanBusyRef.current = false;
     if (scanTimerRef.current) {
       window.clearInterval(scanTimerRef.current);
       scanTimerRef.current = null;
@@ -63,45 +70,65 @@ export function useH5CameraScanner({ onBarcode, onPhoto, onError }: Options) {
     setOpen(false);
   }, [clearCapturedPreview, stopCamera]);
 
+  const emitBarcode = useCallback(
+    (code: string) => {
+      const trimmed = code.trim();
+      if (!trimmed) return;
+      playScanSuccessBeep();
+      stopScanLoop();
+      onBarcodeRef.current?.(trimmed);
+      close();
+    },
+    [close, stopScanLoop]
+  );
+
   const startScanLoop = useCallback(() => {
     stopScanLoop();
-    type BarcodeDetectorClass = new (opts: { formats: string[] }) => {
-      detect: (source: HTMLVideoElement) => Promise<{ rawValue: string }[]>;
-    };
-    const BD = (window as unknown as { BarcodeDetector?: BarcodeDetectorClass }).BarcodeDetector;
-    if (!BD) {
-      onErrorRef.current?.("当前浏览器不支持条码识别，请换用 Chrome 或系统浏览器");
-      return;
+    hitStateRef.current = initialScanHitState();
+    if (!scratchCanvasRef.current) {
+      scratchCanvasRef.current = document.createElement("canvas");
     }
-    const detector = new BD({
-      formats: ["ean_13", "ean_8", "code_128", "code_39", "qr_code", "upc_a", "upc_e"],
-    });
     scanningRef.current = true;
     scanTimerRef.current = window.setInterval(() => {
       void (async () => {
         if (!scanningRef.current || !videoRef.current || !activeRef.current) return;
+        if (scanBusyRef.current) return;
+        scanBusyRef.current = true;
         try {
-          const codes = await detector.detect(videoRef.current);
-          if (codes.length > 0 && codes[0].rawValue?.trim()) {
-            stopScanLoop();
-            onBarcodeRef.current?.(codes[0].rawValue);
-            close();
+          const code = await detectBarcodeFromVideoFrame(videoRef.current, scratchCanvasRef.current ?? undefined);
+          if (!scanningRef.current || !activeRef.current) return;
+          if (!code) {
+            hitStateRef.current = initialScanHitState();
+            return;
+          }
+          const result = noteScanHit(hitStateRef.current, code, SCAN_HIT_NEED);
+          hitStateRef.current = result.state;
+          if (result.accepted) {
+            emitBarcode(code);
           }
         } catch {
           /* ignore frame errors */
+        } finally {
+          scanBusyRef.current = false;
         }
       })();
     }, SCAN_INTERVAL_MS);
-  }, [close, stopScanLoop]);
+  }, [emitBarcode, stopScanLoop]);
 
   const startCamera = useCallback(async () => {
     const stream = await navigator.mediaDevices.getUserMedia({
-      video: { facingMode: "environment" },
+      video: {
+        facingMode: { ideal: "environment" },
+        width: { ideal: 1280 },
+        height: { ideal: 720 },
+      },
       audio: false,
     });
     streamRef.current = stream;
     if (videoRef.current) {
       videoRef.current.srcObject = stream;
+      videoRef.current.setAttribute("playsinline", "true");
+      videoRef.current.muted = true;
       await videoRef.current.play();
     }
     activeRef.current = true;
@@ -211,6 +238,7 @@ export function useH5CameraScanner({ onBarcode, onPhoto, onError }: Options) {
       clearCapturedPreview();
       setOpen(false);
       if (code) {
+        playScanSuccessBeep();
         onBarcodeRef.current?.(code);
         return;
       }
@@ -239,6 +267,7 @@ export function useH5CameraScanner({ onBarcode, onPhoto, onError }: Options) {
         if (mode === "scan") {
           const code = await detectBarcodeFromBlob(file);
           if (code) {
+            playScanSuccessBeep();
             onBarcodeRef.current?.(code);
             close();
             return;

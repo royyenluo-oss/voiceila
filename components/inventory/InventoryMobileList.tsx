@@ -61,7 +61,7 @@ export function InventoryMobileList({
                 <p className="merchant-mobile-card__title truncate">{g.style}</p>
                 <p className="merchant-mobile-card__meta font-mono">{g.productCode || "—"}</p>
               </div>
-              <span className="shrink-0 text-sm font-bold text-[#ff6b00]">库存 {g.totalStock}</span>
+              <span className="shrink-0 text-sm font-bold text-[#6366f1]">库存 {g.totalStock}</span>
             </div>
             {sample ? (
               <div className="merchant-mobile-card__row text-xs text-gray-600">

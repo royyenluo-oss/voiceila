@@ -75,6 +75,18 @@
 
 /* —— 顶栏 —— */
 .official-nav {
+  --official-accent: #6366f1;
+  --official-accent-hover: #4f46e5;
+  --official-accent-light: #818cf8;
+  --official-accent-soft: #eef2ff;
+  --official-accent-border: rgba(99, 102, 241, 0.22);
+  --official-gradient-btn: linear-gradient(98deg, #4f46e5 0%, #6366f1 45%, #818cf8 100%);
+  --official-text: #141429;
+  --official-text-secondary: rgba(0, 0, 0, 0.65);
+  --official-border: rgba(15, 23, 42, 0.08);
+  --official-radius: 10px;
+  --official-max: 1200px;
+
   position: sticky;
   top: 0;
   z-index: 50;
@@ -85,7 +97,9 @@
 }
 
 .official-nav--minimal {
-  background: rgba(255, 255, 255, 0.98);
+  background: transparent;
+  border-bottom: none;
+  backdrop-filter: none;
 }
 
 .official-nav__inner {
@@ -181,6 +195,31 @@
 
 .official-nav__auth:active {
   transform: scale(0.98);
+}
+
+.official-nav__home {
+  justify-self: end;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0.5rem 0.875rem;
+  border-radius: var(--official-radius);
+  font-size: 0.875rem;
+  font-weight: 600;
+  text-decoration: none;
+  color: var(--official-accent);
+  background: var(--official-accent-soft);
+  border: 1px solid var(--official-accent-border);
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.official-nav__home:hover {
+  background: #e0e7ff;
+  color: var(--official-accent-hover);
+}
+
+.official-nav__inner--brand-only {
+  justify-content: flex-start;
 }
 
 /* —— Hero —— */

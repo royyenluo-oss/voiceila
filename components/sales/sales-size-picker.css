@@ -18,8 +18,8 @@
 }
 
 .sales-picker {
-  --picker-accent: #ff6b00;
-  --picker-accent-soft: #fff3eb;
+  --picker-accent: #6366f1;
+  --picker-accent-soft: #eef2ff;
   --picker-border: rgba(15, 23, 42, 0.08);
 
   width: 100%;
@@ -103,7 +103,7 @@
 }
 
 .sales-picker__pill:hover:not(:disabled) {
-  border-color: rgba(255, 107, 0, 0.35);
+  border-color: rgba(99, 102, 241, 0.35);
 }
 
 .sales-picker__pill--active {
@@ -231,11 +231,11 @@
   padding: 0.75rem 1rem;
   border: none;
   border-radius: 14px;
-  background: linear-gradient(135deg, #ff6b00 0%, #ff8534 100%);
+  background: linear-gradient(135deg, #6366f1 0%, #818cf8 100%);
   font-size: 0.9375rem;
   font-weight: 700;
   color: #fff;
-  box-shadow: 0 8px 20px rgba(255, 107, 0, 0.32);
+  box-shadow: 0 8px 20px rgba(99, 102, 241, 0.32);
   cursor: pointer;
 }
 
@@ -256,7 +256,7 @@
   width: 4rem;
   height: 4rem;
   border-radius: 12px;
-  background: linear-gradient(135deg, #ffe8d6 0%, #ffd4b8 100%);
+  background: linear-gradient(135deg, #e0e7ff 0%, #ffd4b8 100%);
   color: var(--picker-accent);
   font-size: 0.75rem;
   font-weight: 800;
@@ -304,7 +304,7 @@
 }
 
 .sales-picker--h5 .sales-picker__stat-value--accent {
-  color: #ff6b00;
+  color: #6366f1;
 }
 
 .sales-picker__btn-primary--full {

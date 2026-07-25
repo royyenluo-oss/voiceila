@@ -1,8 +1,16 @@
 import { NextRequest } from "next/server";
 import { jsonErr, jsonOk } from "@/lib/api/json-error";
-import { getSessionUserId } from "@/lib/auth/session-user";
 import type { RawPickPayload } from "@/lib/onboarding/pick-session";
 import { setMpLocationPick, takeMpLocationPick } from "@/lib/mp/location-pick-cache";
+
+/**
+ * pickId 作为能力令牌（web-view sessionStorage 持有）。
+ * 不依赖登录态：原生 wx.request 与 web-view Cookie 常隔离，强制 session 会导致选点永远失败。
+ */
+function isValidPickId(pickId: string): boolean {
+  if (pickId.length < 16 || pickId.length > 80) return false;
+  return /^[A-Za-z0-9_-]+$/.test(pickId);
+}
 
 function parsePayload(body: unknown): { pickId: string; payload: RawPickPayload } | null {
   if (!body || typeof body !== "object") return null;
@@ -12,7 +20,9 @@ function parsePayload(body: unknown): { pickId: string; payload: RawPickPayload 
   const address = typeof o.address === "string" ? o.address.trim() : "";
   const latitude = Number(o.latitude);
   const longitude = Number(o.longitude);
-  if (!pickId || !address || !Number.isFinite(latitude) || !Number.isFinite(longitude)) return null;
+  if (!isValidPickId(pickId) || !address || !Number.isFinite(latitude) || !Number.isFinite(longitude)) {
+    return null;
+  }
   return {
     pickId,
     payload: {
@@ -29,9 +39,6 @@ function parsePayload(body: unknown): { pickId: string; payload: RawPickPayload 
 
 /** 小程序 wx.chooseLocation 结果暂存（原生页 POST，H5 web-view GET 消费） */
 export async function POST(req: NextRequest) {
-  const userId = await getSessionUserId(req);
-  if (!userId) return jsonErr("未登录", 401);
-
   let body: unknown;
   try {
     body = await req.json();
@@ -47,11 +54,8 @@ export async function POST(req: NextRequest) {
 }
 
 export async function GET(req: NextRequest) {
-  const userId = await getSessionUserId(req);
-  if (!userId) return jsonErr("未登录", 401);
-
-  const pickId = req.nextUrl.searchParams.get("pickId")?.trim();
-  if (!pickId) return jsonErr("缺少 pickId", 400);
+  const pickId = req.nextUrl.searchParams.get("pickId")?.trim() ?? "";
+  if (!isValidPickId(pickId)) return jsonErr("缺少 pickId", 400);
 
   const payload = takeMpLocationPick(pickId);
   if (!payload) return jsonErr("选点结果未就绪", 404);

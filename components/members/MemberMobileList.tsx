@@ -52,7 +52,7 @@ export function MemberMobileList({ rows, tagNames, loading, onEdit, onPoints, on
           {(tagNames[m.id] ?? []).length > 0 ? (
             <div className="flex flex-wrap gap-1 pb-1">
               {(tagNames[m.id] ?? []).map((t) => (
-                <span key={t} className="rounded bg-[#fff3eb] px-1.5 py-0.5 text-[10px] text-orange-800">
+                <span key={t} className="rounded bg-[#eef2ff] px-1.5 py-0.5 text-[10px] text-indigo-800">
                   {t}
                 </span>
               ))}

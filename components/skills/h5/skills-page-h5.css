@@ -1,0 +1,127 @@
+.skills-h5 {
+  min-height: calc(100dvh - var(--merchant-bottom-nav-h, 4.5rem));
+  padding: 0.75rem 1rem calc(var(--merchant-bottom-nav-h, 4.5rem) + 1rem);
+  background: #f5f6fa;
+  color: #111827;
+}
+
+.skills-h5__header {
+  margin-bottom: 0.85rem;
+}
+
+.skills-h5__title {
+  margin: 0;
+  font-size: 1.35rem;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+
+.skills-h5__sub {
+  margin: 0.25rem 0 0;
+  font-size: 0.8125rem;
+  color: #9ca3af;
+}
+
+.skills-h5__list {
+  list-style: none;
+  margin: 0;
+  padding: 0.35rem 0;
+  background: #fff;
+  border-radius: 14px;
+  border: 1px solid #eef0f4;
+  overflow: hidden;
+}
+
+.skills-h5__row {
+  display: flex;
+  align-items: center;
+  gap: 0.85rem;
+  width: 100%;
+  padding: 0.9rem 1rem;
+  border: none;
+  border-bottom: 1px solid #f3f4f6;
+  background: #fff;
+  text-align: left;
+  cursor: pointer;
+}
+
+.skills-h5__row:last-child {
+  border-bottom: none;
+}
+
+.skills-h5__row:disabled {
+  cursor: default;
+  opacity: 0.72;
+}
+
+.skills-h5__icon {
+  flex-shrink: 0;
+  width: 2.75rem;
+  height: 2.75rem;
+  border-radius: 12px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: #eef2ff;
+}
+
+.skills-h5__icon--cross {
+  background: #e0f2fe;
+}
+
+.skills-h5__icon--trade {
+  background: #d1fae5;
+}
+
+.skills-h5__icon--video {
+  background: #fef3c7;
+}
+
+.skills-h5__body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  min-width: 0;
+}
+
+.skills-h5__name {
+  font-size: 0.9375rem;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.skills-h5__soon {
+  font-style: normal;
+  font-size: 0.65rem;
+  font-weight: 600;
+  color: #9ca3af;
+  background: #f3f4f6;
+  border-radius: 999px;
+  padding: 0.1rem 0.4rem;
+}
+
+.skills-h5__desc {
+  font-size: 0.75rem;
+  color: #6b7280;
+  line-height: 1.4;
+}
+
+.skills-h5__section {
+  margin-top: 1.25rem;
+}
+
+.skills-h5__section-title {
+  margin: 0 0 0.35rem;
+  font-size: 0.8125rem;
+  font-weight: 700;
+  color: #6b7280;
+}
+
+.skills-h5__hint {
+  margin: 0;
+  font-size: 0.75rem;
+  color: #9ca3af;
+  line-height: 1.45;
+}

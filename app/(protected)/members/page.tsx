@@ -215,7 +215,7 @@ export default function MembersPage() {
     const { error } = await supabase.from("member_tags").insert({
       store_id: storeId,
       name: newTagName.trim(),
-      color: "#ff6b00",
+      color: "#6366f1",
     });
     if (error) toast(`创建失败：${error.message}`, "error");
     else {
@@ -599,7 +599,7 @@ export default function MembersPage() {
                         <span className="text-gray-400">-</span>
                       ) : (
                         (memberTagMap[m.id] ?? []).map((nm) => (
-                          <span key={nm} className="rounded bg-[#fff3eb] px-1 py-0.5 text-[10px] text-orange-800">
+                          <span key={nm} className="rounded bg-[#eef2ff] px-1 py-0.5 text-[10px] text-indigo-800">
                             {nm}
                           </span>
                         ))
@@ -636,7 +636,7 @@ export default function MembersPage() {
                           setCouponTplId(coupons[0]?.id ?? "");
                           setModal("coupon");
                         }}
-                        className="rounded border border-orange-100 bg-[#fff3eb] px-2 py-0.5 text-xs text-[#ff6b00]"
+                        className="rounded border border-indigo-100 bg-[#eef2ff] px-2 py-0.5 text-xs text-[#6366f1]"
                       >
                         发券
                       </button>
@@ -733,7 +733,7 @@ export default function MembersPage() {
               <button type="button" onClick={() => setModal(null)} className="rounded-lg border px-3 py-2 text-sm">
                 取消
               </button>
-              <button type="submit" className="rounded-lg bg-[#ff6b00] px-3 py-2 text-sm text-white">
+              <button type="submit" className="rounded-lg bg-[#6366f1] px-3 py-2 text-sm text-white">
                 保存
               </button>
             </div>
@@ -773,7 +773,7 @@ export default function MembersPage() {
               <button
                 type="button"
                 onClick={() => void saveMemberTagAssignments()}
-                className="rounded-lg bg-[#ff6b00] px-3 py-2 text-sm text-white"
+                className="rounded-lg bg-[#6366f1] px-3 py-2 text-sm text-white"
               >
                 保存
               </button>
@@ -805,7 +805,7 @@ export default function MembersPage() {
               <button
                 type="button"
                 onClick={() => void issueCoupon()}
-                className="rounded-lg bg-[#ff6b00] px-3 py-2 text-sm text-white"
+                className="rounded-lg bg-[#6366f1] px-3 py-2 text-sm text-white"
               >
                 确认发放
               </button>
@@ -833,7 +833,7 @@ export default function MembersPage() {
               <button
                 type="button"
                 onClick={() => void applyPoints()}
-                className="rounded-lg bg-[#ff6b00] px-3 py-2 text-sm text-white"
+                className="rounded-lg bg-[#6366f1] px-3 py-2 text-sm text-white"
               >
                 确认
               </button>
@@ -863,7 +863,7 @@ export default function MembersPage() {
               <button
                 type="button"
                 onClick={() => void applyBalance()}
-                className="rounded-lg bg-[#ff6b00] px-3 py-2 text-sm text-white"
+                className="rounded-lg bg-[#6366f1] px-3 py-2 text-sm text-white"
               >
                 确认
               </button>
@@ -944,7 +944,7 @@ export default function MembersPage() {
               <button
                 type="button"
                 onClick={() => void createInvite()}
-                className="rounded-lg bg-[#ff6b00] px-3 py-2 text-sm text-white"
+                className="rounded-lg bg-[#6366f1] px-3 py-2 text-sm text-white"
               >
                 保存邀请码
               </button>

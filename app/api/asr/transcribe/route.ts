@@ -40,6 +40,9 @@ export async function POST(req: NextRequest) {
 
     if (asr.template_key === "xfyun_asr_batch" || asr.template_key === "xfyun_iat_realtime") {
       const { apiKey, apiSecret, appId } = getXfyunAsrCredentials(asr);
+      if (!apiKey || !apiSecret || !appId) {
+        return jsonErr("讯飞语音识别未配置完整（需 APIKey / APISecret / APPID）", 503);
+      }
       text = await invokeXfyunIatFromPcm({
         apiKey,
         apiSecret,
@@ -52,7 +55,7 @@ export async function POST(req: NextRequest) {
     } else {
       const secretKey = getSecretKey(asr.extra_config);
       if (!asr.api_key.trim() || !secretKey) {
-        return jsonErr("百度 API Key / Secret Key 未配置完整", 503);
+        return jsonErr("语音识别密钥未配置完整，请在员工后台 AI 设置中选择已配置的讯飞/百度 ASR", 503);
       }
       const out = await invokeBaiduAsr({
         apiKey: asr.api_key,

@@ -5,6 +5,12 @@ Page({
     error: "",
   },
 
+  /**
+   * 若从业务页误入且 web-view 会话仍有效：用户点一次「微信登录」仍会走完整流程。
+   * 冷启动入口已改为 index→home，此处不再强制踢回。
+   */
+  onShow() {},
+
   onAgreeChange(e) {
     const values = e.detail.value || [];
     const agreed = values.indexOf("yes") >= 0;

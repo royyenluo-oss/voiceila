@@ -17,8 +17,8 @@ export function MerchantLogo({ size = 40, className = "" }: { size?: number; cla
       <rect x="26" y="10" width="3" height="20" rx="1.5" fill="white" />
       <defs>
         <linearGradient id="merchant-logo-grad" x1="0" y1="0" x2="40" y2="40" gradientUnits="userSpaceOnUse">
-          <stop stopColor="#FF8534" />
-          <stop offset="1" stopColor="#FF6B00" />
+          <stop stopColor="#818cf8" />
+          <stop offset="1" stopColor="#6366f1" />
         </linearGradient>
       </defs>
     </svg>

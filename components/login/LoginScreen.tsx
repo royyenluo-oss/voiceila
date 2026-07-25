@@ -12,11 +12,11 @@ import {
 import { isWechatLoginMessage } from "@/lib/auth/wechat-login-message";
 import { isValidCnMobile, normalizePhone } from "@/lib/auth/phone-utils";
 import { normalizeSmsCodeInput, SMS_CODE_LENGTH } from "@/lib/auth/sms-code";
-import { fetchWechatMpConfig, wechatMpLogin } from "@/lib/auth/wechat-mp-client";
+import { fetchWechatMpConfig } from "@/lib/auth/wechat-mp-client";
 import { isWechatBrowser } from "@/lib/merchant/is-wechat-browser";
 import { MOBILE_H5_MEDIA } from "@/lib/merchant/is-mobile-h5";
 import { navigateByOnboarding } from "@/lib/auth/onboarding-nav";
-import { redirectMiniProgram } from "@/lib/miniprogram-bridge";
+import { detectMiniProgramAsync, redirectMiniProgram } from "@/lib/miniprogram-bridge";
 import { STAFF_REF_COOKIE, STAFF_REF_PARAM } from "@/lib/auth/staff-referral";
 import { AGREEMENT_WARN_TEXT } from "@/lib/legal-config";
 import { OfficialSiteNav } from "@/components/official/OfficialSiteNav";
@@ -120,8 +120,19 @@ export function LoginScreen() {
   );
 
   useEffect(() => {
-    const inMp = detectMiniProgram();
-    setIsMiniProgram(inMp);
+    const syncMp = () => {
+      void detectMiniProgramAsync().then((inMp) => {
+        setIsMiniProgram(inMp);
+        if (inMp) {
+          // 清掉历史「未检测到 wx.login」等误报
+          setStatusNote((prev) =>
+            prev.includes("wx.login") || prev.includes("WebView") ? "" : prev
+          );
+          void fetchWechatMpConfig().then((j) => setMpConfigured(Boolean(j.mpConfigured)));
+        }
+      });
+    };
+    syncMp();
     setIsWechatInApp(isWechatBrowser());
     const err = new URLSearchParams(window.location.search).get("wechat_error");
     if (err) setStatusNote(decodeURIComponent(err));
@@ -137,55 +148,32 @@ export function LoginScreen() {
       }
     }
 
-    if (inMp) {
-      void fetchWechatMpConfig().then((j) => setMpConfigured(Boolean(j.mpConfigured)));
-    }
-
     const mq = window.matchMedia(MOBILE_H5_MEDIA);
     const syncViewport = () => setIsMobileH5(mq.matches);
     syncViewport();
     mq.addEventListener("change", syncViewport);
-    return () => mq.removeEventListener("change", syncViewport);
+    window.addEventListener("pageshow", syncMp);
+    document.addEventListener("visibilitychange", syncMp);
+    return () => {
+      mq.removeEventListener("change", syncViewport);
+      window.removeEventListener("pageshow", syncMp);
+      document.removeEventListener("visibilitychange", syncMp);
+    };
   }, []);
 
-  async function handleMiniProgramLogin() {
+async function handleMiniProgramLogin() {
     setStatusNote("");
     if (!requireAgreement()) return;
-    const w = window as unknown as {
-      wx?: {
-        login: (o: { success: (r: { code: string }) => void; fail: (e: { errMsg: string }) => void }) => void;
-      };
-    };
-    if (!w.wx?.login) {
-      setStatusNote("未检测到 wx.login，请在微信小程序 WebView 或原生小程序中打开");
-      return;
-    }
+    // web-view 内没有 wx.login，必须跳原生小程序登录页
     setMpLoading(true);
     try {
-      const jsCode = await new Promise<string>((resolve, reject) => {
-        w.wx!.login({
-          success: (r) => resolve(r.code),
-          fail: (e) => reject(new Error(e.errMsg)),
-        });
-      });
-      const loginRes = await wechatMpLogin(jsCode);
-      if (loginRes.user?.id) {
-        try {
-          localStorage.setItem(
-            "voiceila_session",
-            JSON.stringify({ userId: loginRes.user.id, phone: "", at: Date.now(), channel: "miniprogram" })
-          );
-        } catch {
-          /* ignore */
+      const ok = await redirectMiniProgram("/pages/login/login", "navigateTo");
+      if (!ok) {
+        const ok2 = await redirectMiniProgram("/pages/login/login", "reLaunch");
+        if (!ok2) {
+          setStatusNote("无法打开小程序登录页，请从微信小程序重新进入");
         }
       }
-      if (loginRes.requirePhoneBind) {
-        router.replace("/bind-phone");
-        return;
-      }
-      await navigateByOnboarding(router);
-    } catch (e) {
-      setStatusNote(e instanceof Error ? e.message : "小程序登录失败");
     } finally {
       setMpLoading(false);
     }
@@ -201,9 +189,19 @@ export function LoginScreen() {
           await navigateByOnboarding(router);
           return;
         }
-        /* 小程序 WebView 内已有原生登录；/login/mp 正在换票，勿打断 */
+        /**
+         * 小程序：仅首次进 /login 时跳原生登录页。
+         * 勿每次挂载都 reLaunch（否则冷启动进业务页→无 cookie 瞬间→反复甩到登录）。
+         * /login/mp 换票中勿打断。
+         */
         const path = window.location.pathname;
-        if (!cancelled && detectMiniProgram() && !path.startsWith("/login/mp")) {
+        if (
+          !cancelled &&
+          detectMiniProgram() &&
+          !path.startsWith("/login/mp") &&
+          !sessionStorage.getItem("voiceila_mp_login_launched")
+        ) {
+          sessionStorage.setItem("voiceila_mp_login_launched", "1");
           redirectMiniProgram("/pages/login/login", "reLaunch");
         }
       } catch {
@@ -588,7 +586,7 @@ export function LoginScreen() {
     <main
       className={`login-page login-page--with-nav${isMobileH5 ? " login-page--h5" : ""}`}
     >
-      {!isMobileH5 ? <OfficialSiteNav variant="minimal" showMenu={false} /> : null}
+      {!isMobileH5 ? <OfficialSiteNav variant="minimal" showMenu={false} rightAction="home" /> : null}
       <div className="login-page__bg" aria-hidden />
       <div className="login-page__inner">
         <aside className="login-page__hero" aria-hidden>

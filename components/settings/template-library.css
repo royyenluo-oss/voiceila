@@ -1,0 +1,236 @@
+/* 模板库 — 对齐 Figma 77:2795 */
+
+.tpl-lib {
+  --tpl-indigo: #6366f1;
+  --tpl-violet: #a855f7;
+  --tpl-chip: #f3f4f6;
+  --tpl-chip-on: #eef2ff;
+  --tpl-text: #111827;
+  --tpl-muted: #6b7280;
+  position: relative;
+  min-height: 60vh;
+  padding-bottom: 5.5rem;
+  color: var(--tpl-text);
+}
+
+.tpl-lib--h5 {
+  padding: 0 0 6.5rem;
+}
+
+.settings-templates-h5 {
+  min-height: calc(100dvh - var(--merchant-bottom-nav-h, 4.5rem));
+  padding: 0.35rem 1rem calc(var(--merchant-bottom-nav-h, 4.5rem) + 0.5rem);
+  background: #f5f6fa;
+}
+
+.tpl-lib__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.75rem 0 0.85rem;
+  border-bottom: 1px solid #e5e7eb;
+  margin-bottom: 1rem;
+}
+
+.tpl-lib__title {
+  margin: 0;
+  font-size: 1.125rem;
+  font-weight: 700;
+}
+
+.tpl-lib__add {
+  border: none;
+  background: transparent;
+  color: var(--tpl-indigo);
+  font-size: 0.9375rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.tpl-lib__section {
+  margin-bottom: 1.1rem;
+}
+
+.tpl-lib__section-label {
+  margin: 0 0 0.55rem;
+  font-size: 0.8125rem;
+  color: var(--tpl-muted);
+}
+
+.tpl-lib__packs {
+  margin-bottom: 1.15rem;
+}
+
+.tpl-lib__pack-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.tpl-lib__pack-chip {
+  border: 1px solid #e5e7eb;
+  background: #fff;
+  border-radius: 999px;
+  padding: 0.35rem 0.7rem;
+  font-size: 0.75rem;
+  color: #374151;
+  cursor: pointer;
+}
+
+.tpl-lib__pack-chip.is-active {
+  border-color: var(--tpl-indigo);
+  background: var(--tpl-chip-on);
+  color: var(--tpl-indigo);
+  font-weight: 600;
+}
+
+.tpl-lib__grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.45rem;
+}
+
+.tpl-lib__grid--fixed {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.tpl-lib__chip {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 2.5rem;
+  padding: 0.4rem 0.35rem;
+  border: none;
+  border-radius: 4px;
+  background: var(--tpl-chip);
+  color: #374151;
+  font-size: 0.8125rem;
+  text-align: center;
+  cursor: pointer;
+}
+
+.tpl-lib__chip.is-selected {
+  background: var(--tpl-chip-on);
+  color: #312e81;
+  font-weight: 600;
+}
+
+.tpl-lib__chip.is-locked {
+  cursor: default;
+}
+
+.tpl-lib__check {
+  position: absolute;
+  right: 4px;
+  bottom: 4px;
+  width: 12px;
+  height: 12px;
+  border-radius: 999px;
+  background: var(--tpl-indigo);
+}
+
+.tpl-lib__check::after {
+  content: "";
+  position: absolute;
+  left: 3.5px;
+  top: 1.5px;
+  width: 3px;
+  height: 6px;
+  border: solid #fff;
+  border-width: 0 1.5px 1.5px 0;
+  transform: rotate(45deg);
+}
+
+.tpl-lib__hint {
+  font-size: 0.875rem;
+  color: var(--tpl-muted);
+}
+
+.tpl-lib__custom {
+  margin: 1rem 0;
+  padding: 0.85rem;
+  border-radius: 10px;
+  background: #fff;
+  border: 1px solid #e5e7eb;
+}
+
+.tpl-lib__input {
+  width: 100%;
+  margin-bottom: 0.65rem;
+  padding: 0.65rem 0.75rem;
+  border: 1px solid #e5e7eb;
+  border-radius: 8px;
+  font-size: 0.875rem;
+}
+
+.tpl-lib__footer {
+  position: sticky;
+  bottom: 0;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.65rem;
+  padding: 0.75rem 0 calc(0.75rem + env(safe-area-inset-bottom, 0px));
+  background: linear-gradient(180deg, rgba(245, 246, 250, 0) 0%, #f5f6fa 28%, #f5f6fa 100%);
+}
+
+.tpl-lib--h5 .tpl-lib__footer {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 30;
+  margin: 0;
+  padding: 0.75rem 1rem calc(0.75rem + env(safe-area-inset-bottom, 0px));
+  background: #fff;
+  border-top: 1px solid #e5e7eb;
+  box-shadow: 0 -6px 20px rgba(15, 23, 42, 0.06);
+}
+
+.tpl-lib--embedded.tpl-lib--h5 {
+  padding-bottom: 5.5rem;
+}
+
+.settings-templates-h5 .h5-subpage-header,
+.settings-h5--subpage .tpl-lib__add {
+  background: transparent;
+}
+
+.tpl-lib--pc .tpl-lib__footer {
+  position: static;
+  margin-top: 1.25rem;
+  background: transparent;
+  max-width: 28rem;
+}
+
+.tpl-lib__btn-cancel {
+  border: none;
+  border-radius: 10px;
+  background: #9ca3af;
+  color: #fff;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  padding: 0.85rem 0.5rem;
+  cursor: pointer;
+}
+
+.tpl-lib__btn-primary {
+  border: none;
+  border-radius: 10px;
+  background: linear-gradient(90deg, #6366f1 0%, #a855f7 100%);
+  color: #fff;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  padding: 0.85rem 0.5rem;
+  cursor: pointer;
+}
+
+.tpl-lib__btn-primary--block {
+  width: 100%;
+}
+
+.tpl-lib__btn-primary:disabled,
+.tpl-lib__btn-cancel:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}

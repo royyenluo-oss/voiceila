@@ -1,15 +1,15 @@
-/* Voicela 商户端 — 全局橙色主题（对齐 Figma 设计稿） */
+/* Voicela 商户端 — 白底 + 蓝紫主色（对齐官网 / GuideX） */
 
 .merchant-shell {
   --merchant-bottom-nav-h: calc(4.5rem + env(safe-area-inset-bottom, 0px));
   --merchant-mobile-topbar-h: 3rem;
-  --m-accent: #ff6b00;
-  --m-accent-hover: #e85f00;
-  --m-accent-soft: #fff3eb;
-  --m-accent-border: rgba(255, 107, 0, 0.22);
-  --m-bg: #fff8f5;
+  --m-accent: #6366f1;
+  --m-accent-hover: #4f46e5;
+  --m-accent-soft: #eef2ff;
+  --m-accent-border: rgba(99, 102, 241, 0.22);
+  --m-bg: #ffffff;
   --m-surface: #ffffff;
-  --m-text: #111827;
+  --m-text: #141429;
   --m-text-secondary: #4b5563;
   --m-muted: #9ca3af;
   --m-border: rgba(15, 23, 42, 0.08);
@@ -330,7 +330,7 @@
 
 .merchant-select:focus {
   border-color: var(--m-accent-border);
-  box-shadow: 0 0 0 3px rgba(255, 107, 0, 0.12);
+  box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.12);
 }
 
 .merchant-select:disabled {
@@ -347,11 +347,11 @@
   padding: 0.55rem 1rem;
   border: none;
   border-radius: 12px;
-  background: linear-gradient(135deg, #ff6b00 0%, #ff8534 100%);
+  background: linear-gradient(135deg, #6366f1 0%, #818cf8 100%);
   font-size: 0.875rem;
   font-weight: 700;
   color: #fff;
-  box-shadow: 0 6px 16px rgba(255, 107, 0, 0.28);
+  box-shadow: 0 6px 16px rgba(99, 102, 241, 0.28);
   cursor: pointer;
   transition: filter 0.12s, opacity 0.12s;
 }
@@ -383,7 +383,7 @@
 }
 
 .merchant-btn-secondary:hover:not(:disabled) {
-  background: #ffe8d6;
+  background: #e0e7ff;
 }
 
 .merchant-btn-outline {
@@ -548,7 +548,7 @@
 
 .merchant-input:focus {
   border-color: var(--m-accent-border);
-  box-shadow: 0 0 0 3px rgba(255, 107, 0, 0.12);
+  box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.12);
 }
 
 /* —— 表格 —— */
@@ -778,7 +778,7 @@
 .merchant-bar__fill {
   height: 100%;
   border-radius: 999px;
-  background: linear-gradient(90deg, #ff6b00, #ff8534);
+  background: linear-gradient(90deg, #6366f1, #818cf8);
   transition: width 0.2s;
 }
 
@@ -855,23 +855,24 @@
 }
 
 .merchant-bottom-nav--h5 .merchant-bottom-nav__svg {
-  width: 1.35rem;
-  height: 1.35rem;
+  width: 1.4rem;
+  height: 1.4rem;
   flex-shrink: 0;
+  display: block;
 }
 
 .merchant-bottom-nav__voice {
   position: relative;
-  top: -1.1rem;
+  top: -0.55rem;
   display: flex;
+  flex-direction: column;
   align-items: center;
-  justify-content: center;
-  width: 3.75rem;
-  height: 3.75rem;
-  margin: 0 0.15rem;
+  justify-content: flex-start;
+  gap: 0.15rem;
+  width: 3.6rem;
+  margin: 0 0.1rem;
   padding: 0;
   border: none;
-  border-radius: 999px;
   background: transparent;
   box-shadow: none;
   cursor: pointer;
@@ -879,13 +880,35 @@
   -webkit-touch-callout: none;
   -webkit-user-select: none;
   user-select: none;
+  color: #6b7280;
+  font-size: 0.65rem;
+  font-weight: 600;
+  line-height: 1;
 }
 
-.merchant-bottom-nav__voice img {
-  width: 100%;
-  height: 100%;
-  object-fit: contain;
-  filter: none;
+.merchant-bottom-nav__voice-disc {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.85rem;
+  height: 2.85rem;
+  border-radius: 999px;
+  background: #ffffff;
+  border: 1px solid #e5e7eb;
+  box-shadow: 0 4px 12px rgba(17, 24, 39, 0.08);
+}
+
+.merchant-bottom-nav__voice--active {
+  color: #6366f1;
+}
+
+.merchant-bottom-nav__voice--active .merchant-bottom-nav__voice-disc {
+  border-color: #c7d2fe;
+  box-shadow: 0 4px 12px rgba(99, 102, 241, 0.12);
+}
+
+.merchant-bottom-nav__voice-label {
+  margin-top: 0.05rem;
 }
 
 .merchant-bottom-nav__dot {
@@ -922,6 +945,12 @@
 
 .merchant-shell--mobile-nav {
   padding-bottom: var(--merchant-bottom-nav-h);
+}
+
+/** 二级页隐藏底栏时去掉占位，避免底部大块空白 */
+.merchant-shell--mobile-nav.merchant-shell--no-bottom-nav {
+  --merchant-bottom-nav-h: env(safe-area-inset-bottom, 0px);
+  padding-bottom: env(safe-area-inset-bottom, 0px);
 }
 
 .merchant-fixed-above-nav {
@@ -972,7 +1001,7 @@
   flex-shrink: 0;
   font-size: 0.8125rem;
   font-weight: 600;
-  color: #ff6b00;
+  color: #6366f1;
   text-decoration: none;
 }
 

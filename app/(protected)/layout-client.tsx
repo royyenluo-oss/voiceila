@@ -17,13 +17,14 @@ import type { MerchantSessionSnapshot } from "@/lib/auth/session-context-server"
 import { MerchantProfileGate } from "@/components/merchant/MerchantProfileGate";
 import { VoiceAssistantProvider } from "@/components/merchant/VoiceAssistantContext";
 import { H5VoiceProvider } from "@/components/h5/H5VoiceProvider";
+import { BillingQuotaListener } from "@/components/billing/BillingQuotaListener";
 import {
   MerchantAssistantToggle,
   MerchantVoiceToggle,
 } from "@/components/merchant/MerchantAiAssistant";
 import { filterNavByPermissions, OWNER_DEFAULT_PERMISSIONS } from "@/lib/auth/menu-permissions";
 import { useSessionContext } from "@/components/auth/SessionContext";
-import { isH5TabRoute } from "@/lib/merchant/h5-shell-routes";
+import { isH5TabRoute, shouldShowH5BottomNav } from "@/lib/merchant/h5-shell-routes";
 import "@/components/layout/merchant-account-menu.css";
 import "@/components/merchant/merchant-theme.css";
 import "@/components/h5/h5-page.css";
@@ -47,6 +48,7 @@ function ProtectedLayoutInner({
   const { permissions: rawPermissions } = useSessionContext();
 
   const hideMobileTopbar = isH5TabRoute(pathname);
+  const showBottomNav = shouldShowH5BottomNav(pathname);
 
   const permissions = useMemo(
     () => (rawPermissions.length > 0 ? rawPermissions : [...OWNER_DEFAULT_PERMISSIONS]),
@@ -78,7 +80,7 @@ function ProtectedLayoutInner({
           <VoiceAssistantProvider>
             <H5VoiceProvider>
             <main
-              className={`merchant-shell merchant-shell--mobile-nav min-h-screen ${hideMobileTopbar ? "merchant-shell--h5-nav bg-white" : "bg-[#fff8f5]"}`}
+              className={`merchant-shell merchant-shell--mobile-nav min-h-screen ${hideMobileTopbar ? "merchant-shell--h5-nav bg-white" : "bg-white"}${showBottomNav ? "" : " merchant-shell--no-bottom-nav"}`}
             >
               <div className="merchant-shell__inner mx-auto grid max-w-[min(100%,1920px)] grid-cols-1 gap-4 md:grid-cols-[240px_1fr] md:px-4 md:py-4">
                 <MerchantSidebar items={navItems.map((item) => ({ key: item.key, href: item.href, label: item.label }))} />
@@ -101,8 +103,9 @@ function ProtectedLayoutInner({
                 </div>
               </div>
 
-              <MerchantMobileNav permissions={permissions.map(String)} />
+              {showBottomNav ? <MerchantMobileNav permissions={permissions.map(String)} /> : null}
               <MerchantAiAssistant />
+              <BillingQuotaListener />
             </main>
             </H5VoiceProvider>
           </VoiceAssistantProvider>

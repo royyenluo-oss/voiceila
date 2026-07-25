@@ -121,7 +121,7 @@ export function MerchantProfileGate({ children }: { children: React.ReactNode })
 
   if (session.loading || (!session.profileComplete && isOwner)) {
     return (
-      <main className="flex min-h-[100dvh] items-center justify-center bg-[#fff8f5]">
+      <main className="flex min-h-[100dvh] items-center justify-center bg-[#ffffff]">
         <p className="text-sm text-gray-500">正在跳转…</p>
       </main>
     );
@@ -195,7 +195,7 @@ export function MerchantProfileGate({ children }: { children: React.ReactNode })
           <button
             type="submit"
             disabled={saving}
-            className="mt-4 w-full rounded-lg bg-[#ff6b00] py-2 text-sm text-white disabled:opacity-60"
+            className="mt-4 w-full rounded-lg bg-[#6366f1] py-2 text-sm text-white disabled:opacity-60"
           >
             {saving ? "保存中..." : "保存并进入系统"}
           </button>

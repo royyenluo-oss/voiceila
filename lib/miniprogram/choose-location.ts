@@ -1,4 +1,4 @@
-import { isMiniProgramWebView, redirectMiniProgram } from "@/lib/miniprogram-bridge";
+import { isMiniProgramWebView, detectMiniProgramAsync, redirectMiniProgram } from "@/lib/miniprogram-bridge";
 import {
   MP_LOC_PICK_ID_KEY,
   persistOnboardingH5Tab,
@@ -12,37 +12,43 @@ export function canUseMiniProgramChooseLocation(): boolean {
   return isMiniProgramWebView();
 }
 
-/** 打开小程序原生 wx.chooseLocation 页 */
-export function openMiniProgramChooseLocation(opts?: {
+export async function canUseMiniProgramChooseLocationAsync(): Promise<boolean> {
+  return detectMiniProgramAsync();
+}
+
+/** 打开小程序原生选点页（页内按钮触发 wx.chooseLocation） */
+export async function openMiniProgramChooseLocation(opts?: {
   returnPath?: string;
   h5ReturnTab?: string;
-}) {
-  if (typeof window === "undefined") return;
+}): Promise<boolean> {
+  if (typeof window === "undefined") return false;
 
   const pickId =
     typeof crypto !== "undefined" && crypto.randomUUID
       ? crypto.randomUUID()
       : `mp_${Date.now()}_${Math.random().toString(36).slice(2)}`;
 
+  const returnPath = opts?.returnPath ?? window.location.pathname + window.location.search;
+
   try {
     sessionStorage.setItem(MP_LOC_PICK_ID_KEY, pickId);
-    const returnPath = opts?.returnPath ?? window.location.pathname + window.location.search;
     sessionStorage.setItem(LOC_PICKER_RETURN_KEY, returnPath);
     if (opts?.h5ReturnTab) persistOnboardingH5Tab(opts.h5ReturnTab as "create");
   } catch {
     /* ignore */
   }
 
-  redirectMiniProgram(
-    `/pages/choose-location/choose-location?pickId=${encodeURIComponent(pickId)}`,
-    "navigateTo"
-  );
+  const url =
+    `/pages/choose-location/choose-location?pickId=${encodeURIComponent(pickId)}` +
+    `&returnPath=${encodeURIComponent(returnPath)}`;
+
+  return redirectMiniProgram(url, "navigateTo");
 }
 
 /** 轮询服务端缓存的小程序选点结果（web-view 从原生页返回后调用） */
 export async function fetchMiniProgramChooseLocation(
   pickId: string,
-  retries = 6
+  retries = 8
 ): Promise<RawPickPayload | null> {
   for (let i = 0; i < retries; i++) {
     try {
@@ -58,7 +64,7 @@ export async function fetchMiniProgramChooseLocation(
       if (i === retries - 1) return null;
     }
     if (i < retries - 1) {
-      await new Promise((r) => setTimeout(r, 180));
+      await new Promise((r) => setTimeout(r, 250));
     }
   }
   return null;

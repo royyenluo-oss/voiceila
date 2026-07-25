@@ -49,7 +49,7 @@
 .merchant-ai-avatar__img {
   width: 100%;
   height: 100%;
-  filter: drop-shadow(0 8px 20px rgba(255, 107, 0, 0.35));
+  filter: drop-shadow(0 8px 20px rgba(99, 102, 241, 0.35));
   object-fit: contain;
 }
 
@@ -57,7 +57,7 @@
   position: absolute;
   inset: 8%;
   border-radius: 50%;
-  background: radial-gradient(circle, rgba(255, 107, 0, 0.35) 0%, rgba(255, 107, 0, 0) 70%);
+  background: radial-gradient(circle, rgba(99, 102, 241, 0.35) 0%, rgba(99, 102, 241, 0) 70%);
   opacity: 0;
   transform: scale(0.85);
   transition: opacity 0.2s, transform 0.2s;
@@ -124,7 +124,7 @@
   border-radius: 14px;
   background: #fff;
   box-shadow: 0 10px 28px rgba(15, 23, 42, 0.12);
-  border: 1px solid rgba(255, 107, 0, 0.15);
+  border: 1px solid rgba(99, 102, 241, 0.15);
 }
 
 .merchant-ai-bubble--muted {
@@ -138,11 +138,11 @@
   margin-bottom: 0.35rem;
   background: linear-gradient(
     90deg,
-    #ff6b00 0 20%,
+    #6366f1 0 20%,
     transparent 20% 35%,
-    #ff6b00 35% 55%,
+    #6366f1 35% 55%,
     transparent 55% 70%,
-    #ff6b00 70% 100%
+    #6366f1 70% 100%
   );
   border-radius: 2px;
 }
@@ -167,7 +167,7 @@
   align-items: center;
   gap: 0.5rem;
   padding: 0.75rem 1rem;
-  background: linear-gradient(135deg, #ff6b00 0%, #ff8534 100%);
+  background: linear-gradient(135deg, #6366f1 0%, #818cf8 100%);
   color: #fff;
 }
 
@@ -226,7 +226,7 @@
 }
 
 .merchant-ai-chat__msg--user p {
-  background: #fff3eb;
+  background: #eef2ff;
   color: #9a3412;
 }
 
@@ -252,10 +252,10 @@
 }
 
 .merchant-ai-chat__chip {
-  border: 1px solid rgba(255, 107, 0, 0.25);
+  border: 1px solid rgba(99, 102, 241, 0.25);
   border-radius: 999px;
-  background: #fff8f5;
-  color: #ff6b00;
+  background: #ffffff;
+  color: #6366f1;
   font-size: 0.75rem;
   font-weight: 600;
   padding: 0.3rem 0.65rem;
@@ -289,7 +289,7 @@
   height: 36px;
   border: none;
   border-radius: 50%;
-  background: #ff6b00;
+  background: #6366f1;
   color: #fff;
   font-size: 0.9rem;
   cursor: pointer;
@@ -315,9 +315,9 @@
 }
 
 .merchant-voice-toggle--on {
-  border-color: rgba(255, 107, 0, 0.35);
-  background: #fff8f5;
-  color: #ff6b00;
+  border-color: rgba(99, 102, 241, 0.35);
+  background: #ffffff;
+  color: #6366f1;
 }
 
 .merchant-voice-toggle:disabled {
@@ -334,7 +334,7 @@
 }
 
 .merchant-voice-toggle__pill--on {
-  background: #ff6b00;
+  background: #6366f1;
   color: #fff;
 }
 

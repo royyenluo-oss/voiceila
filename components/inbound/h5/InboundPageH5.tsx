@@ -1,6 +1,6 @@
 "use client";
 
-import { H5StoreDropdown } from "@/components/sales/h5/H5StoreDropdown";
+import { H5IconAlbum, H5IconCamera, H5IconExcel } from "@/components/layout/H5TabIcons";
 import "./inbound-page-h5.css";
 
 type Props = {
@@ -13,34 +13,18 @@ type Props = {
 export function InboundPageH5({ recognizing, onCamera, onAlbum, onExcel }: Props) {
   return (
     <div className="inbound-h5 md:hidden">
-      <header className="inbound-h5__header">
-        <H5StoreDropdown />
-      </header>
-
       <div className="inbound-h5__body">
         <div className="inbound-h5__grid">
-          <button
-            type="button"
-            className="inbound-h5__card"
-            disabled={recognizing}
-            onClick={onCamera}
-          >
+          <button type="button" className="inbound-h5__card" disabled={recognizing} onClick={onCamera}>
             <span className="inbound-h5__icon-wrap inbound-h5__icon-wrap--camera">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src="/h5-inbound/icon-camera.png" alt="" />
+              <H5IconCamera active className="inbound-h5__svg-icon" size={32} />
             </span>
             <span className="inbound-h5__card-label">拍照识别</span>
           </button>
 
-          <button
-            type="button"
-            className="inbound-h5__card"
-            disabled={recognizing}
-            onClick={onAlbum}
-          >
+          <button type="button" className="inbound-h5__card" disabled={recognizing} onClick={onAlbum}>
             <span className="inbound-h5__icon-wrap inbound-h5__icon-wrap--album">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src="/h5-inbound/icon-album.png" alt="" />
+              <H5IconAlbum active className="inbound-h5__svg-icon" size={32} />
             </span>
             <span className="inbound-h5__card-label">相册上传</span>
           </button>
@@ -52,8 +36,7 @@ export function InboundPageH5({ recognizing, onCamera, onAlbum, onExcel }: Props
             onClick={onExcel}
           >
             <span className="inbound-h5__icon-wrap inbound-h5__icon-wrap--excel">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src="/h5-inbound/icon-excel.png" alt="" />
+              <H5IconExcel active className="inbound-h5__svg-icon" size={32} />
             </span>
             <span className="inbound-h5__card-text">
               <span className="inbound-h5__card-label">导入Excel</span>

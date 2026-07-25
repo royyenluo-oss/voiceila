@@ -182,6 +182,16 @@ export default function SalesPage() {
   const [sizePickerCode, setSizePickerCode] = useState("");
   const [isMobileH5, setIsMobileH5] = useState(false);
   const [searchMode, setSearchMode] = useState(false);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    const q = params.get("q");
+    if (q?.trim()) {
+      setSearchInput(q.trim());
+      setSearchMode(true);
+    }
+  }, []);
   const [heldDraftQty, setHeldDraftQty] = useState(0);
   const [pendingScanQuery, setPendingScanQuery] = useState<string | null>(null);
 
@@ -199,7 +209,7 @@ export default function SalesPage() {
 
   const linesRef = useRef(lines);
   linesRef.current = lines;
-  const addProductRowRef = useRef<(row: InventoryRow) => Promise<void>>(async () => {});
+  const addProductRowRef = useRef<(row: InventoryRow, addQty?: number) => Promise<void>>(async () => {});
 
   const [copyOpen, setCopyOpen] = useState(false);
   const [copyOrders, setCopyOrders] = useState<
@@ -503,7 +513,8 @@ export default function SalesPage() {
     if (barcodeScan.error) setMessage(barcodeScan.error);
   }, [barcodeScan.error]);
 
-  async function addProductRow(row: InventoryRow) {
+  async function addProductRow(row: InventoryRow, addQty = 1) {
+    const qtyToAdd = Math.max(1, Math.min(99, Math.floor(addQty) || 1));
     const { data: inv, error: invErr } = await supabase
       .from("inventory_items")
       .select("current_stock,sale_price,member_sale_price")
@@ -537,7 +548,7 @@ export default function SalesPage() {
       const idx = prev.findIndex((l) => l.inventory_item_id === enriched.id);
       if (idx >= 0) {
         const l = prev[idx];
-        const nq = l.quantity + 1;
+        const nq = l.quantity + qtyToAdd;
         if (nq > liveStock) {
           blocked = true;
           return prev;
@@ -545,6 +556,10 @@ export default function SalesPage() {
         const next = [...prev];
         next[idx] = { ...l, quantity: nq, stock: liveStock };
         return next;
+      }
+      if (qtyToAdd > liveStock) {
+        blocked = true;
+        return prev;
       }
       return [
         ...prev,
@@ -556,7 +571,7 @@ export default function SalesPage() {
           color: enriched.color,
           size: enriched.size,
           stock: liveStock,
-          quantity: 1,
+          quantity: qtyToAdd,
           unit_price: price,
           discount_percent: 0,
         },
@@ -566,13 +581,49 @@ export default function SalesPage() {
       setMessage(`「${row.style}」库存不足（当前 ${liveStock}），已拦截超卖`);
       return;
     }
-    setMessage(`已添加：${row.style} ${row.color} ${row.size}`);
+    setMessage(`已添加：${row.style} ${row.color} ${row.size}${qtyToAdd > 1 ? ` ×${qtyToAdd}` : ""}`);
     void assistant?.speakAddProduct(row.style, row.color, row.size);
     setSearchOpen(false);
     setSearchInput("");
+    setSearchMode(false);
     searchRef.current?.focus();
   }
   addProductRowRef.current = addProductRow;
+
+  /** 对话助手直达加购：/dashboard?addId=&qty= */
+  useEffect(() => {
+    if (typeof window === "undefined" || !storeId) return;
+    const params = new URLSearchParams(window.location.search);
+    const addId = params.get("addId")?.trim();
+    if (!addId) return;
+    const qty = Math.max(1, Math.min(99, Number(params.get("qty")) || 1));
+    let cancelled = false;
+    void (async () => {
+      try {
+        const { data, error } = await supabase
+          .from("inventory_items")
+          .select("id,product_code,style,color,size,sale_price,member_sale_price,current_stock")
+          .eq("id", addId)
+          .eq("store_id", storeId)
+          .maybeSingle();
+        if (cancelled) return;
+        if (error || !data) {
+          setMessage("助手指定的商品未找到");
+          return;
+        }
+        await addProductRowRef.current(data as InventoryRow, qty);
+        const url = new URL(window.location.href);
+        url.searchParams.delete("addId");
+        url.searchParams.delete("qty");
+        window.history.replaceState({}, "", url.pathname + (url.search || ""));
+      } catch {
+        if (!cancelled) setMessage("助手加购失败，请手动搜索商品");
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [storeId, supabase]);
 
   useRegisterH5SalesVoice({
     storeId,
@@ -628,6 +679,13 @@ export default function SalesPage() {
         error?: string;
       };
       if (!res.ok || !j.ok || !j.data) {
+        if (res.status === 402 || (j as { code?: string }).code === "QUOTA_EXCEEDED") {
+          window.dispatchEvent(
+            new CustomEvent("voiceila:quota-exceeded", {
+              detail: { message: j.error ?? "本月额度已用完" },
+            })
+          );
+        }
         setMessage(j.error ?? "识图失败");
         return;
       }

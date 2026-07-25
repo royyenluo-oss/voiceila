@@ -3,6 +3,7 @@
 import { ProductThumb } from "@/components/sales/ProductThumb";
 import { H5StoreDropdown } from "@/components/sales/h5/H5StoreDropdown";
 import { H5CameraOverlay } from "@/components/h5/H5CameraOverlay";
+import { H5IconCamera } from "@/components/layout/H5TabIcons";
 import type { H5CameraMode } from "@/hooks/useH5CameraScanner";
 import type { SearchProductGroup } from "@/lib/product-code-aggregate";
 import type { RefObject } from "react";
@@ -116,8 +117,7 @@ export function SalesPageH5({
             autoComplete="off"
           />
           <button type="button" className="sales-h5__search-camera" onClick={onOpenScan} aria-label="扫一扫">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src="/h5-mine/icon-camera.png" alt="" />
+            <H5IconCamera active={false} size={22} />
           </button>
         </div>
       </div>

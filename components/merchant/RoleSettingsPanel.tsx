@@ -138,7 +138,7 @@ export function RoleSettingsPanel() {
         <button
           type="button"
           onClick={openAdd}
-          className="rounded-lg bg-[#ff6b00] px-4 py-2 text-sm font-medium text-white hover:bg-[#e85f00]"
+          className="rounded-lg bg-[#6366f1] px-4 py-2 text-sm font-medium text-white hover:bg-[#4f46e5]"
         >
           新增
         </button>
@@ -181,10 +181,10 @@ export function RoleSettingsPanel() {
                       <span className="text-xs text-gray-400">—</span>
                     ) : (
                       <div className="flex flex-wrap justify-end gap-2">
-                        <button type="button" className="text-[#ff6b00] hover:underline" onClick={() => openEdit(m)}>
+                        <button type="button" className="text-[#6366f1] hover:underline" onClick={() => openEdit(m)}>
                           编辑
                         </button>
-                        <button type="button" className="text-[#ff6b00] hover:underline" onClick={() => openPerms(m)}>
+                        <button type="button" className="text-[#6366f1] hover:underline" onClick={() => openPerms(m)}>
                           编辑权限
                         </button>
                         <button type="button" className="text-red-600 hover:underline" onClick={() => void removeMember(m)}>
@@ -264,7 +264,7 @@ export function RoleSettingsPanel() {
               <button
                 type="submit"
                 disabled={saving}
-                className="rounded-lg bg-[#ff6b00] px-4 py-2 text-sm text-white disabled:opacity-50"
+                className="rounded-lg bg-[#6366f1] px-4 py-2 text-sm text-white disabled:opacity-50"
               >
                 {saving ? "保存中…" : "保存"}
               </button>

@@ -75,7 +75,7 @@ export function OcrTagLogPanel({ open, onClose, entries, onClear }: Props) {
             <button type="button" onClick={onClear} className="rounded-lg border border-gray-300 px-3 py-1 text-xs">
               清空
             </button>
-            <button type="button" onClick={onClose} className="rounded-lg bg-[#ff6b00] px-3 py-1 text-xs text-white">
+            <button type="button" onClick={onClose} className="rounded-lg bg-[#6366f1] px-3 py-1 text-xs text-white">
               关闭
             </button>
           </div>
@@ -89,9 +89,9 @@ export function OcrTagLogPanel({ open, onClose, entries, onClear }: Props) {
             </p>
           ) : (
             filtered.map((e) => (
-              <article key={e.id} className="space-y-2 rounded-xl border border-orange-100 bg-[#fff3eb] p-3">
+              <article key={e.id} className="space-y-2 rounded-xl border border-indigo-100 bg-[#eef2ff] p-3">
                 <p className="flex flex-wrap items-center gap-2 text-xs text-gray-600">
-                  <span className="font-medium text-orange-800">
+                  <span className="font-medium text-indigo-800">
                     {e.step === "upload-ocr-tag" ? "图片识别" : "重新解析"}
                   </span>
                   <span>{new Date(e.at).toLocaleString("zh-CN")}</span>

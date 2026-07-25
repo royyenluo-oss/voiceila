@@ -13,26 +13,19 @@ import { getOwnerUserId } from "@/lib/owner-session";
 import { exportWorkbook } from "@/lib/excel-export";
 import { useVoiceilaToast } from "@/components/VoiceilaToast";
 import { InboundDictSettings } from "@/components/inbound/InboundDictSettings";
+import { TemplateLibraryPanel } from "@/components/settings/TemplateLibraryPanel";
 import { AiSettingsPanel } from "@/components/ai/AiSettingsPanel";
 import { RoleSettingsPanel } from "@/components/merchant/RoleSettingsPanel";
 import { StoreWechatPaySettings } from "@/components/payment/StoreWechatPaySettings";
 import { StoreAddressPicker } from "@/components/settings/StoreAddressPicker";
 import { useSessionContext } from "@/components/auth/SessionContext";
 import { watchMobileH5Viewport } from "@/lib/merchant/is-mobile-h5";
-import { consumeAllLocationPicks } from "@/lib/onboarding/pick-session";
-import { buildFullAddress } from "@/lib/onboarding/picked-location";
 import { getCurrentStoreCookie } from "@/lib/store-session";
-import { notifyStoresUpdated } from "@/lib/store-scope";
-
-const SETTINGS_H5_PANEL_KEY = "voiceila_settings_h5_panel";
+import { notifyStoresUpdated, pickValidStoreId, STORES_UPDATED_EVENT } from "@/lib/store-scope";
+import { INDUSTRY_OPTIONS, industryLabel as industryLabelOf, normalizeIndustryCode } from "@/lib/industry/field-packs";
 
 type Store = { id: string; name: string; is_active?: boolean | null };
 type Tab = "shop" | "stores" | "pay" | "backup" | "migrate" | "dict" | "merchantAi" | "roles";
-
-const INDUSTRY_LABELS: Record<string, string> = {
-  clothing: "服装服饰",
-  other: "其他",
-};
 
 export default function SettingsPage() {
   const router = useRouter();
@@ -43,12 +36,16 @@ export default function SettingsPage() {
   const [aiConfigMode, setAiConfigMode] = useState<"platform" | "merchant">("platform");
   const [canManageRoles, setCanManageRoles] = useState(false);
   const [stores, setStores] = useState<Store[]>([]);
+  const [currentStoreName, setCurrentStoreName] = useState("");
   const [shopName, setShopName] = useState("");
   const [shopPhone, setShopPhone] = useState("");
   const [shopAddr, setShopAddr] = useState("");
   const [industryLabel, setIndustryLabel] = useState("");
+  const [industryCode, setIndustryCode] = useState("");
   const [isMobileH5, setIsMobileH5] = useState(false);
-  const [h5Panel, setH5Panel] = useState<null | "shop" | "dict">(null);
+  const [templateCount, setTemplateCount] = useState(0);
+  const [planName, setPlanName] = useState("免费版");
+  const [planQuotaHint, setPlanQuotaHint] = useState("");
   const [selStore, setSelStore] = useState<string>("");
   const [pay, setPay] = useState({
     pay_cash_enabled: true,
@@ -87,6 +84,12 @@ export default function SettingsPage() {
     const list = (data as Store[]) ?? [];
     setStores(list);
     setSelStore((prev) => (prev && list.some((s) => s.id === prev) ? prev : list[0]?.id ?? ""));
+    const currentId = pickValidStoreId(
+      list.map((s) => ({ id: s.id, name: s.name })),
+      getCurrentStoreCookie()
+    );
+    const current = list.find((s) => s.id === currentId) ?? list[0];
+    setCurrentStoreName(current?.name?.trim() || "");
   }, [supabase]);
 
   const loadShop = useCallback(
@@ -105,8 +108,9 @@ export default function SettingsPage() {
           setShopAddr(row.address ?? "");
         }
       }
-      const industry = (merchantRow as { industry?: string } | null)?.industry ?? "";
-      setIndustryLabel(INDUSTRY_LABELS[industry] ?? industry);
+      const industry = normalizeIndustryCode((merchantRow as { industry?: string } | null)?.industry);
+      setIndustryCode(industry);
+      setIndustryLabel(industryLabelOf(industry));
     },
     [supabase]
   );
@@ -155,39 +159,59 @@ export default function SettingsPage() {
 
   const loadMaster = useCallback(async () => {
     if (!selStore) return;
-    const [c, s, t] = await Promise.all([
+    const [c, s, t, dict] = await Promise.all([
       supabase.from("product_color_options").select("id,name").eq("store_id", selStore).order("sort_order"),
       supabase.from("product_size_options").select("id,name").eq("store_id", selStore).order("sort_order"),
       supabase.from("product_types").select("id,name").eq("store_id", selStore).order("created_at"),
+      supabase.from("inbound_field_dict").select("id").eq("store_id", selStore),
     ]);
     setLists({
       colors: (c.data as { id: string; name: string }[]) ?? [],
       sizes: (s.data as { id: string; name: string }[]) ?? [],
       types: (t.data as { id: string; name: string }[]) ?? [],
     });
+    setTemplateCount(((dict.data as { id: string }[]) ?? []).length > 0 ? 1 : 0);
   }, [selStore, supabase]);
 
   useEffect(() => watchMobileH5Viewport(setIsMobileH5), []);
 
   useEffect(() => {
     if (!isMobileH5) return;
-    const saved = sessionStorage.getItem(SETTINGS_H5_PANEL_KEY);
-    if (saved === "shop" || saved === "dict") setH5Panel(saved);
+    void (async () => {
+      try {
+        const res = await fetch("/api/billing/summary", { credentials: "include" });
+        const j = (await res.json()) as {
+          ok?: boolean;
+          plan?: { name?: string };
+          usage?: { inboundPhoto?: { used?: number; limit?: number | null } };
+        };
+        if (!res.ok || !j.ok) return;
+        setPlanName(j.plan?.name || "免费版");
+        const used = j.usage?.inboundPhoto?.used ?? 0;
+        const limit = j.usage?.inboundPhoto?.limit;
+        setPlanQuotaHint(limit != null ? `本月入库 ${used}/${limit}` : `本月入库 ${used}`);
+      } catch {
+        /* ignore */
+      }
+    })();
   }, [isMobileH5]);
+
+  useEffect(() => {
+    const onRefresh = () => void refreshStores();
+    window.addEventListener(STORES_UPDATED_EVENT, onRefresh);
+    window.addEventListener("focus", onRefresh);
+    return () => {
+      window.removeEventListener(STORES_UPDATED_EVENT, onRefresh);
+      window.removeEventListener("focus", onRefresh);
+    };
+  }, [refreshStores]);
 
   useEffect(() => {
     let cancelled = false;
     (async () => {
-      const picked = await consumeAllLocationPicks();
-      if (cancelled) return;
-      if (picked) {
-        setShopAddr(buildFullAddress(picked.location, picked.detail));
-        setH5Panel("shop");
-        sessionStorage.setItem(SETTINGS_H5_PANEL_KEY, "shop");
-      }
       await refreshStores();
       if (cancelled) return;
-      await loadShop({ skipAddress: Boolean(picked) });
+      await loadShop();
     })();
     return () => {
       cancelled = true;
@@ -263,19 +287,33 @@ export default function SettingsPage() {
       toast("未登录", "error");
       return;
     }
-    const { error } = await supabase.from("business_profiles").upsert(
-      {
-        owner_user_id: oid,
-        shop_name: shopName || "Voiceila进销存",
-        contact_phone: shopPhone || null,
-        address: shopAddr || null,
-        updated_at: new Date().toISOString(),
-      },
-      { onConflict: "owner_user_id" }
-    );
-    if (error) toast(error.message, "error");
+    const industry = normalizeIndustryCode(industryCode);
+    const [{ error }, { error: merchantErr }] = await Promise.all([
+      supabase.from("business_profiles").upsert(
+        {
+          owner_user_id: oid,
+          shop_name: shopName || "Voiceila进销存",
+          contact_phone: shopPhone || null,
+          address: shopAddr || null,
+          updated_at: new Date().toISOString(),
+        },
+        { onConflict: "owner_user_id" }
+      ),
+      supabase
+        .from("merchants")
+        .update({
+          industry,
+          shop_name: shopName || "Voiceila进销存",
+          contact_phone: shopPhone || null,
+          address: shopAddr || null,
+          updated_at: new Date().toISOString(),
+        })
+        .eq("owner_user_id", oid),
+    ]);
+    if (error || merchantErr) toast(error?.message || merchantErr?.message || "保存失败", "error");
     else {
       toast("店铺信息已保存", "success");
+      setIndustryLabel(industryLabelOf(industry));
       const name = shopName.trim() || "Voiceila进销存";
       const storeIds =
         stores.length > 0
@@ -400,78 +438,51 @@ export default function SettingsPage() {
     <>
       {isMobileH5 ? (
         <H5PageShell hideHeader>
-            {h5Panel ? (
-              <div className="settings-h5">
-                <div className="settings-h5__panel-head">
-                  <button
-                    type="button"
-                    className="settings-h5__back"
-                    onClick={() => {
-                      setH5Panel(null);
-                      sessionStorage.removeItem(SETTINGS_H5_PANEL_KEY);
-                    }}
-                  >
-                    返回
-                  </button>
-                  <span>{h5Panel === "shop" ? "店铺信息" : "字典配置"}</span>
-                </div>
-                {h5Panel === "shop" ? (
-                  <form onSubmit={saveShop} className="settings-h5__panel-form space-y-3">
-                    <label className="block text-sm">
-                      店铺名称
-                      <input value={shopName} onChange={(e) => setShopName(e.target.value)} className="mt-1 h5-field" />
-                    </label>
-                    <label className="block text-sm">
-                      联系电话
-                      <input value={shopPhone} onChange={(e) => setShopPhone(e.target.value)} className="mt-1 h5-field" />
-                    </label>
-                    <label className="block text-sm">
-                      地址
-                      <div className="mt-1">
-                        <StoreAddressPicker address={shopAddr} onAddressChange={setShopAddr} variant="h5" />
-                      </div>
-                    </label>
-                    <button type="submit" className="h5-btn-primary w-full rounded-lg px-4 py-2.5 text-sm">
-                      保存
-                    </button>
-                  </form>
-                ) : null}
-                {h5Panel === "dict" ? (
-                  <div className="settings-h5__panel-form">
-                    <InboundDictSettings />
-                  </div>
-                ) : null}
-              </div>
-            ) : (
-              <SettingsPageH5
-                displayName={merchant?.contact_name ?? ""}
-                shopName={shopName || merchant?.shop_name || ""}
-                industryLabel={industryLabel}
-                address={shopAddr || merchant?.address || ""}
-                templateCount={0}
-                sizeCount={lists.sizes.length}
-                categoryCount={lists.types.length}
-                appVersion="0.1.0"
-                onOpenShop={() => {
-                  sessionStorage.setItem(SETTINGS_H5_PANEL_KEY, "shop");
-                  setH5Panel("shop");
-                }}
-                onOpenTemplates={() => {
-                  sessionStorage.setItem(SETTINGS_H5_PANEL_KEY, "dict");
-                  setH5Panel("dict");
-                }}
-                onOpenSizes={() => {
-                  sessionStorage.setItem(SETTINGS_H5_PANEL_KEY, "dict");
-                  setH5Panel("dict");
-                }}
-                onOpenCategories={() => {
-                  sessionStorage.setItem(SETTINGS_H5_PANEL_KEY, "dict");
-                  setH5Panel("dict");
-                }}
-                onLogout={() => void handleLogout()}
-              />
-            )}
-          </H5PageShell>
+          <SettingsPageH5
+            displayName={merchant?.contact_name ?? ""}
+            contactPhone={merchant?.contact_phone ?? shopPhone}
+            shopName={currentStoreName || shopName || merchant?.shop_name || ""}
+            industryLabel={industryLabel}
+            address={shopAddr || merchant?.address || ""}
+            templateCount={templateCount}
+            sizeCount={lists.sizes.length}
+            categoryCount={lists.types.length}
+            appVersion="0.1.0"
+            planName={planName}
+            planQuotaHint={planQuotaHint}
+            onOpenProfile={() => {
+              router.push("/settings/profile");
+            }}
+            onOpenBilling={() => {
+              router.push("/settings/billing");
+            }}
+            onOpenShop={() => {
+              router.push("/settings/shop");
+            }}
+            onOpenIndustry={() => {
+              router.push("/settings/industry");
+            }}
+            onOpenAddress={() => {
+              router.push("/settings/address");
+            }}
+            onOpenTemplates={() => {
+              router.push("/settings/templates");
+            }}
+            onOpenSizes={() => {
+              router.push("/settings/dict?title=" + encodeURIComponent("尺码表管理"));
+            }}
+            onOpenCategories={() => {
+              router.push("/settings/dict?title=" + encodeURIComponent("分类管理"));
+            }}
+            onOpenAbout={() => {
+              router.push("/settings/about");
+            }}
+            onOpenHelp={() => {
+              router.push("/settings/help");
+            }}
+            onLogout={() => void handleLogout()}
+          />
+        </H5PageShell>
       ) : (
         <div className="merchant-page">
           <MerchantPageHeader title="系统设置" subtitle="店铺信息、支付规则、备份与权限配置" />
@@ -498,6 +509,20 @@ export default function SettingsPage() {
           <label className="block text-sm">
             联系电话
             <input value={shopPhone} onChange={(e) => setShopPhone(e.target.value)} className="mt-1 w-full rounded-lg border px-3 py-2" />
+          </label>
+          <label className="block text-sm">
+            行业类型
+            <select
+              value={normalizeIndustryCode(industryCode)}
+              onChange={(e) => setIndustryCode(e.target.value)}
+              className="mt-1 w-full rounded-lg border px-3 py-2"
+            >
+              {INDUSTRY_OPTIONS.map((o) => (
+                <option key={o.code} value={o.code}>
+                  {o.label}
+                </option>
+              ))}
+            </select>
           </label>
           <label className="block text-sm">
             地址
@@ -560,7 +585,7 @@ export default function SettingsPage() {
           </label>
           <p className="text-xs text-gray-500">优惠券规则在「优惠券」数据表维护；此处为支付开关与积分换算。</p>
           <StoreWechatPaySettings storeId={selStore} />
-          <button type="button" onClick={() => void savePaySettings()} className="rounded-lg bg-[#ff6b00] px-4 py-2 text-sm text-white">
+          <button type="button" onClick={() => void savePaySettings()} className="rounded-lg bg-[#6366f1] px-4 py-2 text-sm text-white">
             保存本门店设置
           </button>
         </div>
@@ -569,7 +594,7 @@ export default function SettingsPage() {
       {tab === "backup" ? (
         <div className="rounded-xl border border-gray-200 p-4">
           <p className="text-sm text-gray-600">导出当前账号下全部门店的库存、会员、销售、入库等核心表为 Excel 多 Sheet。</p>
-          <button type="button" onClick={() => void exportBackup()} className="mt-3 rounded-lg bg-[#ff6b00] px-4 py-2 text-sm text-white">
+          <button type="button" onClick={() => void exportBackup()} className="mt-3 rounded-lg bg-[#6366f1] px-4 py-2 text-sm text-white">
             一键导出全部业务数据
           </button>
         </div>
@@ -627,7 +652,7 @@ export default function SettingsPage() {
                         <button
                           type="button"
                           onClick={() => openMigrateImportReport(r)}
-                          className="rounded border border-orange-200 bg-[#fff3eb] px-2 py-1 text-orange-800"
+                          className="rounded border border-indigo-200 bg-[#eef2ff] px-2 py-1 text-indigo-800"
                         >
                           查看
                         </button>
@@ -642,9 +667,14 @@ export default function SettingsPage() {
       ) : null}
 
       {tab === "dict" ? (
-        <div className="rounded-xl border border-gray-200 p-4">
-          <h3 className="mb-2 text-lg font-semibold text-gray-800">字典配置 · 商品入库</h3>
-          <InboundDictSettings />
+        <div className="space-y-4 rounded-xl border border-gray-200 p-4">
+          <TemplateLibraryPanel variant="pc" industryCode={industryCode} />
+          <details className="rounded-lg border border-gray-100 p-3">
+            <summary className="cursor-pointer text-sm font-medium text-gray-700">高级：字典表编辑 / 导入导出</summary>
+            <div className="mt-3">
+              <InboundDictSettings />
+            </div>
+          </details>
         </div>
       ) : null}
 

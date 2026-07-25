@@ -1,1 +1,11 @@
-<view class="choose-location-page" />
+<view class="choose-location-page">
+  <view class="choose-location-card">
+    <view class="choose-location-title">选择店铺位置</view>
+    <view class="choose-location-desc">点击下方按钮打开微信地图选点（须授权位置权限）</view>
+    <button class="choose-location-btn" type="primary" loading="{{loading}}" bindtap="onChooseTap">
+      {{loading ? '打开地图中…' : '打开微信地图选点'}}
+    </button>
+    <button class="choose-location-cancel" bindtap="onCancel">取消返回</button>
+    <view wx:if="{{error}}" class="choose-location-error">{{error}}</view>
+  </view>
+</view>

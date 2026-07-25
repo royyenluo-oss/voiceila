@@ -40,7 +40,7 @@ export function OcrTagLogProvider({ children }: { children: ReactNode }) {
         <button
           type="button"
           onClick={() => setPanelOpen(true)}
-          className="pointer-events-auto rounded-full border border-orange-300 bg-white px-4 py-2 text-sm font-medium text-orange-800 shadow-lg hover:bg-[#fff3eb]"
+          className="pointer-events-auto rounded-full border border-indigo-300 bg-white px-4 py-2 text-sm font-medium text-indigo-800 shadow-lg hover:bg-[#eef2ff]"
         >
           识别日志{entries.length > 0 ? ` (${entries.length})` : ""}
         </button>

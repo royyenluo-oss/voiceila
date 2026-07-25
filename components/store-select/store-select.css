@@ -2,7 +2,7 @@
 
 .store-select-page {
   min-height: 100dvh;
-  background: var(--m-bg, #fff8f5);
+  background: var(--m-bg, #ffffff);
 }
 
 .store-select-page__inner {
@@ -58,9 +58,9 @@
 }
 
 .store-select-item:active {
-  border-color: var(--m-accent-border, rgba(255, 107, 0, 0.22));
-  background: var(--m-accent-soft, #fff3eb);
-  box-shadow: 0 0 0 3px rgba(255, 107, 0, 0.08);
+  border-color: var(--m-accent-border, rgba(99, 102, 241, 0.22));
+  background: var(--m-accent-soft, #eef2ff);
+  box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.08);
 }
 
 .store-select-item__main {
@@ -90,5 +90,5 @@
   font-size: 1.5rem;
   font-weight: 300;
   line-height: 1;
-  color: var(--m-accent, #ff6b00);
+  color: var(--m-accent, #6366f1);
 }

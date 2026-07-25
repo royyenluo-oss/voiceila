@@ -59,7 +59,7 @@ export function StoreSwitcher() {
 
   if (stores.length === 1) {
     return (
-      <span className="max-w-[120px] truncate rounded-lg border border-orange-200 bg-[#fff3eb] px-2 py-1.5 text-xs font-medium text-[#c2410c] md:max-w-[200px] md:text-sm">
+      <span className="max-w-[120px] truncate rounded-lg border border-indigo-200 bg-[#eef2ff] px-2 py-1.5 text-xs font-medium text-[#c2410c] md:max-w-[200px] md:text-sm">
         {stores[0].name}
       </span>
     );
@@ -69,7 +69,7 @@ export function StoreSwitcher() {
     <select
       value={currentId}
       onChange={(e) => onChange(e.target.value)}
-      className="max-w-[120px] rounded-lg border border-orange-200 bg-[#fff3eb] px-2 py-1.5 text-xs font-medium text-[#c2410c] md:max-w-[180px] md:text-sm"
+      className="max-w-[120px] rounded-lg border border-indigo-200 bg-[#eef2ff] px-2 py-1.5 text-xs font-medium text-[#c2410c] md:max-w-[180px] md:text-sm"
       aria-label="切换门店"
     >
       <option value="" disabled>

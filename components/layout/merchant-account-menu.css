@@ -8,8 +8,8 @@
   width: 36px;
   height: 36px;
   border-radius: 50%;
-  border: 2px solid rgba(255, 107, 0, 0.35);
-  background: linear-gradient(135deg, #ffb380 0%, #ff6b00 100%);
+  border: 2px solid rgba(99, 102, 241, 0.35);
+  background: linear-gradient(135deg, #818cf8 0%, #6366f1 100%);
   color: #fff;
   font-size: 0.875rem;
   font-weight: 700;
@@ -53,8 +53,8 @@
 }
 
 .merchant-account-menu__item:hover {
-  background: #fff8f5;
-  color: #ff6b00;
+  background: #ffffff;
+  color: #6366f1;
 }
 
 .merchant-account-menu__item--danger {
@@ -85,7 +85,7 @@
 
 .merchant-account-menu__meta-value {
   font-weight: 600;
-  color: #ff6b00;
+  color: #6366f1;
 }
 
 .merchant-account-menu__security {
@@ -104,7 +104,7 @@
 }
 
 .merchant-account-menu__back:hover {
-  color: #ff6b00;
+  color: #6366f1;
 }
 
 .merchant-account-menu__security-title {

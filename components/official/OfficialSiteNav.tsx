@@ -5,14 +5,27 @@ type OfficialSiteNavProps = {
   variant?: "light" | "minimal";
   /** 官网内页锚点导航；登录页可关闭 */
   showMenu?: boolean;
+  /**
+   * 右侧操作区：
+   * - auth：注册/登录（默认）
+   * - home：返回首页（登录页用）
+   * - none：不显示，避免空白块
+   */
+  rightAction?: "auth" | "home" | "none";
 };
 
-export function OfficialSiteNav({ variant = "light", showMenu = true }: OfficialSiteNavProps) {
+export function OfficialSiteNav({
+  variant = "light",
+  showMenu = true,
+  rightAction = "auth",
+}: OfficialSiteNavProps) {
   return (
-    <header
-      className={`official-nav official-nav--${variant}`}
-    >
-      <div className={`official-nav__inner${showMenu ? " official-nav__inner--menu" : ""}`}>
+    <header className={`official-nav official-nav--${variant}`}>
+      <div
+        className={`official-nav__inner${showMenu ? " official-nav__inner--menu" : ""}${
+          rightAction === "none" ? " official-nav__inner--brand-only" : ""
+        }`}
+      >
         <Link href="/" className="official-nav__brand" aria-label="Voiceila 官网首页">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src="/official/logo.png" alt="" className="official-nav__logo" width={36} height={36} />
@@ -27,9 +40,17 @@ export function OfficialSiteNav({ variant = "light", showMenu = true }: Official
           </nav>
         ) : null}
 
-        <Link href="/login" className="official-nav__auth">
-          注册/登录
-        </Link>
+        {rightAction === "auth" ? (
+          <Link href="/login" className="official-nav__auth">
+            注册/登录
+          </Link>
+        ) : null}
+
+        {rightAction === "home" ? (
+          <Link href="/" className="official-nav__home">
+            返回首页
+          </Link>
+        ) : null}
       </div>
     </header>
   );

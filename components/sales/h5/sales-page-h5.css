@@ -4,7 +4,7 @@
   --h5-primary: #6366f1;
   --h5-primary-soft: #eef2ff;
   --h5-primary-border: #c7d2fe;
-  --h5-price: #ff6b00;
+  --h5-price: #6366f1;
   --h5-text: #111827;
   --h5-muted: #9ca3af;
   --h5-border: #f0f0f5;
@@ -202,6 +202,7 @@
   border: none;
   border-radius: 999px;
   background: transparent;
+  color: #111827;
   cursor: pointer;
 }
 
@@ -316,17 +317,34 @@
 
 .sales-h5__thumb {
   flex-shrink: 0;
-  width: 3.25rem;
-  height: 3.25rem;
+  width: 3.75rem;
+  height: 3.75rem;
   border-radius: 10px;
   overflow: hidden;
-  background: linear-gradient(135deg, #dbeafe 0%, #bfdbfe 100%);
+  background: #f3f4f6;
+  position: relative;
+}
+
+/* ProductThumb / ProductImageViewer 固定 h-10，强制铺满外框，避免内外双层窗 */
+.sales-h5__thumb > button,
+.sales-h5__thumb > div {
+  width: 100% !important;
+  height: 100% !important;
+  max-width: none !important;
+  max-height: none !important;
+  border: none !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  display: flex !important;
+  align-items: center;
+  justify-content: center;
 }
 
 .sales-h5__thumb img {
   width: 100%;
   height: 100%;
   object-fit: cover;
+  display: block;
 }
 
 .sales-h5__card-body {

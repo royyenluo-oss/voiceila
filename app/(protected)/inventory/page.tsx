@@ -695,7 +695,7 @@ export default function InventoryPage() {
               type="button"
               disabled={takeBusy}
               onClick={() => void createStockTakeOrder()}
-              className="rounded-lg bg-[#ff6b00] px-4 py-2 text-sm text-white disabled:opacity-50"
+              className="rounded-lg bg-[#6366f1] px-4 py-2 text-sm text-white disabled:opacity-50"
             >
               生成盘点单（含当前门店全部 SKU）
             </button>
@@ -709,7 +709,7 @@ export default function InventoryPage() {
                     <button
                       type="button"
                       onClick={() => void openTakeOrder(o.id)}
-                      className={`w-full rounded-lg border px-2 py-1.5 text-left ${activeTakeId === o.id ? "border-orange-400 bg-[#fff3eb]" : "border-gray-100"}`}
+                      className={`w-full rounded-lg border px-2 py-1.5 text-left ${activeTakeId === o.id ? "border-indigo-400 bg-[#eef2ff]" : "border-gray-100"}`}
                     >
                       {(o.title || "未命名") + ` · ${o.status}`}{" "}
                       <span className="text-xs text-gray-500">{new Date(o.created_at).toLocaleString("zh-CN")}</span>
@@ -828,7 +828,7 @@ export default function InventoryPage() {
                               }}
                             />
                           </td>
-                          <td className={`p-2 ${d !== 0 ? "font-medium text-[#ff6b00]" : ""}`}>{d}</td>
+                          <td className={`p-2 ${d !== 0 ? "font-medium text-[#6366f1]" : ""}`}>{d}</td>
                         </tr>
                       );
                     })}
@@ -889,7 +889,7 @@ export default function InventoryPage() {
           <button
             type="button"
             onClick={() => setListFilterMode("all")}
-            className={`rounded px-3 py-1.5 text-sm ${listFilterMode === "all" ? "bg-[#ff6b00] text-white" : "text-gray-700"}`}
+            className={`rounded px-3 py-1.5 text-sm ${listFilterMode === "all" ? "bg-[#6366f1] text-white" : "text-gray-700"}`}
           >
             全部 SKU
           </button>
@@ -929,7 +929,7 @@ export default function InventoryPage() {
             setPage(0);
             void loadRows();
           })}
-          className="rounded-lg bg-[#ff6b00] px-4 py-2 text-sm text-white"
+          className="rounded-lg bg-[#6366f1] px-4 py-2 text-sm text-white"
         >
           查询
         </button>
@@ -940,7 +940,7 @@ export default function InventoryPage() {
           type="button"
           disabled={invOcrLoading}
           onClick={hintClick("inventory.tag-ocr", () => invOcrRef.current?.click())}
-          className="rounded-lg border border-orange-200 bg-[#fff3eb] px-4 py-2 text-sm text-orange-800 disabled:opacity-50"
+          className="rounded-lg border border-indigo-200 bg-[#eef2ff] px-4 py-2 text-sm text-indigo-800 disabled:opacity-50"
         >
           {invOcrLoading ? "识图中…" : "吊牌识图检索"}
         </button>
@@ -1034,7 +1034,7 @@ export default function InventoryPage() {
                             return next;
                           })
                         }
-                        className="rounded border border-orange-200 bg-[#fff3eb] px-2 py-0.5 text-xs text-orange-800"
+                        className="rounded border border-indigo-200 bg-[#eef2ff] px-2 py-0.5 text-xs text-indigo-800"
                       >
                         {expanded ? "收起规格" : "展开规格"}
                       </button>
@@ -1098,7 +1098,7 @@ export default function InventoryPage() {
                               setCountActual(r.current_stock);
                               setModal({ mode: "stocktake", row: r });
                             }}
-                            className="rounded border border-orange-200 bg-[#fff3eb] px-2 py-0.5 text-xs text-[#ff6b00]"
+                            className="rounded border border-indigo-200 bg-[#eef2ff] px-2 py-0.5 text-xs text-[#6366f1]"
                           >
                             盘点
                           </button>
@@ -1168,7 +1168,7 @@ export default function InventoryPage() {
               <button
                 type="button"
                 onClick={() => void saveAdjustment()}
-                className="rounded-lg bg-[#ff6b00] px-3 py-2 text-sm text-white"
+                className="rounded-lg bg-[#6366f1] px-3 py-2 text-sm text-white"
               >
                 保存
               </button>
@@ -1300,7 +1300,7 @@ export default function InventoryPage() {
               <button
                 type="button"
                 onClick={() => void saveMemberSalePrice()}
-                className="rounded-lg bg-[#ff6b00] px-3 py-2 text-sm text-white"
+                className="rounded-lg bg-[#6366f1] px-3 py-2 text-sm text-white"
               >
                 保存
               </button>

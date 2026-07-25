@@ -10,9 +10,9 @@
 -->
 <system 
   name="Voicella进销存系统" 
-  version="V3.2" 
-  updateTime="2026-06-21" 
-  desc="智弘选员工后台(/staff)、统一地图地址选点、入驻选点体验优化；快照 V3.2">
+  version="V3.17" 
+  updateTime="2026-07-25" 
+  desc="套餐微信支付+微信内禁支付宝；小程序登录误报修复；快照 V3.17">
 
   <!-- 全局版本变更日志（永久累加，不可删除） -->
   <changeLogs>
@@ -39,6 +39,21 @@
     <log version="V3.0" time="2026-06-17" content="1.商户 voiceila_user_id Cookie 改为 HMAC 签名令牌(merchant-session-token)，废除明文 UUID+activity 双 Cookie；2.VOICEILA_SESSION_SECRET 生产必填且不再回退 DATABASE_URL；3.新增 postgres/app-db-role-migration.sql 与 scripts/create-app-db-user.mjs(voiceila_app 低权限)；4.instrumentation.ts 启动时校验 magic/dev/sms-debug 等生产配置；5.快照 map/snapshots/V3.0-system-function-map.xml"/>
     <log version="V3.1" time="2026-06-17" content="1.结账/退货/作废/微信收款失败写入 platform_audit_logs(merchant-audit)；2.writeAuditLog 取消每次 INSERT 同步 DELETE，改 scripts/cleanup-platform-logs.mjs 定时清理；3.快照 map/snapshots/V3.1-system-function-map.xml"/>
     <log version="V3.2" time="2026-06-21" content="1.智弘选员工后台：/staff 为主入口(/admin 301→/staff)，登录默认 /staff/crm；StaffAccountMenu 个人信息/退出；超管全菜单、普通员工按 menu_permissions 侧边栏过滤；2.员工管理：/staff/employees 添加/编辑(照片/岗位/上级下级/系统权限)，/api/staff/employees 与 /api/staff/photos；推广 ?ref= 邀请码绑定 referred_staff_id 与 CRM leads；3.CRM：/staff/crm 超管全量商户线索、员工仅看自己推广客户；4.统一地址选点：components/address/AddressPicker(LocationPickerField→/onboarding/pick-location 地图/列表)，覆盖入驻注册、店铺设置、门店管理、员工住址、商户编辑、MerchantProfileGate；H5/PC variant 自适应；5.选点体验：middleware 放行 /onboarding/pick-location(员工后台可跳转)；首屏 getDefaultPickCoord 默认上海不自动定位，点击「重新定位」才请求浏览器/微信权限；6.配置页仍走 /api/admin/*，CRM/员工走 /api/staff/*；7.快照 map/snapshots/V3.2-system-function-map.xml"/>
+    <log version="V3.3" time="2026-07-24" content="1.行业字段包：lib/industry/field-packs(+JSON) 支持服装/五金/日化美妆/休闲食品/3C/日用百货/建材/母婴共 8 类，简化字段开箱、全量可选；2.入驻：H5/PC 行业选择改为 8 项，默认服装饰品；POST /api/auth/onboarding/register 校验 isValidIndustryCode，成功后 seedInboundFieldDictForStore 写入门店 inbound_field_dict；3.字典默认回退改用服装简化包；4.设置页行业文案同步；5.快照 map/snapshots/V3.3-system-function-map.xml"/>
+    <log version="V3.4" time="2026-07-24" content="1.选点：小程序优先 wx.chooseLocation；POST/GET /api/mp/location-pick 以 pickId 能力令牌不再依赖 web-view/原生 Cookie 共享；返回后 visibility+短轮询消费；H5/PC 保留配置地图(百度)并新增省市区手选兜底(RegionCascadeSelect)；2.小程序冷启动：app.json 入口改 index→home web-view，避免每次先出原生登录；LoginScreen 防重复 reLaunch；3.模板库：TemplateLibraryPanel 对齐视觉稿(行业快速应用+固定/可选芯片+自定义字段)，H5「我的→商品模板」与 PC 字典 Tab；lib/industry/template-selection；4.快照 map/snapshots/V3.4-system-function-map.xml"/>
+    <log version="V3.5" time="2026-07-24" content="1.小程序选点：choose-location 改为用户点击按钮再调 wx.chooseLocation(修复 onLoad 无手势导致无 POST)；成功后 POST + 改写上一页 web-view ?mp_loc= 双通道回填；2.H5 商品模板独立路由 /settings/templates（不再进 PC 字典大表）；3.部署需重新上传小程序包；4.快照 map/snapshots/V3.5-system-function-map.xml"/>
+    <log version="V3.6" time="2026-07-24" content="1.选点失败自动降级省市区手选，去掉「地图不可用？手选」询问；2.H5 我的二级页：/settings/shop|/templates|/dict，H5SubpageHeader 左箭头+标题居中，shouldShowH5BottomNav 隐藏底栏；3.店铺信息含 8 行业选择并写 merchants.industry；模板库按店铺行业出字段，移除行业切换；4.快照 map/snapshots/V3.6-system-function-map.xml"/>
+    <log version="V3.7" time="2026-07-24" content="1.我的列表分入口：店铺名称/settings/shop、行业类型/settings/industry(8 选项列表)、地址/settings/address、模板/尺码/分类/关于/帮助各自独立二级页；2.SettingsH5Shell 统一灰底#f5f6fa、箭头返回、标题居中、二级页隐藏底栏；3.关于/帮助不再跳公开页「返回登录」；4.快照 map/snapshots/V3.7-system-function-map.xml"/>
+    <log version="V3.8" time="2026-07-24" content="1.我的：空/历史行业 normalize 为服装饰品，不再显示未设置；商品模板有模板时不显示「N个模板」；2.H5 底栏开单/入库/数据/我的与开单相机、入库拍照/相册/Excel 改清晰 stroke SVG（未选#111827/选中#6366f1），中间语音球暂留 PNG；3.快照 map/snapshots/V3.8-system-function-map.xml"/>
+    <log version="V3.9" time="2026-07-24" content="1.H5 顶部店铺切换仅保留开单页；入库(InboundPageH5/InboundAiPage)与数据(H5PageShell hideHeader)移除店名下拉；2.快照 map/snapshots/V3.9-system-function-map.xml"/>
+    <log version="V3.10" time="2026-07-24" content="1.H5 我的头像区进 /settings/profile 个人信息(我的名字+联系电话)，不再进店铺名称；2./settings/shop 仅编辑当前切换门店名称，去掉联系电话；多店只改对应 store.name；3.列表店铺名称展示当前店；4.快照 map/snapshots/V3.10-system-function-map.xml"/>
+    <log version="V3.11" time="2026-07-24" content="1.开单扫一扫：视频帧自动连续识别条码/二维码，BarcodeDetector+ZXing 兜底，连续两帧命中即嘀声关闭并回填；2.lib/h5/decode-barcode-rgba 用 123456.jpg 单测验证；3.相册选图同步走同一解码；4.快照 map/snapshots/V3.11-system-function-map.xml"/>
+    <log version="V3.12" time="2026-07-25" content="1.模板库字段目录补 style→款式，服装全量可选含款式；2.已有门店字典 field_label=style 纠正为款式；3.快照 map/snapshots/V3.12-system-function-map.xml"/>
+    <log version="V3.13" time="2026-07-25" content="1.底栏话筒进 /assistant 对话页（快捷：开单/拍照入库/采购单/Excel/滞销/库存，支持追问与跳转）；2.原数据 Tab 改为 /skills 技能列表（AI数据分析进/analytics，跨境/外贸/AI视频占位）；3.lib/assistant/chat-flows；4.快照 map/snapshots/V3.13-system-function-map.xml"/>
+    <log version="V3.14" time="2026-07-25" content="1.底栏中心话筒改清晰 SVG，选中仅图标蓝紫无描边蓝圈；2./assistant：去掉左上汉堡、localStorage 保留会话、喇叭/按住说话/键盘切换（PCM ASR）；3.开单：库存搜索后单品直达 /dashboard?addId&qty 加购，多规格聊天追问点选；4.lib/assistant/sales-resolve；5.快照 map/snapshots/V3.14-system-function-map.xml"/>
+    <log version="V3.15" time="2026-07-25" content="1.ASR：主引擎密钥不全时自动回退已配置讯飞/百度TTS密钥，避免报「百度 API Key 未配置完整」；2.全局 ASR 切到讯飞听写；3.lib/ai/asr-provider pickUsableAsrProvider；4.快照 map/snapshots/V3.15-system-function-map.xml"/>
+    <log version="V3.16" time="2026-07-25" content="1.平台套餐：免费/财富/智盈（billing_plans+subscription_orders+merchant_subscriptions+usage_counters）；2.H5 我的显示版本+/settings/billing 豆包式订阅页与订阅记录；3.额度用完 402 弹升级；4.支付宝 WAP 下单回调；5./staff/subscription-orders 全状态订单+邀请人落地+全额/按使用期退款；6.快照 map/snapshots/V3.16-system-function-map.xml"/>
+    <log version="V3.17" time="2026-07-25" content="1.套餐支付：微信/小程序内仅微信（pay-env），禁支付宝；小程序 JSAPI+原生 pages/pay，其它环境 Native 扫码+支付宝 WAP；2.平台微信回调 /api/payment/wechat/notify/platform；3.登录：web-view 无 wx.login，改跳原生 /pages/login；回退清误报；4.文案标明当前手动续费；5.快照 map/snapshots/V3.17-system-function-map.xml"/>
   </changeLogs>
 
   <!-- 核心功能树：层级严格对应页面，Cursor自动维护增删改 -->
@@ -68,7 +83,8 @@
           <item>微信内置浏览器(MicroMessenger)隐藏扫码仅短信</item>
           <item>小程序 wx.login 未绑手机自动跳 /bind-phone</item>
           <item>绑定页短信验证码确认(wechat_users.bound_phone)</item>
-          <item>小程序环境：wx.login + getPhoneNumber(预留WECHAT_MP_APP_ID/SECRET)</item>
+          <item>小程序冷启动：pages/index → home web-view（已登录不强制原生登录页）</item>
+          <item>小程序：web-view 跳原生登录页(无 wx.login)；原生 wx.login + getPhoneNumber</item>
           <item>未勾选协议红色提示</item>
           <item>用户协议与隐私政策确认</item>
           <item>页脚备案信息</item>
@@ -80,11 +96,12 @@
         </feature>
         <feature name="商户入驻(/onboarding)">
           <item>/onboarding/register 行业选择与店铺信息维护</item>
+          <item>行业 8 选：服装饰品(默认)/五金/日化美妆/休闲食品/3C数码配件/日用百货/建材管材/母婴用品</item>
           <item>/onboarding/invite 邀请入驻分支</item>
           <item>LocationPickerField 省市区+详细地址+定位按钮</item>
           <item>/onboarding/pick-location 地图/列表选点(腾讯/高德可配置)</item>
           <item>选点结果 sessionStorage 回填 useOnboardingLocationPick</item>
-          <item>POST /api/auth/onboarding/register 写入 merchants/stores</item>
+          <item>POST /api/auth/onboarding/register 写入 merchants/stores，并按行业 seed inbound_field_dict</item>
           <item>员工推广 ?ref= 邀请码 cookie 绑定 referred_staff_id</item>
         </feature>
         <feature name="门店选择">
@@ -200,9 +217,12 @@
       <module name="统一地址选点">
         <feature name="AddressPicker 组件">
           <item>components/address/AddressPicker 统一入口</item>
-          <item>LocationPickerField 省市区只读+定位按钮+详细地址</item>
-          <item>跳转 /onboarding/pick-location?return= 当前页</item>
+          <item>LocationPickerField：地图选点 / 省市区手选兜底 + 详细地址</item>
+          <item>小程序 web-view：navigateTo choose-location → wx.chooseLocation</item>
+          <item>POST/GET /api/mp/location-pick（pickId 能力令牌，不依赖 Cookie 共享）</item>
+          <item>跳转 /onboarding/pick-location?return= 当前页（H5/PC 百度或腾讯配置）</item>
           <item>MapPickPanel / ListPickPanel 地图或附近列表</item>
+          <item>RegionCascadeSelect 省市区级联手选</item>
           <item>enrichPickedLocation 逆地理填充省市区</item>
           <item>覆盖：入驻注册、/settings 店铺地址、/stores 门店、员工住址、商户编辑、MerchantProfileGate</item>
           <item>H5/PC variant 自适应(MOBILE_H5_MEDIA)</item>
@@ -210,7 +230,7 @@
         <feature name="定位与权限">
           <item>首屏默认上海坐标不自动请求定位</item>
           <item>用户点击「重新定位」userInitiated 才调 Geolocation/微信 JSSDK</item>
-          <item>middleware 放行 /onboarding/pick-location(员工后台可用)</item>
+          <item>middleware 放行 /onboarding/pick-location 与 /api/mp/location-pick</item>
         </feature>
       </module>
 
@@ -282,7 +302,8 @@
       <module name="销售开单">
         <feature name="扫码录入">
           <item>扫码枪/手动条码录入</item>
-          <item>摄像头条码识别(支持时)</item>
+          <item>H5 扫一扫：相机帧自动识别(BarcodeDetector+ZXing)，连续命中嘀声回填</item>
+          <item>相册选图识别条码(同解码链路)</item>
           <item>副标题：扫码或搜索添加商品</item>
         </feature>
         <feature name="客户与会员">
@@ -399,6 +420,13 @@
       </module>
 
       <module name="数据统计">
+        <feature name="H5 技能与对话">
+          <item>底栏「技能」/skills：AI数据分析/跨境/外贸/AI视频</item>
+          <item>AI数据分析进 /analytics（二级返回技能）</item>
+          <item>底栏话筒 SVG 进 /assistant（选中图标蓝紫）</item>
+          <item>对话：会话 localStorage 保留、快捷、按住说话/键盘切换</item>
+          <item>开单：搜索库存→单品直加购(addId+qty)/多规格追问点选</item>
+        </feature>
         <feature name="经营报表">
           <item>GET /api/analytics/summary SQL 聚合</item>
           <item>当前门店会员/销售/库存概览</item>
@@ -441,15 +469,30 @@
 
       <module name="系统设置">
         <feature name="字典配置">
-          <item>商品入库字段配置表</item>
+          <item>商品入库字段配置表（高级）</item>
+          <item>TemplateLibraryPanel 模板库：行业快速应用+字段芯片+自定义</item>
+          <item>H5 独立页 /settings/templates；PC 系统设置→字典配置</item>
           <item>序号/标识/名称/控件/默认值/可选值池/数据类型</item>
           <item>可录入选框增删改与排序</item>
           <item>JSON批量导入导出</item>
           <item>入库成功自动学习可选值</item>
+          <item>入驻按行业包 seed 简化字段；全量字段库 lib/industry/industry-field-packs.json</item>
         </feature>
         <feature name="店铺信息">
-          <item>店铺名称/电话/地址</item>
+          <item>H5 头像区→/settings/profile 个人信息(我的名字+联系电话)</item>
+          <item>H5 头像下显示当前套餐；Voiceila 专业版入口→/settings/billing</item>
+          <item>H5 店铺名称→/settings/shop 仅当前切换门店名(无联系电话)</item>
+          <item>行业类型/店铺地址独立二级页</item>
+          <item>PC：店铺名称/电话/地址</item>
           <item>地址 StoreAddressPicker(AddressPicker) 地图选点</item>
+        </feature>
+        <feature name="平台套餐订阅">
+          <item>三档：免费/财富/智盈；月年付；订阅记录只读</item>
+          <item>额度用完弹升级；ocr-tag 402</item>
+          <item>微信/小程序内仅微信支付；其它环境支付宝 WAP+微信</item>
+          <item>小程序 JSAPI（pages/pay）；微信内/外 Native 扫码</item>
+          <item>当前手动续费（无委托代扣/周期扣款）</item>
+          <item>员工后台 /staff/subscription-orders 订单与退款</item>
         </feature>
         <feature name="门店启停">
           <item>门店启用/停用</item>
@@ -533,28 +576,31 @@
     <explain name="经营数据卡片">聚合当前门店 inventory_items、sales_orders、盘点等待办，形成四类 KPI。</explain>
     <explain name="官网首页">公开 / 落地页；middleware 已登录访问 / 重定向 MERCHANT_APP_HOME=/dashboard；components/official。</explain>
     <explain name="左侧功能菜单">登录后固定左侧导航；RBAC filterNavByPermissions 控制可见项；路由 /dashboard、/stores、/inbound、/inventory、/members、/orders、/analytics、/migrate、/settings。</explain>
-    <explain name="认证与账号">/login 腾讯云短信验证码；微信 qrconnect 扫码后 sync-session 写 Cookie，未绑手机进 /bind-phone；PhoneBindGate 拦截业务区；商户 24h 滑动会话；小程序预留 WECHAT_MP_* 与 /api/auth/wechat/mp-login、mp-phone。</explain>
+    <explain name="认证与账号">/login 腾讯云短信验证码；微信 qrconnect 扫码后 sync-session 写 Cookie，未绑手机进 /bind-phone；PhoneBindGate 拦截业务区；商户 24h 滑动会话；小程序 web-view 内无 wx.login，微信登录跳转原生 /pages/login；原生侧 WECHAT_MP_* 与 /api/auth/wechat/mp-login、mp-phone。</explain>
     <explain name="绑定手机号">POST /api/auth/bind-phone 校验短信码写入 wechat_users.bound_phone；MerchantProfileGate 仅补全缺失商户字段。</explain>
     <explain name="销售开单">路由 /dashboard；POST /api/sales/checkout 在单事务内写入订单、扣减库存(原子 SQL)、FIFO 批次、会员余额/积分与优惠券；SalesPage 单次 API 提交。</explain>
     <explain name="商品AI入库">配置驱动入库+统一 OCR/LLM；商品图经 product_images 与 raw API 展示，HEIC 转 JPEG。</explain>
     <explain name="平台管理后台">已迁移为智弘选员工后台 /staff；/admin/* 301 重定向；会话 voiceila_admin_session 为 Web Crypto HMAC(VOICEILA_SESSION_SECRET)；超管 platform_admins.role=super，普通员工 staff_profiles + menu_permissions。</explain>
     <explain name="智弘选员工后台">/staff/login 鉴权；layout 按 isStaffPathAllowed 过滤菜单；CRM/员工 API 走 /api/staff/*；系统配置类仍 /api/admin/*；StaffAccountMenu 右上角个人信息。</explain>
-    <explain name="商户入驻">登录后 resolveOnboardingState 引导 /onboarding/register；LocationPickerField 跳转 pick-location；register API 写 merchants/business_profiles/stores 与 lat/lng；?ref= 员工邀请码经 cookie 绑定 referral。</explain>
-    <explain name="统一地址选点">AddressPicker 包装 LocationPickerField + useOnboardingLocationPick；pick-location 读 map-lbs 配置选 MapPickPanel 或 ListPickPanel；resolvePickLocationCoord 微信内优先 JSSDK；首屏 getDefaultPickCoord 避免无手势定位被拒。</explain>
+    <explain name="商户入驻">登录后 resolveOnboardingState 引导 /onboarding/register；8 行业选择默认服装饰品；LocationPickerField 跳转 pick-location；register API 写 merchants/business_profiles/stores 与 lat/lng，并按行业 seedInboundFieldDictForStore；?ref= 员工邀请码经 cookie 绑定 referral。</explain>
+    <explain name="统一地址选点">AddressPicker 包装 LocationPickerField + useOnboardingLocationPick；小程序走 wx.chooseLocation + /api/mp/location-pick(pickId)；H5/PC 走 pick-location（百度/腾讯配置）或 RegionCascadeSelect 手选省市区。</explain>
     <explain name="RBAC">merchant_roles/merchant_user_roles；老板配菜单权限，店员固定模块；顶栏角色名。</explain>
     <explain name="短信服务">system_config 表 + sendTencentSms；DescribeSmsSignList 自动对齐签名；platform_audit_logs 与 platform_api_usage_logs 记录收发与费用统计。</explain>
     <explain name="系统设置">店主级配置；自主选配含 AI 与角色权限；数据均限当前门店上下文。</explain>
-    <explain name="字典配置">动态入库字段与可选值池，入库自动学习。</explain>
+    <explain name="字典配置">TemplateLibraryPanel 模板库（行业快速应用/字段芯片/自定义）为主入口；InboundDictSettings 为 PC 高级表编辑；入驻按行业简化包初始化。</explain>
+    <explain name="行业字段包">lib/industry/field-packs.ts + industry-field-packs.json + template-selection.ts：clothing/hardware/beauty/snacks/digital_3c/general/building/maternity；简化/全量/扩展三层；旧 industry=other 展示映射为日用百货。</explain>
+    <explain name="平台套餐订阅">billing_plans 三档；H5 /settings/billing；额度 merchant_usage_counters + ocr-tag 402；subscription_orders 固化 referred_staff_id；/staff/subscription-orders 退款；pay-env 微信/小程序仅 wechat；小程序 JSAPI+pages/pay，其它 Native/支付宝 WAP；回调 /api/payment/wechat/notify/platform；当前手动续费。</explain>
     <explain name="库存管理">当前门店 SKU；PC 宽表 + H5 卡片(InventoryMobileList)；盘点/FIFO/会员价/导出。</explain>
     <explain name="会员管理">当前门店会员；PC 宽表 + H5 卡片(MemberMobileList)；积分/储值/标签。</explain>
     <explain name="一键搬家">当前门店维度 OCR/Excel 迁移。</explain>
     <explain name="数据统计">当前门店报表与 AI 总结；销售按款号聚合。</explain>
+    <explain name="H5店务对话">/assistant：AssistantChatPage；会话 localStorage(voiceila_assistant_chat_v1)；chat-flows 意图；sales-resolve 搜库存后单品 /dashboard?addId&qty 加购、多规格 choices 追问；语音 createH5VoiceRecorder PCM→/api/asr/transcribe（resolveEffectiveAsr 跳过密钥不全引擎并回退讯飞）；底栏 H5TabIconMic。</explain>
     <explain name="DB租户隔离">POST /api/db/execute 经 lib/app-db/tenant-scope 校验；按表策略 owner/store/merchant 过滤；store 范围含 owner + 店员商户授权门店；创建/删除门店时刷新租户缓存。</explain>
     <explain name="生产部署">Ubuntu 4C8G：PostgreSQL 本机 + PM2 单进程 Next(3000) + Nginx HTTPS；OCR 使用云厂商 API，不跑 Paddle 本地服务。</explain>
     <explain name="SessionContext">商户 layout SessionProvider 单次拉取 /api/auth/session-context，SalesPage/MerchantProfileGate/设置页复用。</explain>
     <explain name="应用层安全加固">lib/auth：store-access(门店归属)、merchant-session-token(商户 HMAC Cookie)、session-secret(生产密钥)、sms-code/randomSmsCode、rate-limit、sms-memory 验证锁定、cookie-options(Secure)、dev-login、allowed-host 生产 Origin 校验；API 层 global-config/providers 脱敏、member-register 限流与事务邀请码；DB 角色 voiceila_app；instrumentation 启动校验。</explain>
     <explain name="移动端卡片列表">库存/会员/历史开单/盘点在 &lt;768px 使用 merchant-mobile-card；PC 保留宽表 merchant-desktop-only。</explain>
-    <explain name="统一条码扫码">hooks/useBarcodeInput 封装文本/扫码枪/BarcodeDetector 相机；开单 lookupByBarcode、盘点 scanTakeByCode 共用；统一错误文案 BARCODE_SCAN_ERRORS。</explain>
+    <explain name="统一条码扫码">hooks/useH5CameraScanner 开单 H5 扫一扫：视频帧 canvas 抽取+BarcodeDetector/ZXing 自动识别，连续两帧同码接受并嘀声；相册/拍照确认共用 detectBarcodeFromBlob；PC/盘点仍可用 useBarcodeInput。</explain>
     <explain name="移动端布局变量">--merchant-bottom-nav-h 与 --merchant-mobile-topbar-h 统一底栏与移动顶栏高度；页内 fixed 底栏使用 merchant-fixed-above-nav 避让底栏导航。</explain>
     <explain name="功能地图维护">每次功能/安全迭代：version+1、changeLogs 追加、functionTree/functionExplain 同步、npm run map:snapshot → map/snapshots/Vx.x-system-function-map.xml。</explain>
   </functionExplain>
@@ -571,6 +617,7 @@
       <group name="地图">/api/config/map-lbs, /api/map/nearby, /api/map/place-search, /api/map/reverse-geocode</group>
       <group name="员工">/api/staff/crm, /api/staff/employees, /api/staff/employees/[id], /api/staff/employees/[id]/photo, /api/staff/photos/[filename], /api/staff/employees/picker</group>
       <group name="管理">/api/admin/merchants, /api/admin/admins, /api/admin/audit-logs, /api/admin/api-usage, /api/admin/system-config/sms, /api/admin/system-config/map, /api/admin/system-config/payment, /api/admin/system-config/legal</group>
+      <group name="套餐订阅">/api/billing/*, /api/payment/alipay/notify, /api/payment/wechat/notify/platform, /api/staff/subscription-orders</group>
       <group name="商品图">/api/product-images, /api/product-images/raw/[storeId]/[filename]</group>
     </api>
     <database>
@@ -594,7 +641,7 @@
       <script>scripts/deploy-production.sh</script>
       <config>ecosystem.config.cjs</config>
       <doc>DEPLOY-PRODUCTION.md</doc>
-      <snapshot>map/snapshots/V3.2-system-function-map.xml</snapshot>
+      <snapshot>map/snapshots/V3.17-system-function-map.xml</snapshot>
     </deploy>
   </extend>
 </system>

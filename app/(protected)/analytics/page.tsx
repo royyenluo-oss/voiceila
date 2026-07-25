@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { useCurrentStore } from "@/hooks/useCurrentStore";
 import { exportWorkbook } from "@/lib/excel-export";
 import { H5PageShell } from "@/components/h5/H5PageShell";
+import { H5SubpageHeader } from "@/components/h5/H5SubpageHeader";
 import { AnalyticsPageH5 } from "@/components/analytics/h5/AnalyticsPageH5";
 import "@/components/analytics/h5/analytics-page-h5.css";
 import { MerchantPageHeader } from "@/components/merchant/MerchantPageHeader";
@@ -11,6 +12,8 @@ import { MerchantMobilePcHint } from "@/components/merchant/MerchantMobilePcHint
 import { useVoiceilaToast } from "@/components/VoiceilaToast";
 import { useRegisterH5AnalyticsVoice } from "@/hooks/h5-voice/useRegisterH5AnalyticsVoice";
 import { useUiHint } from "@/lib/merchant/use-ui-hint";
+import { useRouter } from "next/navigation";
+import { merchantNavigate } from "@/lib/miniprogram-bridge";
 
 type MarginRow = {
   itemId: string;
@@ -64,6 +67,16 @@ function Bar({ label, value, max }: { label: string; value: number; max: number 
         <div className="h-2 w-full overflow-hidden rounded-full bg-gray-100">
         <div className="h-full rounded-full bg-[#6366f1] transition-all" style={{ width: `${w}%` }} />
       </div>
+    </div>
+  );
+}
+
+function AnalyticsH5WithBack({ summary, loading }: { summary: Summary | null; loading: boolean }) {
+  const router = useRouter();
+  return (
+    <div className="analytics-h5-wrap">
+      <H5SubpageHeader title="AI 数据分析" onBack={() => merchantNavigate("/skills", router)} />
+      <AnalyticsPageH5 summary={summary} loading={loading} />
     </div>
   );
 }
@@ -279,7 +292,7 @@ export default function AnalyticsPage() {
         onClick={hintClick("analytics.ai-advice")}
         role="presentation"
       >
-        <h3 className="font-semibold text-orange-900">AI 经营总结与建议</h3>
+        <h3 className="font-semibold text-indigo-900">AI 经营总结与建议</h3>
         <div className="merchant-analytics-advice__body">
           {loading ? (
             <p className="merchant-analytics-advice__placeholder">正在分析经营数据并生成建议…</p>
@@ -292,9 +305,11 @@ export default function AnalyticsPage() {
   );
 
   return (
-    <H5PageShell>
+    <H5PageShell hideHeader>
       <div className="merchant-page merchant-analytics-page">
-        <AnalyticsPageH5 summary={summary} loading={loading} />
+        <div className="md:hidden">
+          <AnalyticsH5WithBack summary={summary} loading={loading} />
+        </div>
         <div className="hidden md:block">
           <MerchantPageHeader
             title="数据统计"

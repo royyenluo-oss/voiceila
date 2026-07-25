@@ -32,7 +32,7 @@ export function OnboardingGate({
 
   if (!onTarget) {
     return (
-      <main className="flex min-h-[100dvh] items-center justify-center bg-[#fff8f5]">
+      <main className="flex min-h-[100dvh] items-center justify-center bg-[#ffffff]">
         <p className="text-sm text-gray-500">正在验证账号…</p>
       </main>
     );

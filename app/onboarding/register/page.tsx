@@ -2,7 +2,7 @@
 
 import { FormEvent, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { OnboardingRegisterForm, type Industry } from "@/components/onboarding/OnboardingRegisterForm";
+import { OnboardingRegisterForm, type Industry, DEFAULT_INDUSTRY_CODE } from "@/components/onboarding/OnboardingRegisterForm";
 import { buildFullAddress, type PickedLocation } from "@/lib/onboarding/picked-location";
 import { applyStoreCookieFromResponse } from "@/lib/auth/onboarding-nav";
 import { merchantNavigate } from "@/lib/miniprogram-bridge";
@@ -16,7 +16,7 @@ export default function OnboardingRegisterPage() {
   const router = useRouter();
   const [isMobileH5, setIsMobileH5] = useState(false);
   const [checking, setChecking] = useState(true);
-  const [industry, setIndustry] = useState<Industry>("");
+  const [industry, setIndustry] = useState<Industry>(DEFAULT_INDUSTRY_CODE);
   const [shopName, setShopName] = useState("");
   const [contactName, setContactName] = useState("");
   const [location, setLocation] = useState<PickedLocation | null>(null);

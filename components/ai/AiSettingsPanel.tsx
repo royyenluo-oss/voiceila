@@ -1079,7 +1079,7 @@ export function AiSettingsPanel({ portal = "merchant" }: { portal?: "admin" | "m
                       <option value="4">PCM 16k</option>
                     </select>
                   </label>
-                  <div className="sm:col-span-2 mt-2 space-y-3 rounded-lg border border-orange-100 bg-orange-50/40 p-3">
+                  <div className="sm:col-span-2 mt-2 space-y-3 rounded-lg border border-indigo-100 bg-indigo-50/40 p-3">
                     <p className="text-sm font-semibold text-gray-800">AI 助手话术与行为</p>
                     <p className="text-xs text-gray-500">{getAssistantScriptsForm().behaviorNote}</p>
                     <label className="block text-sm">

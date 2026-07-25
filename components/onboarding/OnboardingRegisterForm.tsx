@@ -3,13 +3,21 @@
 import { FormEvent, ReactNode } from "react";
 import { LocationPickerField } from "@/components/onboarding/LocationPickerField";
 import type { PickedLocation } from "@/lib/onboarding/picked-location";
+import {
+  DEFAULT_INDUSTRY_CODE,
+  INDUSTRY_OPTIONS as PACK_OPTIONS,
+  type IndustryCode,
+} from "@/lib/industry/field-packs";
 
-export type Industry = "clothing" | "other" | "";
+export type Industry = IndustryCode | "";
 
-const INDUSTRY_OPTIONS: { value: Industry; label: string }[] = [
-  { value: "clothing", label: "服装饰品" },
-  { value: "other", label: "其他" },
-];
+const INDUSTRY_OPTIONS: { value: IndustryCode; label: string; hint?: string }[] = PACK_OPTIONS.map((o) => ({
+  value: o.code,
+  label: o.label,
+  hint: o.scenes,
+}));
+
+export { DEFAULT_INDUSTRY_CODE };
 
 type Props = {
   variant: "h5" | "pc";
@@ -130,10 +138,10 @@ export function OnboardingRegisterForm({
               key={opt.value}
               type="button"
               className={`onboarding-industry-btn${industry === opt.value ? " onboarding-industry-btn--active" : ""}`}
+              title={opt.hint}
               onClick={() => onIndustryChange(opt.value)}
             >
               {opt.label}
-              {opt.value === "other" ? <small>支持百货、食品等</small> : null}
             </button>
           ))}
         </div>

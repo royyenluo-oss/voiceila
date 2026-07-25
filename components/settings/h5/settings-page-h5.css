@@ -1,9 +1,36 @@
-/* H5 我的页 — 对齐 log/MINE/我的.png */
+/* H5 我的页 — 列表与二级页统一灰底 #f5f6fa */
 
 .settings-h5 {
+  --settings-h5-bg: #f5f6fa;
+  --settings-h5-card: #ffffff;
+  --settings-h5-border: #eef0f4;
+  --settings-h5-text: #111827;
+  --settings-h5-muted: #9ca3af;
+  --settings-h5-accent: #6366f1;
+
   min-height: calc(100dvh - var(--merchant-bottom-nav-h, 4.5rem));
   padding: 0.5rem 1rem calc(var(--merchant-bottom-nav-h, 4.5rem) + 1rem);
-  background: #f5f6fa;
+  background: var(--settings-h5-bg);
+  color: var(--settings-h5-text);
+}
+
+/** 二级页：无底栏，全屏灰底 */
+.settings-h5--subpage {
+  min-height: 100dvh;
+  padding: 0 1rem calc(1.25rem + env(safe-area-inset-bottom, 0px));
+  background: var(--settings-h5-bg);
+}
+
+.settings-h5--subpage .h5-subpage-header {
+  margin: 0 -1rem 0.75rem;
+  padding-left: 0.25rem;
+  padding-right: 0.25rem;
+  background: var(--settings-h5-bg);
+  border-bottom: 1px solid var(--settings-h5-border);
+}
+
+.settings-h5__sub-body {
+  padding-bottom: 0.5rem;
 }
 
 .settings-h5__profile {
@@ -11,11 +38,27 @@
   align-items: center;
   gap: 0.75rem;
   width: 100%;
-  margin-bottom: 1rem;
-  padding: 0.85rem 0.25rem;
+  margin-bottom: 0;
+  padding: 0.85rem 0.25rem 0.35rem;
   border: none;
   background: transparent;
   text-align: left;
+  cursor: pointer;
+}
+
+.settings-h5__profile-wrap {
+  margin-bottom: 0.75rem;
+}
+
+.settings-h5__plan-chip {
+  margin: 0 0 0 4rem;
+  border: none;
+  border-radius: 999px;
+  padding: 0.2rem 0.55rem;
+  background: #eef2ff;
+  color: #4338ca;
+  font-size: 0.7rem;
+  font-weight: 700;
   cursor: pointer;
 }
 
@@ -44,12 +87,12 @@
 .settings-h5__profile-name {
   font-size: 1.0625rem;
   font-weight: 700;
-  color: #111827;
+  color: var(--settings-h5-text);
 }
 
 .settings-h5__profile-shop {
   font-size: 0.8125rem;
-  color: #9ca3af;
+  color: var(--settings-h5-muted);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -63,14 +106,14 @@
   margin: 0 0 0.45rem 0.15rem;
   font-size: 0.8125rem;
   font-weight: 600;
-  color: #9ca3af;
+  color: var(--settings-h5-muted);
 }
 
 .settings-h5__card {
   overflow: hidden;
-  border: 1px solid #eef0f4;
+  border: 1px solid var(--settings-h5-border);
   border-radius: 14px;
-  background: #fff;
+  background: var(--settings-h5-card);
 }
 
 .settings-h5__row {
@@ -81,9 +124,10 @@
   width: 100%;
   padding: 0.95rem 1rem;
   border: none;
-  background: #fff;
+  background: var(--settings-h5-card);
   text-align: left;
   cursor: pointer;
+  color: inherit;
 }
 
 .settings-h5__card > .settings-h5__row + .settings-h5__row {
@@ -93,7 +137,7 @@
 .settings-h5__row-label {
   flex-shrink: 0;
   font-size: 0.9375rem;
-  color: #111827;
+  color: var(--settings-h5-text);
 }
 
 .settings-h5__row-right {
@@ -105,7 +149,7 @@
 
 .settings-h5__row-value {
   font-size: 0.8125rem;
-  color: #9ca3af;
+  color: var(--settings-h5-muted);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -125,47 +169,139 @@
   margin-right: 0.15rem;
 }
 
+.settings-h5__billing-card {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  width: 100%;
+  margin: 0 0 1rem;
+  padding: 0.9rem 1rem;
+  border: none;
+  border-radius: 14px;
+  background: #fff;
+  text-align: left;
+  cursor: pointer;
+}
+
+.settings-h5__billing-icon {
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: 10px;
+  background: #111827;
+  color: #fff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.95rem;
+}
+
+.settings-h5__billing-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.settings-h5__billing-text strong {
+  font-size: 0.9375rem;
+  color: #111827;
+}
+
+.settings-h5__billing-text span {
+  font-size: 0.8125rem;
+  color: #9ca3af;
+}
+
+.settings-h5__row--option.is-selected .settings-h5__row-label {
+  color: var(--settings-h5-accent);
+  font-weight: 600;
+}
+
+.settings-h5__check {
+  flex-shrink: 0;
+  width: 1.1rem;
+  height: 1.1rem;
+  border-radius: 999px;
+  background: var(--settings-h5-accent);
+  position: relative;
+}
+
+.settings-h5__check::after {
+  content: "";
+  position: absolute;
+  left: 0.35rem;
+  top: 0.2rem;
+  width: 0.28rem;
+  height: 0.5rem;
+  border: solid #fff;
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+}
+
 .settings-h5__logout {
   display: block;
   width: 100%;
   margin-top: 0.35rem;
   padding: 0.95rem 1rem;
-  border: 1px solid #eef0f4;
+  border: 1px solid var(--settings-h5-border);
   border-radius: 14px;
-  background: #fff;
+  background: var(--settings-h5-card);
   font-size: 0.9375rem;
   font-weight: 600;
-  color: #ff6b00;
+  color: var(--settings-h5-accent);
   cursor: pointer;
 }
 
-.settings-h5__panel-head {
+.settings-h5__form {
   display: flex;
-  align-items: center;
-  gap: 0.75rem;
-  margin-bottom: 1rem;
-  padding: 0.35rem 0.15rem;
-  font-size: 1rem;
-  font-weight: 700;
-  color: #111827;
+  flex-direction: column;
+  gap: 0.85rem;
 }
 
-.settings-h5__back {
-  border: none;
-  background: transparent;
-  padding: 0;
-  font-size: 0.875rem;
+.settings-h5__field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.settings-h5__field-label {
+  font-size: 0.8125rem;
   font-weight: 600;
-  color: #6366f1;
-  cursor: pointer;
+  color: var(--settings-h5-muted);
+  padding-left: 0.15rem;
 }
 
-.settings-h5__panel-form {
-  padding: 0.25rem 0.15rem 1rem;
+.settings-h5__save {
+  width: 100%;
+  margin-top: 0.5rem;
+  border-radius: 12px;
+  padding: 0.9rem 1rem;
+  font-size: 0.9375rem;
+}
+
+.settings-h5__hint {
+  margin: 0.75rem 0.15rem 0;
+  font-size: 0.75rem;
+  color: var(--settings-h5-muted);
+  line-height: 1.45;
+}
+
+.settings-h5__legal {
+  padding: 1rem;
+}
+
+.settings-h5__legal-body {
+  margin: 0;
+  white-space: pre-wrap;
+  font-size: 0.875rem;
+  line-height: 1.65;
+  color: #374151;
 }
 
 @media (min-width: 768px) {
-  .settings-h5 {
+  .settings-h5:not(.settings-h5--subpage) {
     display: none;
   }
 }

@@ -79,7 +79,7 @@ export function H5CameraOverlay({
               </>
             ) : null}
           </div>
-          {mode === "scan" ? <p className="h5-camera__hint">识别二维码/商品等</p> : null}
+          {mode === "scan" ? <p className="h5-camera__hint">对准条码/二维码，自动识别</p> : null}
         </div>
 
         <div className="h5-camera__controls">

@@ -1,0 +1,40 @@
+.pay-page {
+  min-height: 100vh;
+  background: #f5f6fa;
+  padding: 48rpx 32rpx;
+  box-sizing: border-box;
+}
+
+.pay-card {
+  background: #fff;
+  border-radius: 24rpx;
+  padding: 48rpx 32rpx;
+  display: flex;
+  flex-direction: column;
+  gap: 24rpx;
+}
+
+.pay-title {
+  font-size: 36rpx;
+  font-weight: 700;
+  color: #111827;
+}
+
+.pay-desc {
+  font-size: 28rpx;
+  color: #6b7280;
+  line-height: 1.5;
+}
+
+.pay-btn {
+  margin-top: 16rpx;
+  background: #07c160;
+  color: #fff;
+  border-radius: 999rpx;
+  font-weight: 700;
+}
+
+.pay-btn--ghost {
+  background: #eef2ff;
+  color: #4338ca;
+}

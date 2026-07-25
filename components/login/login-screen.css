@@ -1,15 +1,15 @@
 /* Voiceila 登录页 — 对齐 Figma 稿 */
 
 .login-page {
-  --login-accent: #ff7849;
-  --login-accent-hover: #f56835;
-  --login-accent-ring: rgba(255, 120, 73, 0.35);
+  --login-accent: #6366f1;
+  --login-accent-hover: #4f46e5;
+  --login-accent-ring: rgba(99, 102, 241, 0.35);
   --login-input-bg: #f3f4f6;
   --login-text: #111827;
   --login-label: #374151;
   --login-placeholder: #9ca3af;
   --login-hint: #9ca3af;
-  --login-link: #5b9bd5;
+  --login-link: #6366f1;
   --login-card-shadow: 0 18px 50px rgba(15, 23, 42, 0.08);
 
   position: relative;
@@ -25,7 +25,10 @@
   position: absolute;
   inset: 0;
   z-index: 0;
-  background: #f8fafc url("/login/bg.png") center / cover no-repeat;
+  background:
+    radial-gradient(ellipse 70% 50% at 75% 15%, rgba(99, 102, 241, 0.08) 0%, transparent 55%),
+    radial-gradient(ellipse 45% 35% at 15% 85%, rgba(129, 140, 248, 0.06) 0%, transparent 50%),
+    linear-gradient(180deg, #fafbff 0%, #ffffff 55%, #f8f9fc 100%);
 }
 
 .login-page__inner {
@@ -209,7 +212,7 @@
 }
 
 .login-code-btn:hover:not(:disabled) {
-  background: #fff7f4;
+  background: #eef2ff;
 }
 
 .login-code-btn:disabled {
@@ -256,18 +259,19 @@
   margin-top: 1.25rem;
   width: 100%;
   border: none;
-  border-radius: 9999px;
-  background: var(--login-accent);
+  border-radius: 10px;
+  background: linear-gradient(98deg, #4f46e5 0%, #6366f1 45%, #818cf8 100%);
   padding: 0.9rem 1rem;
   font-size: 1rem;
   font-weight: 600;
   color: #fff;
   cursor: pointer;
-  transition: background 0.15s ease, opacity 0.15s ease;
+  box-shadow: 0 6px 20px rgba(99, 102, 241, 0.28);
+  transition: opacity 0.15s ease, filter 0.15s ease;
 }
 
 .login-submit:hover:not(:disabled) {
-  background: var(--login-accent-hover);
+  filter: brightness(1.04);
 }
 
 .login-submit:disabled {
@@ -377,9 +381,9 @@
 
 /* —— H5 登录页（对齐视觉稿「登录」） —— */
 .login-page--h5 {
-  --login-accent: #ff7849;
+  --login-accent: #6366f1;
   --login-accent-ring: rgba(91, 124, 245, 0.25);
-  --login-link: #5b9bd5;
+  --login-link: #6366f1;
   --login-card-shadow: 0 12px 40px rgba(99, 102, 241, 0.1);
   padding-top: max(1.25rem, env(safe-area-inset-top));
   padding-bottom: max(1.25rem, env(safe-area-inset-bottom));

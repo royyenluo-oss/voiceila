@@ -1,4 +1,6 @@
-import { signWechatPayV3 } from "@/lib/wechat-pay/sign";
+import crypto from "node:crypto";
+import { readPrivateKey } from "@/lib/wechat-pay/cert";
+import { randomNonce, signWechatPayV3 } from "@/lib/wechat-pay/sign";
 import type { WechatMicropayResult, WechatPayRuntime, WechatQueryResult } from "@/lib/wechat-pay/types";
 
 const WECHAT_API = "https://api.mch.weixin.qq.com";
@@ -184,6 +186,166 @@ export async function wechatQueryByOutTradeNo(params: {
     outTradeNo: params.outTradeNo,
     raw: json,
   };
+}
+
+export type WechatJsapiPrepayResult =
+  | {
+      ok: true;
+      prepayId: string;
+      payParams: {
+        appId: string;
+        timeStamp: string;
+        nonceStr: string;
+        package: string;
+        signType: "RSA";
+        paySign: string;
+      };
+      raw: Record<string, unknown>;
+    }
+  | { ok: false; errorMessage: string; raw?: Record<string, unknown> };
+
+export async function wechatJsapiPrepay(params: {
+  runtime: WechatPayRuntime;
+  outTradeNo: string;
+  amountFen: number;
+  description: string;
+  openid: string;
+  notifyUrl?: string;
+}): Promise<WechatJsapiPrepayResult> {
+  const urlPath = "/v3/pay/transactions/jsapi";
+  const appId = params.runtime.appId.trim();
+  if (!appId) return { ok: false, errorMessage: "缺少 AppID（小程序/公众号）" };
+  if (!params.openid.trim()) return { ok: false, errorMessage: "缺少微信 openid，请先用微信登录" };
+
+  const body: Record<string, unknown> = {
+    appid: appId,
+    mchid: params.runtime.mchId,
+    description: params.description.slice(0, 127),
+    out_trade_no: params.outTradeNo,
+    notify_url: (params.notifyUrl || params.runtime.notifyUrl).trim(),
+    amount: { total: params.amountFen, currency: "CNY" },
+    payer: { openid: params.openid.trim() },
+  };
+  if (!body.notify_url) delete body.notify_url;
+
+  try {
+    const r = await wechatRequest({ runtime: params.runtime, method: "POST", urlPath, body });
+    if (r.status >= 400) {
+      const err = r.json as { code?: string; message?: string };
+      return {
+        ok: false,
+        errorMessage: err.message ? String(err.message) : `微信下单失败 (${err.code ?? r.status})`,
+        raw: r.json,
+      };
+    }
+    const prepayId = String(r.json.prepay_id ?? "").trim();
+    if (!prepayId) return { ok: false, errorMessage: "微信未返回 prepay_id", raw: r.json };
+
+    const timeStamp = Math.floor(Date.now() / 1000).toString();
+    const nonceStr = randomNonce(32);
+    const pkg = `prepay_id=${prepayId}`;
+    const message = `${appId}\n${timeStamp}\n${nonceStr}\n${pkg}\n`;
+    const privateKey = readPrivateKey(params.runtime.keyPath);
+    const paySign = crypto.createSign("RSA-SHA256").update(message).sign(privateKey, "base64");
+
+    return {
+      ok: true,
+      prepayId,
+      payParams: {
+        appId,
+        timeStamp,
+        nonceStr,
+        package: pkg,
+        signType: "RSA",
+        paySign,
+      },
+      raw: r.json,
+    };
+  } catch (e) {
+    return { ok: false, errorMessage: e instanceof Error ? e.message : String(e) };
+  }
+}
+
+export type WechatNativePrepayResult =
+  | { ok: true; codeUrl: string; raw: Record<string, unknown> }
+  | { ok: false; errorMessage: string; raw?: Record<string, unknown> };
+
+export async function wechatNativePrepay(params: {
+  runtime: WechatPayRuntime;
+  outTradeNo: string;
+  amountFen: number;
+  description: string;
+  notifyUrl?: string;
+}): Promise<WechatNativePrepayResult> {
+  const urlPath = "/v3/pay/transactions/native";
+  const appId = params.runtime.appId.trim();
+  if (!appId) return { ok: false, errorMessage: "缺少 AppID" };
+
+  const body: Record<string, unknown> = {
+    appid: appId,
+    mchid: params.runtime.mchId,
+    description: params.description.slice(0, 127),
+    out_trade_no: params.outTradeNo,
+    notify_url: (params.notifyUrl || params.runtime.notifyUrl).trim(),
+    amount: { total: params.amountFen, currency: "CNY" },
+  };
+  if (!body.notify_url) delete body.notify_url;
+
+  try {
+    const r = await wechatRequest({ runtime: params.runtime, method: "POST", urlPath, body });
+    if (r.status >= 400) {
+      const err = r.json as { code?: string; message?: string };
+      return {
+        ok: false,
+        errorMessage: err.message ? String(err.message) : `微信下单失败 (${err.code ?? r.status})`,
+        raw: r.json,
+      };
+    }
+    const codeUrl = String(r.json.code_url ?? "").trim();
+    if (!codeUrl) return { ok: false, errorMessage: "微信未返回 code_url", raw: r.json };
+    return { ok: true, codeUrl, raw: r.json };
+  } catch (e) {
+    return { ok: false, errorMessage: e instanceof Error ? e.message : String(e) };
+  }
+}
+
+export async function wechatRefund(params: {
+  runtime: WechatPayRuntime;
+  outTradeNo: string;
+  outRefundNo: string;
+  refundFen: number;
+  totalFen: number;
+  reason?: string;
+}): Promise<{ ok: boolean; refundId?: string; errorMessage?: string; raw?: Record<string, unknown> }> {
+  const urlPath = "/v3/refund/domestic/refunds";
+  const body: Record<string, unknown> = {
+    out_trade_no: params.outTradeNo,
+    out_refund_no: params.outRefundNo,
+    reason: (params.reason || "订阅退款").slice(0, 80),
+    amount: {
+      refund: params.refundFen,
+      total: params.totalFen,
+      currency: "CNY",
+    },
+  };
+  try {
+    const r = await wechatRequest({ runtime: params.runtime, method: "POST", urlPath, body });
+    if (r.status >= 400) {
+      const err = r.json as { code?: string; message?: string };
+      return {
+        ok: false,
+        errorMessage: err.message ? String(err.message) : "微信退款失败",
+        raw: r.json,
+      };
+    }
+    return {
+      ok: true,
+      refundId: r.json.refund_id ? String(r.json.refund_id) : undefined,
+      raw: r.json,
+    };
+  } catch (e) {
+    return { ok: false, errorMessage: e instanceof Error ? e.message : String(e) };
+  }
 }
 
 export async function pollWechatMicropay(params: {

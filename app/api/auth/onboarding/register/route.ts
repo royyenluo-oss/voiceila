@@ -12,8 +12,8 @@ import {
 import { attachStoreCookie } from "@/lib/store-session";
 import { buildFullAddress } from "@/lib/onboarding/picked-location";
 import { applyStaffReferralToMerchant } from "@/lib/auth/staff-referral";
-
-const INDUSTRIES = new Set(["clothing", "other"]);
+import { isValidIndustryCode } from "@/lib/industry/field-packs";
+import { seedInboundFieldDictForStore } from "@/lib/industry/seed-inbound-dict";
 
 export async function POST(req: NextRequest) {
   const userId = await getSessionUserId(req);
@@ -52,7 +52,7 @@ export async function POST(req: NextRequest) {
   const lat = typeof body.latitude === "number" ? body.latitude : null;
   const lng = typeof body.longitude === "number" ? body.longitude : null;
 
-  if (!INDUSTRIES.has(industry)) return jsonErr("请选择行业");
+  if (!isValidIndustryCode(industry)) return jsonErr("请选择行业");
   if (!shopName) return jsonErr("请填写店铺名称");
   if (!contactName) return jsonErr("请填写联系人姓名");
   if (!province || !city || !district) return jsonErr("请选择省市区（点击定位）");
@@ -116,6 +116,11 @@ export async function POST(req: NextRequest) {
        WHERE id = $1::uuid`,
       [storeId, shopName, fullAddress, normalizePhone(phone), poiName || shopName, addressDetail, lat, lng]
     );
+    try {
+      await seedInboundFieldDictForStore(pool, storeId, industry);
+    } catch (e) {
+      console.error("[onboarding/register] seed inbound_field_dict failed", e);
+    }
   }
 
   const res = jsonOk({ ok: true, redirect: "/dashboard", storeId });

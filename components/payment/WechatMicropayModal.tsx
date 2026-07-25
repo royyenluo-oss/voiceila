@@ -70,9 +70,9 @@ export function WechatMicropayModal({ open, amountYuan, loading, onClose, onSubm
           </button>
         </div>
 
-        <div className="rounded-xl bg-orange-50 px-4 py-3 text-center">
-          <p className="text-xs text-orange-700">本次收款金额</p>
-          <p className="text-3xl font-bold text-[#ff6b00]">¥{amountYuan.toFixed(2)}</p>
+        <div className="rounded-xl bg-indigo-50 px-4 py-3 text-center">
+          <p className="text-xs text-indigo-700">本次收款金额</p>
+          <p className="text-3xl font-bold text-[#6366f1]">¥{amountYuan.toFixed(2)}</p>
         </div>
 
         <div className="mt-4 space-y-3">
@@ -95,7 +95,7 @@ export function WechatMicropayModal({ open, amountYuan, loading, onClose, onSubm
               type="button"
               onClick={() => void scan.submitValue()}
               disabled={loading || !scan.value.trim()}
-              className="rounded-lg bg-[#ff6b00] px-4 py-2 text-sm font-medium text-white disabled:opacity-50"
+              className="rounded-lg bg-[#6366f1] px-4 py-2 text-sm font-medium text-white disabled:opacity-50"
             >
               {loading ? "收款中…" : "确认付款码"}
             </button>

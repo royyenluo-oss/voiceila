@@ -7,6 +7,7 @@ export type StaffMenuKey =
   | "sms"
   | "map"
   | "payment"
+  | "subscription-orders"
   | "logs"
   | "api-usage";
 
@@ -30,6 +31,7 @@ export const STAFF_NAV_ITEMS: {
 }[] = [
   { key: "crm", href: "/staff/crm", label: "CRM" },
   { key: "merchants", href: "/staff/merchants", label: "商户管理" },
+  { key: "subscription-orders", href: "/staff/subscription-orders", label: "服务订阅订单", superOnly: true },
   { key: "ai", href: "/staff/ai", label: "全局 AI 设置" },
   { key: "employees", href: "/staff/employees", label: "员工列表", superOnly: true },
   { key: "legal", href: "/staff/legal", label: "协议与隐私", superOnly: true },

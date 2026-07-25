@@ -337,7 +337,7 @@ export default function MigratePage() {
             支持拖拽/点击上传多张截图，或在页面内 <strong>Ctrl+V</strong> 粘贴剪贴板图片。使用本地 PaddleOCR 提取文字，通义千问按所选「数据类型」解析为表格行；失败时自动回退到规则解析。
           </p>
           <div
-            className="rounded-xl border-2 border-dashed border-orange-200 bg-[#fff3eb] p-6 text-center"
+            className="rounded-xl border-2 border-dashed border-indigo-200 bg-[#eef2ff] p-6 text-center"
             onDragOver={(e) => e.preventDefault()}
             onDrop={(e) => {
               e.preventDefault();
@@ -357,7 +357,7 @@ export default function MigratePage() {
                 e.target.value = "";
               }}
             />
-            <label htmlFor="ocr-files" className="cursor-pointer text-sm text-[#ff6b00] underline">
+            <label htmlFor="ocr-files" className="cursor-pointer text-sm text-[#6366f1] underline">
               点击选择图片
             </label>
             <p className="mt-2 text-xs text-gray-500">已选 {ocrFiles.length} 张</p>
@@ -374,7 +374,7 @@ export default function MigratePage() {
               type="button"
               disabled={ocrBusy}
               onClick={() => void runOcrOnFiles()}
-              className="rounded-lg bg-[#ff6b00] px-4 py-2 text-sm text-white disabled:opacity-50"
+              className="rounded-lg bg-[#6366f1] px-4 py-2 text-sm text-white disabled:opacity-50"
             >
               {ocrBusy ? "识别中…" : "开始识别"}
             </button>
@@ -409,7 +409,7 @@ export default function MigratePage() {
               <button
                 type="button"
                 onClick={downloadMigrateInventoryTemplate}
-                className="mt-2 rounded-lg bg-[#ff6b00] px-3 py-1.5 text-xs text-white"
+                className="mt-2 rounded-lg bg-[#6366f1] px-3 py-1.5 text-xs text-white"
               >
                 下载
               </button>
@@ -420,7 +420,7 @@ export default function MigratePage() {
               <button
                 type="button"
                 onClick={downloadMigrateOrderTemplate}
-                className="mt-2 rounded-lg bg-[#ff6b00] px-3 py-1.5 text-xs text-white"
+                className="mt-2 rounded-lg bg-[#6366f1] px-3 py-1.5 text-xs text-white"
               >
                 下载
               </button>
@@ -431,7 +431,7 @@ export default function MigratePage() {
               <button
                 type="button"
                 onClick={downloadMigrateMemberTemplate}
-                className="mt-2 rounded-lg bg-[#ff6b00] px-3 py-1.5 text-xs text-white"
+                className="mt-2 rounded-lg bg-[#6366f1] px-3 py-1.5 text-xs text-white"
               >
                 下载
               </button>

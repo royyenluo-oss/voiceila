@@ -43,5 +43,58 @@ export function getXfyunAsrCredentials(provider: AiProviderRow): {
 }
 
 export function isBaiduAsrProvider(provider: AiProviderRow): boolean {
-  return provider.template_key === "baidu_asr" || provider.provider_type === "asr" && provider.api_url.includes("baidu");
+  return (
+    provider.template_key === "baidu_asr" ||
+    (provider.provider_type === "asr" && provider.api_url.includes("baidu"))
+  );
+}
+
+export function isXfyunAsrProvider(provider: AiProviderRow): boolean {
+  return provider.template_key === "xfyun_asr_batch" || provider.template_key === "xfyun_iat_realtime";
+}
+
+/** 当前 ASR 服务商密钥是否齐全（不全则不应直接调用） */
+export function asrCredentialsReady(provider: AiProviderRow): boolean {
+  if (isXfyunAsrProvider(provider)) {
+    const { apiKey, apiSecret, appId } = getXfyunAsrCredentials(provider);
+    return Boolean(apiKey && apiSecret && appId);
+  }
+  if (isBaiduAsrProvider(provider) || provider.template_key === "baidu_asr") {
+    return Boolean(provider.api_key.trim() && getSecretKey(provider.extra_config));
+  }
+  return Boolean(provider.api_key.trim());
+}
+
+/** 从候选里挑第一个密钥齐全的 ASR；百度 TTS 可合成伪 ASR */
+export function pickUsableAsrProvider(
+  primary: AiProviderRow | null,
+  alternatives: AiProviderRow[],
+  baiduTts: AiProviderRow | null
+): AiProviderRow | null {
+  if (primary && primary.provider_type === "asr" && asrCredentialsReady(primary)) {
+    return primary;
+  }
+
+  for (const alt of alternatives) {
+    if (alt.provider_type !== "asr") continue;
+    if (primary && alt.id === primary.id) continue;
+    if (asrCredentialsReady(alt)) return alt;
+  }
+
+  if (
+    baiduTts &&
+    baiduTts.template_key === "baidu_tts" &&
+    baiduTts.api_key.trim() &&
+    getSecretKey(baiduTts.extra_config)
+  ) {
+    return {
+      ...baiduTts,
+      provider_type: "asr",
+      template_key: "baidu_asr",
+      api_url: "https://vop.baidu.com/pro_api",
+      extra_config: { ...baiduTts.extra_config, interaction_mode: "batch" },
+    };
+  }
+
+  return null;
 }

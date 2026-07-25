@@ -48,7 +48,6 @@ import { InboundPageH5 } from "@/components/inbound/h5/InboundPageH5";
 import { useRegisterH5InboundVoice } from "@/hooks/h5-voice/useRegisterH5InboundVoice";
 import type { VoiceIntent } from "@/lib/voice/types";
 import "@/components/inbound/h5/inbound-page-h5.css";
-import { H5StoreDropdown } from "@/components/sales/h5/H5StoreDropdown";
 import { MerchantPageHeader } from "@/components/merchant/MerchantPageHeader";
 import { watchMobileH5Viewport } from "@/lib/merchant/is-mobile-h5";
 import { ComboboxField } from "./ComboboxField";
@@ -231,6 +230,16 @@ export function InboundAiPage() {
     })();
   }, [storeId, supabase]);
 
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const mode = new URLSearchParams(window.location.search).get("mode");
+    if (mode === "camera") {
+      window.setTimeout(() => cameraInputRef.current?.click(), 400);
+    } else if (mode === "excel") {
+      window.setTimeout(() => excelInputRef.current?.click(), 400);
+    }
+  }, []);
+
   const resetUpload = useCallback(() => {
     setLines([]);
     setMessage("");
@@ -298,6 +307,13 @@ export function InboundAiPage() {
         error?: string;
       } | null;
       if (!res.ok || !payload?.ok) {
+        if (res.status === 402 || (payload as { code?: string } | null)?.code === "QUOTA_EXCEEDED") {
+          window.dispatchEvent(
+            new CustomEvent("voiceila:quota-exceeded", {
+              detail: { message: payload?.error ?? "本月额度已用完" },
+            })
+          );
+        }
         recordLog(payload?.log, payload?.error ?? `识别失败 HTTP ${res.status}`);
         throw new Error(payload?.error ?? `识别失败 HTTP ${res.status}`);
       }
@@ -633,7 +649,7 @@ export function InboundAiPage() {
         type="button"
         disabled={recognizing}
         onClick={hintClick("inbound.excel", () => excelInputRef.current?.click())}
-        className="rounded-lg border border-orange-300 bg-white px-4 py-2 text-sm text-orange-800 disabled:opacity-50"
+        className="rounded-lg border border-indigo-300 bg-white px-4 py-2 text-sm text-indigo-800 disabled:opacity-50"
       >
         导入 Excel 入库单
       </button>
@@ -683,7 +699,7 @@ export function InboundAiPage() {
       {!isMobileH5 ? (
       <section
         className={`mx-3 rounded-xl border p-4 transition md:mx-0 ${
-          dragOver ? "border-orange-400 bg-[#fff3eb]/60" : "border-orange-100 bg-[#fff3eb]"
+          dragOver ? "border-indigo-400 bg-[#eef2ff]/60" : "border-indigo-100 bg-[#eef2ff]"
         }`}
         onDragOver={(e) => {
           if (platform !== "pc") return;
@@ -700,7 +716,7 @@ export function InboundAiPage() {
         }}
       >
         {recognizing ? (
-          <p className="mb-3 text-sm font-medium text-[#ff6b00]">正在识别，请勿关闭页面…</p>
+          <p className="mb-3 text-sm font-medium text-[#6366f1]">正在识别，请勿关闭页面…</p>
         ) : null}
         {!hasData && !recognizing ? (
           <p className="mb-3 text-center text-sm text-gray-500">
@@ -739,12 +755,6 @@ export function InboundAiPage() {
         }}
       />
 
-      {isMobileH5 && hasData ? (
-        <header className="inbound-h5__header md:hidden">
-          <H5StoreDropdown />
-        </header>
-      ) : null}
-
       {hasData ? (
         <section className="mx-3 space-y-4 md:mx-0">
           <div className="flex items-center justify-between">
@@ -752,7 +762,7 @@ export function InboundAiPage() {
             <button
               type="button"
               onClick={addManualLine}
-              className="rounded-lg border border-orange-300 px-3 py-1.5 text-sm text-orange-800"
+              className="rounded-lg border border-indigo-300 px-3 py-1.5 text-sm text-indigo-800"
             >
               + 添加一行
             </button>
@@ -856,18 +866,18 @@ export function InboundAiPage() {
               <div className="mt-3" id={inboundFieldDomId(line.rowId, "size_qty")}>
                 <div className="mb-2 flex flex-wrap items-center gap-2">
                   <span className="text-xs font-medium text-gray-700">尺码</span>
-                  <div className="inline-flex overflow-hidden rounded-lg border border-orange-200 text-xs">
+                  <div className="inline-flex overflow-hidden rounded-lg border border-indigo-200 text-xs">
                     <button
                       type="button"
                       onClick={() => toggleLineSizeMode(line.rowId, "numeric")}
-                      className={`px-2.5 py-1 ${line.sizeMode !== "letter" ? "bg-[#ff6b00] text-white" : "bg-white text-gray-600"}`}
+                      className={`px-2.5 py-1 ${line.sizeMode !== "letter" ? "bg-[#6366f1] text-white" : "bg-white text-gray-600"}`}
                     >
                       数字
                     </button>
                     <button
                       type="button"
                       onClick={() => toggleLineSizeMode(line.rowId, "letter")}
-                      className={`px-2.5 py-1 ${line.sizeMode === "letter" ? "bg-[#ff6b00] text-white" : "bg-white text-gray-600"}`}
+                      className={`px-2.5 py-1 ${line.sizeMode === "letter" ? "bg-[#6366f1] text-white" : "bg-white text-gray-600"}`}
                     >
                       字母
                     </button>
@@ -1017,7 +1027,7 @@ export function InboundAiPage() {
               type="button"
               disabled={loading}
               onClick={() => void submitInbound("continue")}
-              className="flex-1 rounded-xl border border-orange-300 bg-[#fff3eb] py-2.5 text-sm font-medium text-orange-800 disabled:opacity-50"
+              className="flex-1 rounded-xl border border-indigo-300 bg-[#eef2ff] py-2.5 text-sm font-medium text-indigo-800 disabled:opacity-50"
             >
               {loading ? "处理中…" : "入库并继续添加"}
             </button>

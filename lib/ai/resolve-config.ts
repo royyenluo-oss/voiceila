@@ -1,5 +1,6 @@
 import type { Pool } from "pg";
 import type { AiGlobalConfigRow, AiProviderRow, EffectiveAiEngines } from "./types";
+import { pickUsableAsrProvider } from "./asr-provider";
 
 function mapProvider(row: Record<string, unknown>): AiProviderRow {
   return {
@@ -95,24 +96,22 @@ export async function resolveEffectiveAsr(pool: Pool, merchantId: string | null)
   const global = await getGlobalConfig(pool);
   if (!global) return null;
   const { asrId, ttsId } = await resolvePrimaryIds(pool, merchantId, global);
-  if (asrId) {
-    const asr = await loadProvider(pool, asrId);
-    if (asr && asr.provider_type === "asr") return asr;
-  }
-  // 兼容：未配置 ASR 时，百度录后可回退 TTS 密钥
+  const primary = await loadProvider(pool, asrId);
+
+  const altRes = await pool.query(
+    `SELECT * FROM ai_provider
+     WHERE provider_type = 'asr' AND is_enabled = true
+     ORDER BY sort_order ASC, created_at ASC`
+  );
+  const alternatives = altRes.rows.map((row) => mapProvider(row as Record<string, unknown>));
+
+  let baiduTts: AiProviderRow | null = null;
   if (ttsId) {
     const tts = await loadProvider(pool, ttsId);
-    if (tts && tts.template_key === "baidu_tts") {
-      return {
-        ...tts,
-        provider_type: "asr",
-        template_key: "baidu_asr",
-        api_url: "https://vop.baidu.com/pro_api",
-        extra_config: { ...tts.extra_config, interaction_mode: "batch" },
-      };
-    }
+    if (tts && tts.template_key === "baidu_tts") baiduTts = tts;
   }
-  return null;
+
+  return pickUsableAsrProvider(primary, alternatives, baiduTts);
 }
 
 export async function resolveEffectiveEngines(pool: Pool, merchantId: string | null): Promise<EffectiveAiEngines> {

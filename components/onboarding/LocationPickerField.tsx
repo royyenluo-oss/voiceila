@@ -11,9 +11,10 @@ import {
 import type { MapProvider } from "@/lib/map/provider";
 import { isJssdkDebugEnabled } from "@/lib/wechat/jssdk-client";
 import {
-  canUseMiniProgramChooseLocation,
+  canUseMiniProgramChooseLocationAsync,
   openMiniProgramChooseLocation,
 } from "@/lib/miniprogram/choose-location";
+import { RegionCascadeSelect } from "@/components/onboarding/RegionCascadeSelect";
 
 export type { PickedLocation } from "@/lib/onboarding/picked-location";
 
@@ -28,6 +29,9 @@ type Props = {
   h5ReturnTab?: typeof ONBOARDING_H5_TAB_CREATE;
 };
 
+/**
+ * 选点策略：优先地图/微信选点；调用失败则自动降级为省市区手选（不询问用户）。
+ */
 export function LocationPickerField({
   value,
   onChange,
@@ -38,10 +42,11 @@ export function LocationPickerField({
   h5ReturnTab,
 }: Props) {
   const [error, setError] = useState("");
-  const [quotaWarn, setQuotaWarn] = useState("");
   const [debugInfo, setDebugInfo] = useState("");
   const [loading, setLoading] = useState(false);
   const [mapProvider, setMapProvider] = useState<MapProvider>("tencent");
+  const [manualMode, setManualMode] = useState(false);
+  const [inMp, setInMp] = useState(false);
 
   const mapDebug =
     typeof window !== "undefined" &&
@@ -49,29 +54,17 @@ export function LocationPickerField({
       new URLSearchParams(window.location.search).get("map_debug") === "1");
 
   useEffect(() => {
-    void fetch("/api/config/map-lbs")
-      .then((r) => r.json())
-      .then(
-        (j: {
-          provider?: MapProvider;
-        }) => {
-          if (j.provider) setMapProvider(j.provider);
-        }
-      )
-      .catch(() => undefined);
+    void canUseMiniProgramChooseLocationAsync().then(setInMp);
   }, []);
 
   useEffect(() => {
-    if (mapProvider !== "tencent") return;
-    void fetch("/api/tencent/diagnostic")
+    void fetch("/api/config/map-lbs")
       .then((r) => r.json())
-      .then((j: { ok?: boolean; tencent?: { probes?: { status?: number }[] } }) => {
-        if (j.ok && j.tencent?.probes?.some((p) => p.status === 121)) {
-          setQuotaWarn("地图 Key 今日配额已满，地点列表可能无法加载；可在地图上拖动标记后点确定。");
-        }
+      .then((j: { provider?: MapProvider }) => {
+        if (j.provider) setMapProvider(j.provider);
       })
       .catch(() => undefined);
-  }, [mapProvider]);
+  }, []);
 
   useEffect(() => {
     if (!mapDebug || mapProvider !== "tencent") return;
@@ -87,26 +80,34 @@ export function LocationPickerField({
     const returnPath = window.location.pathname + window.location.search;
     sessionStorage.setItem(LOC_PICKER_RETURN_KEY, returnPath);
     if (h5ReturnTab) persistOnboardingH5Tab(h5ReturnTab);
-
     const pickUrl = `/onboarding/pick-location?return=${encodeURIComponent(returnPath)}`;
     window.location.assign(pickUrl);
   }
 
+  function fallbackManual(msg?: string) {
+    setManualMode(true);
+    setError(msg?.trim() ? msg : "");
+  }
+
   async function handlePick() {
     if (disabled || loading) return;
+    if (manualMode) return;
     setError("");
     setLoading(true);
     try {
-      if (canUseMiniProgramChooseLocation()) {
-        openMiniProgramChooseLocation({
+      const mp = inMp || (await canUseMiniProgramChooseLocationAsync());
+      if (mp) {
+        setInMp(true);
+        const ok = await openMiniProgramChooseLocation({
           returnPath: window.location.pathname + window.location.search,
           h5ReturnTab,
         });
+        if (!ok) fallbackManual();
         return;
       }
       openLocationPicker();
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "选点失败");
+    } catch {
+      fallbackManual();
     } finally {
       setLoading(false);
     }
@@ -117,7 +118,35 @@ export function LocationPickerField({
 
   return (
     <>
-      {isH5 ? (
+      {manualMode ? (
+        <>
+          <RegionCascadeSelect
+            value={value}
+            onChange={onChange}
+            disabled={disabled}
+            variant={variant}
+          />
+          {isH5 ? (
+            <input
+              className="onboarding-h5-field"
+              placeholder="详细地址"
+              value={detailAddress}
+              onChange={(e) => onDetailAddressChange(e.target.value)}
+              disabled={disabled}
+            />
+          ) : (
+            <div className="onboarding-field" style={{ marginTop: "0.75rem" }}>
+              <input
+                className="onboarding-input"
+                placeholder="详细地址"
+                value={detailAddress}
+                onChange={(e) => onDetailAddressChange(e.target.value)}
+                disabled={disabled}
+              />
+            </div>
+          )}
+        </>
+      ) : isH5 ? (
         <>
           <button
             type="button"
@@ -126,7 +155,7 @@ export function LocationPickerField({
             disabled={disabled || loading}
           >
             <span className={regionLabel ? "onboarding-h5-field__value" : "onboarding-h5-field__placeholder"}>
-              {loading ? "定位中…" : regionLabel || "省、市、区"}
+              {loading ? "定位中…" : regionLabel || "省、市、区（点此选点）"}
             </span>
             <span className="onboarding-h5-chevron" aria-hidden />
           </button>
@@ -169,11 +198,6 @@ export function LocationPickerField({
         </>
       )}
       {error ? <p className="onboarding-error">{error}</p> : null}
-      {!error && quotaWarn ? (
-        <p className="onboarding-sub" style={{ marginTop: 6, color: "#b45309" }}>
-          {quotaWarn}
-        </p>
-      ) : null}
       {mapDebug && debugInfo ? (
         <pre
           className="onboarding-sub"

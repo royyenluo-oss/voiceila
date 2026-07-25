@@ -48,7 +48,7 @@
 }
 
 .analytics-h5__stat-value--accent {
-  color: #ff6b00;
+  color: #6366f1;
 }
 
 .analytics-h5__stat-sub {
@@ -178,7 +178,7 @@
   flex-shrink: 0;
   font-size: 0.875rem;
   font-weight: 800;
-  color: #ff6b00;
+  color: #6366f1;
 }
 
 .analytics-h5__empty {

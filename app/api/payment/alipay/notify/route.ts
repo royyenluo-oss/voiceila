@@ -3,6 +3,7 @@ import { getPool } from "@/lib/db/pool";
 import { parseNotifyBody, verifyAlipayNotify } from "@/lib/alipay/client";
 import { resolveAlipayConfig } from "@/lib/alipay/config";
 import { markAlipayNotifySuccess } from "@/lib/alipay/alipay-payment-shared";
+import { activatePaidSubscription } from "@/lib/billing/subscription-service";
 
 export async function POST(req: NextRequest) {
   const raw = await req.text();
@@ -20,7 +21,15 @@ export async function POST(req: NextRequest) {
   const tradeNo = params.trade_no ?? "";
 
   if (outTradeNo && (tradeStatus === "TRADE_SUCCESS" || tradeStatus === "TRADE_FINISHED")) {
-    await markAlipayNotifySuccess(getPool(), outTradeNo, tradeNo, tradeStatus, params);
+    if (outTradeNo.startsWith("SA")) {
+      try {
+        await activatePaidSubscription(getPool(), { outTradeNo, transactionId: tradeNo });
+      } catch {
+        return new NextResponse("fail", { status: 500 });
+      }
+    } else {
+      await markAlipayNotifySuccess(getPool(), outTradeNo, tradeNo, tradeStatus, params);
+    }
   }
 
   return new NextResponse("success");

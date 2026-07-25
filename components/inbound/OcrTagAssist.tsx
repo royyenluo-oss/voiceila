@@ -238,14 +238,14 @@ export function OcrTagAssist({
   }, [applyJsonToLine, ocrText, parseFromText, setBanner]);
 
   return (
-    <section className="rounded-xl border border-orange-100 bg-[#fff3eb] p-4">
+    <section className="rounded-xl border border-indigo-100 bg-[#eef2ff] p-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h3 className="text-sm font-semibold text-gray-800">吊牌 / 单据 AI 识别</h3>
           <p className="mt-0.5 text-xs text-gray-500">
             建议正对吊牌、光线充足、填满画面。识别后可编辑原文再「重新解析」。
             {recognizing ? (
-              <span className="ml-1 font-medium text-[#ff6b00]">正在识别，请勿关闭页面…</span>
+              <span className="ml-1 font-medium text-[#6366f1]">正在识别，请勿关闭页面…</span>
             ) : null}
           </p>
         </div>
@@ -262,7 +262,7 @@ export function OcrTagAssist({
             type="button"
             disabled={recognizing}
             onClick={onPickFile}
-            className="rounded-lg border border-orange-300 bg-white px-3 py-2 text-sm font-medium text-orange-800 shadow-sm hover:bg-[#fff3eb] disabled:cursor-not-allowed disabled:opacity-50"
+            className="rounded-lg border border-indigo-300 bg-white px-3 py-2 text-sm font-medium text-indigo-800 shadow-sm hover:bg-[#eef2ff] disabled:cursor-not-allowed disabled:opacity-50"
           >
             {recognizing ? "识别中…" : "上传图片识别"}
           </button>
@@ -271,7 +271,7 @@ export function OcrTagAssist({
               type="button"
               disabled={recognizing}
               onClick={() => void onReparse()}
-              className="rounded-lg border border-orange-300 bg-[#ff6b00] px-3 py-2 text-sm text-white disabled:opacity-50"
+              className="rounded-lg border border-indigo-300 bg-[#6366f1] px-3 py-2 text-sm text-white disabled:opacity-50"
             >
               重新解析
             </button>

@@ -1,4 +1,48 @@
 .choose-location-page {
   min-height: 100vh;
+  box-sizing: border-box;
+  padding: 48rpx 40rpx;
   background: #f8fafc;
+}
+
+.choose-location-card {
+  padding: 48rpx 36rpx;
+  border-radius: 24rpx;
+  background: #fff;
+  box-shadow: 0 8rpx 32rpx rgba(15, 23, 42, 0.06);
+}
+
+.choose-location-title {
+  font-size: 36rpx;
+  font-weight: 700;
+  color: #111827;
+}
+
+.choose-location-desc {
+  margin-top: 16rpx;
+  font-size: 28rpx;
+  line-height: 1.5;
+  color: #6b7280;
+}
+
+.choose-location-btn {
+  margin-top: 48rpx;
+  background: linear-gradient(90deg, #6366f1 0%, #a855f7 100%) !important;
+  border-radius: 16rpx;
+  font-size: 30rpx;
+  font-weight: 600;
+}
+
+.choose-location-cancel {
+  margin-top: 24rpx;
+  background: #f3f4f6 !important;
+  color: #374151 !important;
+  border-radius: 16rpx;
+  font-size: 28rpx;
+}
+
+.choose-location-error {
+  margin-top: 24rpx;
+  font-size: 26rpx;
+  color: #b91c1c;
 }

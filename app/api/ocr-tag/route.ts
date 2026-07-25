@@ -18,6 +18,7 @@ import { printOcrTagPipeline } from "@/lib/ocr-tag/debug-print";
 import { parseOcrTagJsonFromModelText } from "@/lib/ocr-tag/tag-json";
 import { getMerchantByOwner } from "@/lib/merchant/ensure";
 import { logOcrRecognition } from "@/lib/product-images/ocr-log";
+import { assertUsageAllowed, incrementUsage } from "@/lib/billing/subscription-service";
 
 export const maxDuration = 300;
 
@@ -45,6 +46,25 @@ export async function POST(req: NextRequest) {
     const pool = getPool();
     const userId = await getSessionUserId(req);
     const merchant = userId ? await getMerchantByOwner(pool, userId) : null;
+    if (merchant) {
+      const metric = source === "sales" ? "sales_photo" : "inbound_photo";
+      const gate = await assertUsageAllowed(pool, merchant.id, metric);
+      if (!gate.check.ok) {
+        return NextResponse.json(
+          {
+            ok: false,
+            error: "本月拍照额度已用完，请升级套餐后继续使用",
+            code: "QUOTA_EXCEEDED",
+            metric: gate.check.metric,
+            limit: gate.check.limit,
+            used: gate.check.used,
+            planId: gate.check.planId,
+            upgradePath: "/settings/billing",
+          },
+          { status: 402 }
+        );
+      }
+    }
     const engines = await resolveEffectiveEngines(pool, merchant?.id ?? null);
 
     let paddle;
@@ -237,6 +257,11 @@ export async function POST(req: NextRequest) {
       qwenParsed: llmParsed,
       finalResult: data,
     });
+    if (merchant) {
+      const metric = source === "sales" ? "sales_photo" : "inbound_photo";
+      void incrementUsage(pool, merchant.id, metric).catch(() => undefined);
+      void incrementUsage(pool, merchant.id, "ai_calls").catch(() => undefined);
+    }
     return NextResponse.json({
       ok: true,
       docType: "tag",

@@ -1,11 +1,11 @@
 /* 销售开单 — 对齐 Voicela 商户端 Figma（PC 宽屏 + H5 自适应） */
 
 .sales-page {
-  --sales-accent: #ff6b00;
-  --sales-accent-hover: #e85f00;
-  --sales-accent-soft: #fff3eb;
-  --sales-accent-border: rgba(255, 107, 0, 0.22);
-  --sales-bg: #fff8f5;
+  --sales-accent: #6366f1;
+  --sales-accent-hover: #4f46e5;
+  --sales-accent-soft: #eef2ff;
+  --sales-accent-border: rgba(99, 102, 241, 0.22);
+  --sales-bg: #ffffff;
   --sales-surface: #ffffff;
   --sales-text: #111827;
   --sales-text-secondary: #4b5563;
@@ -102,7 +102,7 @@
 
 .sales-page__search:focus {
   border-color: var(--sales-accent-border);
-  box-shadow: 0 0 0 3px rgba(255, 107, 0, 0.12);
+  box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.12);
 }
 
 .sales-page__search-icon {
@@ -398,7 +398,7 @@
 }
 
 .sales-page__table tbody tr:hover {
-  background: rgba(255, 107, 0, 0.03);
+  background: rgba(99, 102, 241, 0.03);
 }
 
 .sales-page__input {
@@ -412,7 +412,7 @@
 
 .sales-page__input:focus {
   border-color: var(--sales-accent-border);
-  box-shadow: 0 0 0 2px rgba(255, 107, 0, 0.1);
+  box-shadow: 0 0 0 2px rgba(99, 102, 241, 0.1);
 }
 
 .sales-page__input--qty {
@@ -561,19 +561,19 @@
   padding: 0.95rem 1.25rem;
   border: none;
   border-radius: var(--sales-radius-lg);
-  background: linear-gradient(135deg, #ff6b00 0%, #ff8534 100%);
+  background: linear-gradient(135deg, #6366f1 0%, #818cf8 100%);
   color: #fff;
   font-size: 1rem;
   font-weight: 700;
   letter-spacing: 0.02em;
-  box-shadow: 0 8px 24px rgba(255, 107, 0, 0.35);
+  box-shadow: 0 8px 24px rgba(99, 102, 241, 0.35);
   cursor: pointer;
   transition: transform 0.12s, box-shadow 0.12s, opacity 0.12s;
 }
 
 .sales-page__submit:hover:not(:disabled) {
   transform: translateY(-1px);
-  box-shadow: 0 12px 28px rgba(255, 107, 0, 0.4);
+  box-shadow: 0 12px 28px rgba(99, 102, 241, 0.4);
 }
 
 .sales-page__submit:disabled {
@@ -650,7 +650,7 @@
   padding: 0.45rem 0.85rem;
   border: none;
   border-radius: 10px;
-  background: var(--sales-accent, #ff6b00);
+  background: var(--sales-accent, #6366f1);
   color: #fff;
   font-size: 0.8125rem;
   font-weight: 600;
@@ -765,14 +765,14 @@
 
   .sales-page__mobile-checkout-summary strong {
     font-size: 1.05rem;
-    color: var(--sales-accent, #ff6b00);
+    color: var(--sales-accent, #6366f1);
   }
 
   .sales-page__mobile-checkout-btn {
     flex-shrink: 0;
     border: none;
     border-radius: 12px;
-    background: var(--sales-accent, #ff6b00);
+    background: var(--sales-accent, #6366f1);
     color: #fff;
     font-size: 0.9375rem;
     font-weight: 700;

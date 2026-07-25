@@ -1,11 +1,12 @@
 {
   "pages": [
-    "pages/login/login",
     "pages/index/index",
-    "pages/bind-phone/bind-phone",
     "pages/home/home",
+    "pages/login/login",
+    "pages/bind-phone/bind-phone",
     "pages/choose-location/choose-location",
-    "pages/voice-record/voice-record"
+    "pages/voice-record/voice-record",
+    "pages/pay/pay"
   ],
   "window": {
     "navigationBarTitleText": "智弘选科技",

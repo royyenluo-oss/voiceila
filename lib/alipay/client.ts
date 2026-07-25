@@ -176,7 +176,13 @@ export async function pollAlipayBarPay(
 
 export function alipayPagePay(
   config: AlipayConfig,
-  input: { outTradeNo: string; totalAmountYuan: number; subject: string }
+  input: {
+    outTradeNo: string;
+    totalAmountYuan: number;
+    subject: string;
+    returnUrl?: string;
+    notifyUrl?: string;
+  }
 ): string {
   const params = buildCommonParams(
     config,
@@ -187,7 +193,38 @@ export function alipayPagePay(
       total_amount: yuanToAlipayAmount(input.totalAmountYuan),
       subject: input.subject.slice(0, 256),
     },
-    { notifyUrl: config.notifyUrl, returnUrl: config.returnUrl }
+    {
+      notifyUrl: input.notifyUrl ?? config.notifyUrl,
+      returnUrl: input.returnUrl ?? config.returnUrl,
+    }
+  );
+  return buildAlipayPagePayForm(config, params);
+}
+
+/** 手机网站支付（H5 套餐） */
+export function alipayWapPay(
+  config: AlipayConfig,
+  input: {
+    outTradeNo: string;
+    totalAmountYuan: number;
+    subject: string;
+    returnUrl?: string;
+    notifyUrl?: string;
+  }
+): string {
+  const params = buildCommonParams(
+    config,
+    "alipay.trade.wap.pay",
+    {
+      out_trade_no: input.outTradeNo,
+      product_code: "QUICK_WAP_WAY",
+      total_amount: yuanToAlipayAmount(input.totalAmountYuan),
+      subject: input.subject.slice(0, 256),
+    },
+    {
+      notifyUrl: input.notifyUrl ?? config.notifyUrl,
+      returnUrl: input.returnUrl ?? config.returnUrl,
+    }
   );
   return buildAlipayPagePayForm(config, params);
 }

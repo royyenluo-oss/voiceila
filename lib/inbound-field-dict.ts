@@ -1,5 +1,7 @@
 /** 商品入库字典配置（系统设置 → 字典配置 → 商品入库） */
 
+import { buildDictItemsFromIndustryPack } from "@/lib/industry/field-packs";
+
 export type InboundDictDataType = "text" | "number" | "image";
 export type InboundDictControlType = "combobox" | "input" | "image";
 
@@ -17,42 +19,9 @@ export type InboundFieldDictItem = {
 
 export const INBOUND_DICT_SCOPE = "inbound";
 
-const SIZE_POOL_DEFAULT = "80,90,100,110,120,130";
-
-/** 内置默认 11 条（与商品入库页字段一致；按门店保存后全店账号共享） */
+/** 内置默认：服装行业简化字段（与 industry packs 一致；无表数据时回退） */
 export function defaultInboundFieldDict(storeId: string): InboundFieldDictItem[] {
-  const base = (
-    sort: number,
-    key: string,
-    label: string,
-    control: InboundDictControlType,
-    def: string,
-    pool: string,
-    dt: InboundDictDataType
-  ): InboundFieldDictItem => ({
-    id: `default-${key}`,
-    store_id: storeId,
-    sort_order: sort,
-    field_key: key,
-    field_label: label,
-    control_type: control,
-    default_value: def,
-    option_pool: pool,
-    data_type: dt,
-  });
-  return [
-    base(1, "image", "图片", "image", "", "", "image"),
-    base(2, "barcode", "条码", "input", "", "", "text"),
-    base(3, "sku", "商品编号SKU", "input", "", "", "text"),
-    base(4, "name", "商品名称", "combobox", "", "", "text"),
-    base(5, "style", "款式", "combobox", "", "", "text"),
-    base(6, "color", "颜色", "combobox", "花灰", "花灰,黑色,白色,粉色", "text"),
-    base(7, "category", "商品类型", "combobox", "套装", "套装,上衣,裤子,连衣裙,外套", "text"),
-    base(8, "size", "尺码", "combobox", "", SIZE_POOL_DEFAULT, "text"),
-    base(9, "cost_price", "成本价", "input", "", "", "number"),
-    base(10, "sale_price", "售价", "input", "", "", "number"),
-    base(11, "member_sale_price", "会员价", "input", "", "", "number"),
-  ];
+  return buildDictItemsFromIndustryPack(storeId, "clothing");
 }
 
 export function parseOptionPool(pool: string): string[] {

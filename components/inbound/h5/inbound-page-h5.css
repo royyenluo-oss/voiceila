@@ -62,10 +62,15 @@
   flex-shrink: 0;
 }
 
-.inbound-h5__icon-wrap img {
+.inbound-h5__icon-wrap img,
+.inbound-h5__svg-icon {
   width: 1.75rem;
   height: 1.75rem;
   object-fit: contain;
+}
+
+.inbound-h5__svg-icon {
+  display: block;
 }
 
 .inbound-h5__icon-wrap--camera {
@@ -73,7 +78,7 @@
 }
 
 .inbound-h5__icon-wrap--album {
-  background: #fff3eb;
+  background: #eef2ff;
 }
 
 .inbound-h5__icon-wrap--excel {

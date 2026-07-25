@@ -1,0 +1,10 @@
+<view class="pay-page">
+  <view class="pay-card">
+    <text class="pay-title">确认支付套餐</text>
+    <text class="pay-desc" wx:if="{{error}}">{{error}}</text>
+    <text class="pay-desc" wx:elif="{{paying}}">正在拉起微信支付…</text>
+    <text class="pay-desc" wx:elif="{{done}}">支付完成，请返回继续</text>
+    <button class="pay-btn" wx:if="{{!paying && !done}}" bindtap="onPay" loading="{{loading}}">立即支付</button>
+    <button class="pay-btn pay-btn--ghost" bindtap="onBack">返回</button>
+  </view>
+</view>

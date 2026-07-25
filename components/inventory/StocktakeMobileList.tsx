@@ -31,7 +31,7 @@ export function StocktakeMobileList({ lines, onCountChange, onPersistCount, onQu
   return (
     <div className="merchant-mobile-list px-0 pb-2">
       {diffLines.length > 0 ? (
-        <p className="mb-2 text-xs text-[#ff6b00]">有 {diffLines.length} 个 SKU 与系统库存不一致</p>
+        <p className="mb-2 text-xs text-[#6366f1]">有 {diffLines.length} 个 SKU 与系统库存不一致</p>
       ) : null}
       {lines.map((l) => {
         const counted = l.counted_qty ?? l.system_qty;
@@ -40,7 +40,7 @@ export function StocktakeMobileList({ lines, onCountChange, onPersistCount, onQu
         return (
           <article
             key={l.id}
-            className={`merchant-mobile-card ${hasDiff ? "border-[#ff6b00]/40 bg-[#fff8f5]" : ""}`}
+            className={`merchant-mobile-card ${hasDiff ? "border-[#6366f1]/40 bg-[#ffffff]" : ""}`}
           >
             <div className="merchant-mobile-card__head">
               <div className="min-w-0 flex-1">

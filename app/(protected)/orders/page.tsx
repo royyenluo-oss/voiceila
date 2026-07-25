@@ -50,7 +50,7 @@ function statusBadge(row: OrderRow, refundTotal: number) {
   if (row.order_kind === "refund") return { label: "退款单", cls: "bg-slate-100 text-slate-800" };
   if (row.lifecycle_status === "voided") return { label: "已作废", cls: "bg-gray-200 text-gray-700" };
   if (refundTotal <= 0) return { label: "正常", cls: "bg-green-50 text-green-800" };
-  if (refundTotal >= row.total_amount - 0.01) return { label: "已退", cls: "bg-orange-50 text-orange-800" };
+  if (refundTotal >= row.total_amount - 0.01) return { label: "已退", cls: "bg-indigo-50 text-indigo-800" };
   return { label: "部分退货", cls: "bg-amber-50 text-amber-900" };
 }
 
@@ -434,7 +434,7 @@ export default function OrdersPage() {
                     <td className="p-2 text-xs text-gray-500">{new Date(o.created_at).toLocaleString()}</td>
                     <td className="p-2">
                       <div className="flex flex-wrap gap-1">
-                        <button type="button" onClick={() => void openDetail(o)} className="text-xs text-[#ff6b00]">
+                        <button type="button" onClick={() => void openDetail(o)} className="text-xs text-[#6366f1]">
                           详情
                         </button>
                         {o.order_kind === "sale" && o.lifecycle_status !== "voided" ? (

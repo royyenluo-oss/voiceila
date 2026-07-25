@@ -1,0 +1,998 @@
+{
+  "version": "0.1.0",
+  "source": "docs/industry-field-packs.xls",
+  "updated": "2026-07-24",
+  "design": {
+    "layers": [
+      "core_fixed",
+      "industry_simple",
+      "industry_full",
+      "global_extensions",
+      "merchant_custom"
+    ],
+    "onboarding": "注册选行业 → seed 简化字段 → 模板库从全量勾选 → 可自定义扩展",
+    "inventory_note": "一期库存主键仍为 product_code+color+size；无色/无码行业使用 placeholder"
+  },
+  "core_fixed_keys": [
+    "image",
+    "sku",
+    "name"
+  ],
+  "field_catalog": [
+    {
+      "key": "member_sale_price",
+      "label": "会员价",
+      "control": "input",
+      "data_type": "number",
+      "persist": "core"
+    },
+    {
+      "key": "category",
+      "label": "品类",
+      "control": "combobox",
+      "data_type": "text",
+      "persist": "core"
+    },
+    {
+      "key": "name",
+      "label": "商品名称",
+      "control": "combobox",
+      "data_type": "text",
+      "persist": "core"
+    },
+    {
+      "key": "style",
+      "label": "款式",
+      "control": "combobox",
+      "data_type": "text",
+      "persist": "core"
+    },
+    {
+      "key": "sku",
+      "label": "商品编号SKU",
+      "control": "input",
+      "data_type": "text",
+      "persist": "core"
+    },
+    {
+      "key": "image",
+      "label": "图片",
+      "control": "image",
+      "data_type": "image",
+      "persist": "core"
+    },
+    {
+      "key": "size",
+      "label": "尺码",
+      "control": "combobox",
+      "data_type": "text",
+      "persist": "core"
+    },
+    {
+      "key": "barcode",
+      "label": "条形码",
+      "control": "input",
+      "data_type": "text",
+      "persist": "core"
+    },
+    {
+      "key": "cost_price",
+      "label": "进货价",
+      "control": "input",
+      "data_type": "number",
+      "persist": "core"
+    },
+    {
+      "key": "sale_price",
+      "label": "零售价",
+      "control": "input",
+      "data_type": "number",
+      "persist": "core"
+    },
+    {
+      "key": "color",
+      "label": "颜色",
+      "control": "combobox",
+      "data_type": "text",
+      "persist": "core"
+    },
+    {
+      "key": "launch_year",
+      "label": "上市年份",
+      "control": "input",
+      "data_type": "text",
+      "persist": "attribute"
+    },
+    {
+      "key": "launch_time",
+      "label": "上市时间",
+      "control": "input",
+      "data_type": "text",
+      "persist": "attribute"
+    },
+    {
+      "key": "origin",
+      "label": "产地",
+      "control": "combobox",
+      "data_type": "text",
+      "persist": "attribute"
+    },
+    {
+      "key": "piece_count",
+      "label": "件数",
+      "control": "input",
+      "data_type": "number",
+      "persist": "attribute"
+    },
+    {
+      "key": "supplier_code",
+      "label": "供应商编码",
+      "control": "input",
+      "data_type": "text",
+      "persist": "attribute"
+    },
+    {
+      "key": "shelf_life",
+      "label": "保质期",
+      "control": "input",
+      "data_type": "text",
+      "persist": "attribute"
+    },
+    {
+      "key": "storage",
+      "label": "储存条件",
+      "control": "combobox",
+      "data_type": "text",
+      "persist": "attribute"
+    },
+    {
+      "key": "nominal_pressure",
+      "label": "公称压力",
+      "control": "input",
+      "data_type": "text",
+      "persist": "attribute"
+    },
+    {
+      "key": "efficacy",
+      "label": "功效",
+      "control": "combobox",
+      "data_type": "text",
+      "persist": "attribute"
+    },
+    {
+      "key": "unit",
+      "label": "单位",
+      "control": "combobox",
+      "data_type": "text",
+      "persist": "attribute"
+    },
+    {
+      "key": "brand",
+      "label": "品牌",
+      "control": "combobox",
+      "data_type": "text",
+      "persist": "attribute"
+    },
+    {
+      "key": "remark",
+      "label": "商品备注",
+      "control": "input",
+      "data_type": "text",
+      "persist": "attribute"
+    },
+    {
+      "key": "wall_thickness",
+      "label": "壁厚",
+      "control": "input",
+      "data_type": "text",
+      "persist": "attribute"
+    },
+    {
+      "key": "filing_no",
+      "label": "备案号",
+      "control": "input",
+      "data_type": "text",
+      "persist": "attribute"
+    },
+    {
+      "key": "season",
+      "label": "季节",
+      "control": "combobox",
+      "data_type": "text",
+      "persist": "attribute"
+    },
+    {
+      "key": "dimension",
+      "label": "尺寸",
+      "control": "input",
+      "data_type": "text",
+      "persist": "attribute"
+    },
+    {
+      "key": "size_spec",
+      "label": "尺寸规格",
+      "control": "input",
+      "data_type": "text",
+      "persist": "attribute"
+    },
+    {
+      "key": "size_stage",
+      "label": "尺码/段数",
+      "control": "combobox",
+      "data_type": "text",
+      "persist": "attribute"
+    },
+    {
+      "key": "charge_power",
+      "label": "快充功率",
+      "control": "input",
+      "data_type": "text",
+      "persist": "attribute"
+    },
+    {
+      "key": "standard",
+      "label": "执行标准",
+      "control": "input",
+      "data_type": "text",
+      "persist": "attribute"
+    },
+    {
+      "key": "interface_type",
+      "label": "接口类型",
+      "control": "combobox",
+      "data_type": "text",
+      "persist": "attribute"
+    },
+    {
+      "key": "expiry_date",
+      "label": "有效期",
+      "control": "input",
+      "data_type": "text",
+      "persist": "attribute"
+    },
+    {
+      "key": "material",
+      "label": "材质",
+      "control": "combobox",
+      "data_type": "text",
+      "persist": "attribute"
+    },
+    {
+      "key": "fit",
+      "label": "版型",
+      "control": "combobox",
+      "data_type": "text",
+      "persist": "attribute"
+    },
+    {
+      "key": "batch_no",
+      "label": "生产批号",
+      "control": "input",
+      "data_type": "text",
+      "persist": "attribute"
+    },
+    {
+      "key": "production_date",
+      "label": "生产日期",
+      "control": "input",
+      "data_type": "text",
+      "persist": "attribute"
+    },
+    {
+      "key": "pack_spec",
+      "label": "装箱规格",
+      "control": "input",
+      "data_type": "text",
+      "persist": "attribute"
+    },
+    {
+      "key": "spec",
+      "label": "规格",
+      "control": "combobox",
+      "data_type": "text",
+      "persist": "attribute"
+    },
+    {
+      "key": "model_spec",
+      "label": "规格型号",
+      "control": "combobox",
+      "data_type": "text",
+      "persist": "attribute"
+    },
+    {
+      "key": "scene",
+      "label": "适用场景",
+      "control": "combobox",
+      "data_type": "text",
+      "persist": "attribute"
+    },
+    {
+      "key": "age_range",
+      "label": "适用年龄",
+      "control": "combobox",
+      "data_type": "text",
+      "persist": "attribute"
+    },
+    {
+      "key": "compat_model",
+      "label": "适用机型",
+      "control": "combobox",
+      "data_type": "text",
+      "persist": "attribute"
+    },
+    {
+      "key": "skin_type",
+      "label": "适用肤质",
+      "control": "combobox",
+      "data_type": "text",
+      "persist": "attribute"
+    },
+    {
+      "key": "ingredients",
+      "label": "配料表",
+      "control": "input",
+      "data_type": "text",
+      "persist": "attribute"
+    },
+    {
+      "key": "weight",
+      "label": "重量",
+      "control": "input",
+      "data_type": "text",
+      "persist": "attribute"
+    },
+    {
+      "key": "length_or_weight",
+      "label": "长度/重量",
+      "control": "input",
+      "data_type": "text",
+      "persist": "attribute"
+    }
+  ],
+  "industry_packs": {
+    "clothing": {
+      "code": "clothing",
+      "name": "服装",
+      "fit_score": "75%",
+      "scenes": "服装实体店、电商服装店、童装店",
+      "default_visible_keys": [
+        "image",
+        "sku",
+        "name",
+        "category",
+        "size",
+        "color",
+        "barcode",
+        "cost_price",
+        "sale_price",
+        "brand"
+      ],
+      "full_keys": [
+        "image",
+        "sku",
+        "name",
+        "style",
+        "category",
+        "size",
+        "color",
+        "barcode",
+        "cost_price",
+        "sale_price",
+        "brand",
+        "material",
+        "fit",
+        "launch_year",
+        "season",
+        "member_sale_price",
+        "supplier_code",
+        "remark"
+      ],
+      "variant": {
+        "color": true,
+        "size": true,
+        "size_packs": [
+          "kids_numeric",
+          "adult_letter"
+        ]
+      },
+      "presets": {
+        "color": [
+          "花灰",
+          "黑色",
+          "白色",
+          "粉色",
+          "蓝色",
+          "红色",
+          "米色",
+          "军绿"
+        ],
+        "size": [
+          "80",
+          "90",
+          "100",
+          "110",
+          "120",
+          "130"
+        ],
+        "category": [
+          "套装",
+          "上衣",
+          "裤子",
+          "连衣裙",
+          "外套"
+        ],
+        "season": [
+          "春季",
+          "夏季",
+          "秋季",
+          "冬季",
+          "四季"
+        ]
+      },
+      "notes": null
+    },
+    "hardware": {
+      "code": "hardware",
+      "name": "五金",
+      "fit_score": "70%",
+      "scenes": "五金建材店、工具店、水暖配件店",
+      "default_visible_keys": [
+        "image",
+        "sku",
+        "name",
+        "category",
+        "model_spec",
+        "dimension",
+        "weight",
+        "material",
+        "barcode",
+        "cost_price",
+        "sale_price"
+      ],
+      "full_keys": [
+        "image",
+        "sku",
+        "name",
+        "category",
+        "model_spec",
+        "dimension",
+        "weight",
+        "material",
+        "barcode",
+        "cost_price",
+        "sale_price",
+        "brand",
+        "origin",
+        "standard",
+        "unit",
+        "member_sale_price",
+        "supplier_code",
+        "remark"
+      ],
+      "variant": {
+        "color": false,
+        "size": false,
+        "placeholder": {
+          "color": "默认",
+          "size": "均码"
+        }
+      },
+      "presets": {
+        "unit": [
+          "个",
+          "套",
+          "盒",
+          "米",
+          "公斤"
+        ],
+        "category": [
+          "工具",
+          "紧固件",
+          "水暖",
+          "电器配件"
+        ]
+      },
+      "notes": null
+    },
+    "beauty": {
+      "code": "beauty",
+      "name": "日化美妆",
+      "fit_score": "75%",
+      "scenes": "美妆集合店、日化便利店、护肤品店",
+      "default_visible_keys": [
+        "image",
+        "sku",
+        "name",
+        "category",
+        "spec",
+        "shelf_life",
+        "batch_no",
+        "barcode",
+        "cost_price",
+        "sale_price",
+        "brand"
+      ],
+      "full_keys": [
+        "image",
+        "sku",
+        "name",
+        "category",
+        "spec",
+        "shelf_life",
+        "batch_no",
+        "barcode",
+        "cost_price",
+        "sale_price",
+        "brand",
+        "origin",
+        "efficacy",
+        "skin_type",
+        "filing_no",
+        "member_sale_price",
+        "supplier_code",
+        "remark"
+      ],
+      "variant": {
+        "color": false,
+        "size": false,
+        "placeholder": {
+          "color": "默认",
+          "size": "均码"
+        }
+      },
+      "presets": {
+        "category": [
+          "护肤",
+          "彩妆",
+          "洗护",
+          "香氛"
+        ],
+        "skin_type": [
+          "干性",
+          "油性",
+          "混合",
+          "敏感",
+          "中性"
+        ]
+      },
+      "notes": null
+    },
+    "snacks": {
+      "code": "snacks",
+      "name": "休闲食品",
+      "fit_score": "80%",
+      "scenes": "零食店、便利店、副食批发店",
+      "default_visible_keys": [
+        "image",
+        "sku",
+        "name",
+        "category",
+        "spec",
+        "production_date",
+        "expiry_date",
+        "batch_no",
+        "barcode",
+        "cost_price",
+        "sale_price"
+      ],
+      "full_keys": [
+        "image",
+        "sku",
+        "name",
+        "category",
+        "spec",
+        "production_date",
+        "expiry_date",
+        "batch_no",
+        "barcode",
+        "cost_price",
+        "sale_price",
+        "brand",
+        "origin",
+        "ingredients",
+        "storage",
+        "member_sale_price",
+        "supplier_code",
+        "remark"
+      ],
+      "variant": {
+        "color": false,
+        "size": false,
+        "placeholder": {
+          "color": "默认",
+          "size": "均码"
+        }
+      },
+      "presets": {
+        "category": [
+          "膨化",
+          "坚果",
+          "糖果",
+          "饮料",
+          "方便食品"
+        ],
+        "storage": [
+          "常温",
+          "冷藏",
+          "冷冻",
+          "阴凉干燥"
+        ]
+      },
+      "notes": null
+    },
+    "digital_3c": {
+      "code": "digital_3c",
+      "name": "3C数码配件",
+      "fit_score": "78%",
+      "scenes": "手机配件店、数码店、充电器线材店",
+      "default_visible_keys": [
+        "image",
+        "sku",
+        "name",
+        "category",
+        "compat_model",
+        "spec",
+        "color",
+        "barcode",
+        "cost_price",
+        "sale_price",
+        "brand"
+      ],
+      "full_keys": [
+        "image",
+        "sku",
+        "name",
+        "category",
+        "compat_model",
+        "spec",
+        "color",
+        "barcode",
+        "cost_price",
+        "sale_price",
+        "brand",
+        "material",
+        "interface_type",
+        "charge_power",
+        "launch_time",
+        "member_sale_price",
+        "supplier_code",
+        "remark"
+      ],
+      "variant": {
+        "color": true,
+        "size": false,
+        "placeholder": {
+          "size": "均码"
+        }
+      },
+      "presets": {
+        "color": [
+          "黑色",
+          "白色",
+          "透明",
+          "红色",
+          "蓝色"
+        ],
+        "category": [
+          "充电器",
+          "数据线",
+          "耳机",
+          "保护壳",
+          "贴膜"
+        ],
+        "interface_type": [
+          "USB-C",
+          "Lightning",
+          "Micro-USB",
+          "无线"
+        ]
+      },
+      "notes": null
+    },
+    "general": {
+      "code": "general",
+      "name": "日用百货",
+      "fit_score": "72%",
+      "scenes": "百货店、小商品店、家居杂货铺",
+      "default_visible_keys": [
+        "image",
+        "sku",
+        "name",
+        "category",
+        "size_spec",
+        "material",
+        "pack_spec",
+        "barcode",
+        "cost_price",
+        "sale_price"
+      ],
+      "full_keys": [
+        "image",
+        "sku",
+        "name",
+        "category",
+        "size_spec",
+        "material",
+        "pack_spec",
+        "barcode",
+        "cost_price",
+        "sale_price",
+        "brand",
+        "origin",
+        "scene",
+        "piece_count",
+        "member_sale_price",
+        "supplier_code",
+        "remark"
+      ],
+      "variant": {
+        "color": false,
+        "size": false,
+        "placeholder": {
+          "color": "默认",
+          "size": "均码"
+        }
+      },
+      "presets": {
+        "category": [
+          "收纳",
+          "清洁",
+          "厨房",
+          "家居",
+          "文具"
+        ]
+      },
+      "notes": null
+    },
+    "building": {
+      "code": "building",
+      "name": "建材管材",
+      "fit_score": "70%",
+      "scenes": "建材店、管材店、电线电缆店",
+      "default_visible_keys": [
+        "image",
+        "sku",
+        "name",
+        "category",
+        "model_spec",
+        "length_or_weight",
+        "material",
+        "unit",
+        "cost_price",
+        "sale_price"
+      ],
+      "full_keys": [
+        "image",
+        "sku",
+        "name",
+        "category",
+        "model_spec",
+        "length_or_weight",
+        "material",
+        "unit",
+        "cost_price",
+        "sale_price",
+        "brand",
+        "origin",
+        "standard",
+        "wall_thickness",
+        "nominal_pressure",
+        "member_sale_price",
+        "supplier_code",
+        "remark"
+      ],
+      "variant": {
+        "color": false,
+        "size": false,
+        "placeholder": {
+          "color": "默认",
+          "size": "均码"
+        }
+      },
+      "presets": {
+        "unit": [
+          "米",
+          "根",
+          "卷",
+          "吨",
+          "公斤",
+          "个"
+        ],
+        "category": [
+          "管材",
+          "线缆",
+          "板材",
+          "辅材"
+        ]
+      },
+      "notes": "表内简化未含条形码，实现时默认纳入全量可选；简化包可选加 barcode"
+    },
+    "maternity": {
+      "code": "maternity",
+      "name": "母婴用品",
+      "fit_score": "76%",
+      "scenes": "母婴店、奶粉店、婴童用品店",
+      "default_visible_keys": [
+        "image",
+        "sku",
+        "name",
+        "category",
+        "size_stage",
+        "spec",
+        "shelf_life",
+        "barcode",
+        "cost_price",
+        "sale_price",
+        "brand"
+      ],
+      "full_keys": [
+        "image",
+        "sku",
+        "name",
+        "category",
+        "size_stage",
+        "spec",
+        "shelf_life",
+        "barcode",
+        "cost_price",
+        "sale_price",
+        "brand",
+        "origin",
+        "age_range",
+        "material",
+        "standard",
+        "member_sale_price",
+        "supplier_code",
+        "remark"
+      ],
+      "variant": {
+        "color": false,
+        "size": true,
+        "size_from": "size_stage",
+        "placeholder": {
+          "color": "默认"
+        }
+      },
+      "presets": {
+        "category": [
+          "奶粉",
+          "纸尿裤",
+          "童装",
+          "玩具",
+          "洗护"
+        ],
+        "size_stage": [
+          "1段",
+          "2段",
+          "3段",
+          "4段",
+          "NB",
+          "S",
+          "M",
+          "L",
+          "XL"
+        ]
+      },
+      "notes": null
+    }
+  },
+  "global_extensions": [
+    {
+      "key": "custom_text_1",
+      "label": "自定义文本1",
+      "control": "input",
+      "data_type": "text",
+      "persist": "attribute"
+    },
+    {
+      "key": "custom_text_2",
+      "label": "自定义文本2",
+      "control": "input",
+      "data_type": "text",
+      "persist": "attribute"
+    },
+    {
+      "key": "custom_number_1",
+      "label": "自定义数值1",
+      "control": "input",
+      "data_type": "number",
+      "persist": "attribute"
+    },
+    {
+      "key": "custom_date_1",
+      "label": "自定义日期1",
+      "control": "input",
+      "data_type": "text",
+      "persist": "attribute"
+    },
+    {
+      "key": "custom_bool_1",
+      "label": "自定义开关1",
+      "control": "input",
+      "data_type": "text",
+      "persist": "attribute"
+    },
+    {
+      "key": "supplier_code",
+      "label": "供应商编码",
+      "control": "input",
+      "data_type": "text",
+      "persist": "attribute"
+    },
+    {
+      "key": "merchant_sku",
+      "label": "商品货号",
+      "control": "input",
+      "data_type": "text",
+      "persist": "attribute"
+    },
+    {
+      "key": "stock_alert_min",
+      "label": "最低库存预警",
+      "control": "input",
+      "data_type": "number",
+      "persist": "attribute"
+    },
+    {
+      "key": "stock_alert_max",
+      "label": "最高库存上限",
+      "control": "input",
+      "data_type": "number",
+      "persist": "attribute"
+    },
+    {
+      "key": "remark",
+      "label": "商品备注",
+      "control": "input",
+      "data_type": "text",
+      "persist": "attribute"
+    }
+  ],
+  "label_key_map": {
+    "商品名称": "name",
+    "款式": "style",
+    "品类": "category",
+    "尺码": "size",
+    "颜色": "color",
+    "条形码": "barcode",
+    "进货价": "cost_price",
+    "零售价": "sale_price",
+    "品牌": "brand",
+    "材质": "material",
+    "版型": "fit",
+    "上市年份": "launch_year",
+    "季节": "season",
+    "规格型号": "model_spec",
+    "尺寸": "dimension",
+    "重量": "weight",
+    "产地": "origin",
+    "执行标准": "standard",
+    "单位": "unit",
+    "规格": "spec",
+    "保质期": "shelf_life",
+    "生产批号": "batch_no",
+    "功效": "efficacy",
+    "适用肤质": "skin_type",
+    "备案号": "filing_no",
+    "生产日期": "production_date",
+    "有效期": "expiry_date",
+    "批次号": "batch_no",
+    "配料表": "ingredients",
+    "储存条件": "storage",
+    "适用机型": "compat_model",
+    "接口类型": "interface_type",
+    "快充功率": "charge_power",
+    "上市时间": "launch_time",
+    "尺寸规格": "size_spec",
+    "装箱规格": "pack_spec",
+    "适用场景": "scene",
+    "件数": "piece_count",
+    "型号规格": "model_spec",
+    "长度/重量": "length_or_weight",
+    "壁厚": "wall_thickness",
+    "公称压力": "nominal_pressure",
+    "尺码/段数": "size_stage",
+    "适用年龄": "age_range"
+  },
+  "parse_warnings": []
+}
